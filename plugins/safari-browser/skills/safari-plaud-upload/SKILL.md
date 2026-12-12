@@ -1,6 +1,6 @@
 ---
 name: safari-plaud-upload
-description: Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud, add tracks to a Plaud folder, or trigger Plaud transcription from a file that is already on disk.
+description: Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud or add tracks to a Plaud folder. Upload only: it does not start transcription.
 allowed-tools:
   - Bash(safari-browser:*)
   - Bash(safari-browser *)
@@ -10,14 +10,17 @@ allowed-tools:
 
 Upload an audio file to Plaud via the user's already-logged-in Safari session.
 
+This skill stops when the upload is complete. It does not start transcription: the uploaded file waits at 準備生成 / Ready to generate until somebody presses 產生 / Generate and then 立即產生 / Generate now in the Plaud web app. Tell the user that this step is still theirs.
+
 ## When to use
 
 Trigger phrases:
 - "upload this recording to Plaud"
 - "add this audio to Plaud folder X"
-- "send this file to Plaud for transcription"
+- "send this file to Plaud for transcription" (upload only; say that transcription still has to be started in the web app)
 
 Do NOT trigger for:
+- Starting transcription of a file that is already in Plaud → not covered here; the user presses 產生 / Generate and then 立即產生 / Generate now in the web app.
 - Querying Plaud transcription status → use `plaud-transcriber:plaud-status` instead.
 - Downloading transcripts → use `plaud-transcriber:plaud-download` instead.
 - Chrome / non-Safari browser automation → use a Chrome-based tool.
@@ -85,13 +88,16 @@ Run each step and check the expected result before moving on. Target the Plaud t
 Success criteria — ALL must hold:
 
 1. The filename appears in the target folder's item list (visible via a fresh `safari-browser snapshot -i --url plaud`).
-2. The item's status is either "Processing", "Transcribing", or a terminal state such as "Ready" — not "Failed".
+2. The item's status is not "Failed". Right after an upload the expected status is 準備生成 / Ready to generate: nobody has asked for a transcript yet.
 3. No error banner is visible anywhere on the page.
 
 If any criterion fails, report it with the snapshot output rather than claiming success.
 
+Report the result as "uploaded", and quote the status the page shows. Do not report "transcribing" or "transcribed" unless that is the status shown: Ready to generate, or any other status that merely contains the word "Ready", is not a finished transcript. When the status is Ready to generate, say that transcription has not started and name the two presses the user still has to make.
+
 ## Gotchas
 
+- **Upload does not transcribe**: Plaud starts no transcript on upload, and nothing on the page reports that as an error. A user who is not told will wait for a transcript that never comes. Always say that Generate has not been pressed.
 - **Plan-specific limits**: Free-tier Plaud has lower file-size and duration limits than Pro. A failure on Free may "just work" on Pro without any UI change — check plan tier in Preconditions if uploads keep failing.
 - **Folder vs library root**: Plaud treats the library root differently from folders (some uploads to root re-appear only after a manual refresh). Prefer uploading into a named folder.
 - **Reactive title resets**: Plaud may reset `document.title` on navigation; a `🟢` ownership marker you set earlier will disappear. This is harmless; do not interpret it as the tab being "lost".
