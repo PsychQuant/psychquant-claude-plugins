@@ -2,7 +2,7 @@
   "mcpServers": {
     "che-duckdb-mcp": {
       "type": "stdio",
-      "command": "/Users/che/bin/CheDuckDBMCP",
+      "command": "${HOME}/bin/CheDuckDBMCP",
       "args": [],
       "env": {}
     }

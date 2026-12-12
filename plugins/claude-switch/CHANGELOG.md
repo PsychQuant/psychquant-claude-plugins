@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-12
+
+### Documentation
+- README: the `/claude-switch:list` sample output shows a `/Users/<you>/…` placeholder instead of a real home directory. (#148)
+
 ## [1.0.0] - (date unknown — please fill in)
 
 ### Changed
