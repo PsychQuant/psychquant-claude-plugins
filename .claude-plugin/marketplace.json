@@ -227,6 +227,21 @@
       },
       "source": "./plugins/mcp-tcc",
       "category": "development"
+    },
+    {
+      "name": "che-vpn",
+      "version": "0.4.0",
+      "description": "在 macOS 用自然語言管理 Pulse VPN：列出、連線、中斷、新增與移除連線。網址、帳密與驗證碼都由本人在本機輸入，不經過 AI。第一次啟動時下載經 Developer ID 簽章與 Apple 公證的 Che VPN 0.4.0，不需要 Swift 工具鏈。",
+      "author": {
+        "name": "Che Cheng"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "PsychQuant/che-vpn",
+        "path": "plugin",
+        "ref": "v0.4.0"
+      },
+      "category": "productivity"
     }
   ],
   "renames": {
