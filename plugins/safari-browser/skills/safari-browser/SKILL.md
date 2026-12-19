@@ -24,25 +24,18 @@ macOS native browser automation CLI using Safari + AppleScript. **Core advantage
 
 ## When to Use safari-browser vs agent-browser
 
-Check the four conditions first. **If any of them holds, start in safari-browser. If none holds, start in agent-browser (headless)**, which opens no window and takes no focus. The list is closed; do not add a fifth condition by similarity. When to switch after starting in agent-browser is a separate question, answered under "Check that agent-browser got the page".
+**Judge the risk before you open anything.** Do not try a page in agent-browser to see whether the site allows it: when it refuses, the visit has already been recorded against the user's address, account or institution. The full procedure is the `optimal-browser` skill ([OptimalBrowser/optimal-browser](https://github.com/OptimalBrowser/optimal-browser)); load it first when it is installed, and where the two differ, follow it. In short, go through these in order:
 
-| # | Use safari-browser when | What does not count |
-|---|-------------------------|---------------------|
-| 1 | The task needs a login or the user's existing session | An app you run yourself with a test password |
-| 2 | The site is one of the risky sites below, whether you read, download or post there | Any other site |
-| 3 | The user looks at the page with you, takes over, or asks for changes as you go | A page you read alone and only report on |
-| 4 | The screenshot or PDF goes to someone else or is kept as a record (an application, a claim, a report) | A screenshot for checking your own work, or one the user only glances at |
+| Row | Question | If yes |
+|-----|----------|--------|
+| 1 | Could the site harm the user? An unconfirmed link from a message, a host that does not match who it claims to be, a browser warning, a page that wants something installed or allowed | Ask the user. **Never open it in Safari**, which holds their signed-in sessions |
+| 2 | Could the visit harm the user? Login or personal data; journal publishers and the databases that host their articles, banks and payment services, social media, for reading as well as downloading; a site known to refuse automated visits | safari-browser |
+| 3 | More than 10 pages or files from one host? | Read the site's policy, then ask the user |
+| 4 | Does the user need to see it? Working on the page together, or a capture that goes to someone else or is kept as a record | safari-browser |
+| 5 | Can you say who runs the site and why it is low risk? | agent-browser |
+| – | None of these | agent-browser with a new `--session` and `--allowed-domains <host>`; read only, no login, no downloads |
 
-**Risky sites**, where automated traffic can get the user or their institution blocked. Only these four kinds:
-
-1. Journal publishers and the databases that host their articles (for example ScienceDirect, Springer, PsycNet, JSTOR). Open-access journals are in this kind. Preprint servers such as arXiv, citation indexes such as PubMed, and newspapers are not.
-2. Banks and payment services.
-3. Social media.
-4. Any site known to refuse headless visits: you saw it refuse in this task (see the signs below), or the user or a project note says so.
-
-- On a risky site, open Safari first. Do not try the page in agent-browser to see whether it works: the attempt is the risk. This does not apply to other sites, where starting headless is the rule.
-- If you cannot tell whether a site belongs to kind 1, 2 or 3, treat it as one of them. A site that is clearly something else (documentation, government open data, a code host, a newspaper) is not a doubtful case.
-- The conditions also decide unattended, CI and many-page jobs. safari-browser runs only on a Mac with Safari; where it cannot run, stop and tell the user instead of falling back to headless.
+Row 1 overrides the others, also after the page is open. Before a login, a payment or a form with personal data, find the organisation's address without using the link, and compare the host. safari-browser runs only on a Mac; where it cannot run and a row calls for it, stop and tell the user instead of falling back to headless.
 
 ### Check that agent-browser got the page
 
@@ -53,14 +46,7 @@ agent-browser --session <name> open "<url>"
 agent-browser --session <name> eval 'performance.getEntriesByType("navigation")[0].responseStatus'
 ```
 
-These are the signs that a site refused the headless visit. On any of them the site becomes kind 4 above: go to safari-browser, do not retry headless, and do not change the user agent to hide it.
-
-- Status 401 or 403
-- Status 429: wait a few minutes before opening the page in Safari
-- A page that asks to verify a human
-- A login page in place of the content
-
-Two other failures do not make the site risky, but switch this one page to safari-browser all the same: it stays empty or on "loading" after a wait, or a `fill` reports success while the page does not react.
+Status 401, 403 or 429, a human check, or a login page in place of the content means the risk was judged wrong. Stop headless visits to that host, do not change the user agent to hide them, and tell the user. Go through row 1 again, and continue in safari-browser only if you can say who runs the site and row 1 does not hold. After a 429, wait a few minutes first.
 
 Always pass `--session <name>` and close it when done. Without it, every agent on the machine shares the session named `default`.
 
