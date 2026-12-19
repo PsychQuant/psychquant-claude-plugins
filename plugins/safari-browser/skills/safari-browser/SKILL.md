@@ -24,17 +24,55 @@ macOS native browser automation CLI using Safari + AppleScript. **Core advantage
 
 ## When to Use safari-browser vs agent-browser
 
-| Condition | Use |
-|-----------|-----|
-| Website requires login (Plaud, Elementor, banking, etc.) | **safari-browser** |
-| Need localStorage/cookies from existing session | **safari-browser** |
-| agent-browser `state save/load` fails | **safari-browser** |
-| Vue/React sites where `fill` doesn't trigger reactivity | **safari-browser** (JS events dispatched) |
-| Headless / CI / public sites | agent-browser |
-| Cross-platform needed | agent-browser |
-| Sites that block headless browsers (banks, social media) | **safari-browser** (real browser, no bot detection) |
-| AI + human collaboration (user watches and takes over) | **safari-browser** (shared Safari window) |
-| Need CDP accessibility tree | agent-browser (safari-browser has JS-based snapshot) |
+Check the four conditions first. **If any of them holds, start in safari-browser. If none holds, start in agent-browser (headless)**, which opens no window and takes no focus. The list is closed; do not add a fifth condition by similarity. When to switch after starting in agent-browser is a separate question, answered under "Check that agent-browser got the page".
+
+| # | Use safari-browser when | What does not count |
+|---|-------------------------|---------------------|
+| 1 | The task needs a login or the user's existing session | An app you run yourself with a test password |
+| 2 | The site is one of the risky sites below, whether you read, download or post there | Any other site |
+| 3 | The user looks at the page with you, takes over, or asks for changes as you go | A page you read alone and only report on |
+| 4 | The screenshot or PDF goes to someone else or is kept as a record (an application, a claim, a report) | A screenshot for checking your own work, or one the user only glances at |
+
+**Risky sites**, where automated traffic can get the user or their institution blocked. Only these four kinds:
+
+1. Journal publishers and the databases that host their articles (for example ScienceDirect, Springer, PsycNet, JSTOR). Open-access journals are in this kind. Preprint servers such as arXiv, citation indexes such as PubMed, and newspapers are not.
+2. Banks and payment services.
+3. Social media.
+4. Any site known to refuse headless visits: you saw it refuse in this task (see the signs below), or the user or a project note says so.
+
+- On a risky site, open Safari first. Do not try the page in agent-browser to see whether it works: the attempt is the risk. This does not apply to other sites, where starting headless is the rule.
+- If you cannot tell whether a site belongs to kind 1, 2 or 3, treat it as one of them. A site that is clearly something else (documentation, government open data, a code host, a newspaper) is not a doubtful case.
+- The conditions also decide unattended, CI and many-page jobs. safari-browser runs only on a Mac with Safari; where it cannot run, stop and tell the user instead of falling back to headless.
+
+### Check that agent-browser got the page
+
+`agent-browser open` prints `✓` and exits 0 even when the site answers 403 or 429 (measured on 0.29.1 and 0.45.1, 2026-12-19). Read the status after opening:
+
+```bash
+agent-browser --session <name> open "<url>"
+agent-browser --session <name> eval 'performance.getEntriesByType("navigation")[0].responseStatus'
+```
+
+These are the signs that a site refused the headless visit. On any of them the site becomes kind 4 above: go to safari-browser, do not retry headless, and do not change the user agent to hide it.
+
+- Status 401 or 403
+- Status 429: wait a few minutes before opening the page in Safari
+- A page that asks to verify a human
+- A login page in place of the content
+
+Two other failures do not make the site risky, but switch this one page to safari-browser all the same: it stays empty or on "loading" after a wait, or a `fill` reports success while the page does not react.
+
+Always pass `--session <name>` and close it when done. Without it, every agent on the machine shares the session named `default`.
+
+### Full-page screenshots with agent-browser
+
+`screenshot --full` leaves a cross-origin iframe blank when it lies outside the viewport, and reports success (0.29.1 and 0.45.1; safari-browser#384). Pages without such an iframe are not affected. When the page has one, make the viewport as tall as the page and leave out `--full`, then look at the image: a page that sizes itself to the viewport can lay out differently.
+
+```bash
+agent-browser --session <name> eval 'document.documentElement.scrollHeight'
+agent-browser --session <name> set viewport 1280 <height>
+agent-browser --session <name> screenshot page.png
+```
 
 ## Inspect Command Results Before Continuing
 
