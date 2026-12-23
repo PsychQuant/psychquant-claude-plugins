@@ -18,6 +18,8 @@ PLUGIN = Path(__file__).resolve().parents[2] / 'plugins/che-bot-toolkit'
 HOOK = PLUGIN / 'hooks/inbox-check.sh'
 INSTALL = PLUGIN / 'scripts/inbox-install.sh'
 HOUR = 3600
+# macOS has these locales. Elsewhere bash warns about a locale that is not installed.
+OTHER_LOCALES = ('en_US.ISO8859-1', 'zh_TW.Big5') if sys.platform == 'darwin' else ()
 # As a file name, each of these ran as a part of the program that read it.
 AS_CODE = ("x'+str(__import__('os').system('touch RAN'))+'", "x').close() or __import__('os').system('touch RAN') or open('x")
 
@@ -101,7 +103,7 @@ class TextOfTheProject(BotInboxTestCase):
             (self.project / '.bot-inbox-config.json').write_text('{"pending_file": "待審.json"}', encoding=encoding)
             (self.project / '待審.json').write_text('{"items": ["項目", 2]}', encoding=encoding)
             for script, args in ((HOOK, ()), (INSTALL, (str(self.project), 'status'))):
-                for locale in ('C', 'en_US.ISO8859-1', 'zh_TW.Big5') if encoding == 'utf-8' else ('C',):
+                for locale in ('C', *(OTHER_LOCALES if encoding == 'utf-8' else ())):
                     with self.subTest(encoding=encoding, script=script.name, locale=locale):
                         self.assertIn('2 個待審核項目', self.run_script(script, *args, LC_ALL=locale))
 
@@ -149,7 +151,7 @@ class Daemon(BotInboxTestCase):
         self.assertTrue((self.project / 'json.py').exists())
         config = self.project / '.bot-inbox-config.json'
         settings = config.read_text().replace('o/r', 'o/組')
-        for encoding, locale in (('utf-8', 'en_US.ISO8859-1'), ('utf-16', 'C')):
+        for encoding, locale in (*(('utf-8', other) for other in OTHER_LOCALES[:1]), ('utf-16', 'C')):
             config.write_text(settings, encoding=encoding)
             self.run_daemon(LC_ALL=locale)
             for line in ('- 群組 ID: -5\n', '- GitHub repo: o/組\n', '- Bot user ID: 7\n', '"O\'Neil '):

@@ -148,13 +148,13 @@ if [ -z "$JSON" ]; then
   exit 1
 fi
 
-STATUS=$(echo "$JSON" | python3 -I -X utf8 -c "import sys,json; print(json.load(sys.stdin).get('status','unknown'))" 2>/dev/null || echo "unknown")
+STATUS=$(echo "$JSON" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('status','unknown'))" 2>/dev/null || echo "unknown")
 
 echo "$(date): 狀態=$STATUS" >> "$LOG_FILE"
 
 case "$STATUS" in
   "no_new_messages"|"no_actionable_messages")
-    NEW_OFFSET=$(echo "$JSON" | python3 -I -X utf8 -c "import sys,json; print(json.load(sys.stdin).get('last_update_id',''))" 2>/dev/null || echo "")
+    NEW_OFFSET=$(echo "$JSON" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('last_update_id',''))" 2>/dev/null || echo "")
     if [ -n "$NEW_OFFSET" ] && [ "$NEW_OFFSET" != "" ]; then
       echo "$NEW_OFFSET" > "$OFFSET_FILE"
     fi
@@ -163,7 +163,7 @@ case "$STATUS" in
 
   "pending_review")
     echo "$JSON" > "$PENDING_FILE"
-    ITEM_COUNT=$(echo "$JSON" | python3 -I -X utf8 -c "import sys,json; print(len(json.load(sys.stdin).get('items',[])))" 2>/dev/null || echo "?")
+    ITEM_COUNT=$(echo "$JSON" | python3 -I -c "import sys,json; print(len(json.load(sys.stdin).get('items',[])))" 2>/dev/null || echo "?")
     echo "$(date): 有 $ITEM_COUNT 個待審核項目" >> "$LOG_FILE"
 
     # macOS 通知
