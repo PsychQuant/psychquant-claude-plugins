@@ -1,6 +1,6 @@
 ---
 name: tcc-instrument
-description: 把 macOS TCC 授權做進 Swift MCP/CLI（僅限 EventKit 與 Apple Events）：嵌入 Info.plist（NS*UsageDescription）、放對 entitlements、提供可行動的授權錯誤訊息，並可加 --setup／--print-tcc-path。新 MCP 要碰 EventKit 或 Apple Events、這類專案缺 Info.plist 或 entitlements、或準備跑 mcp-sign-pipeline 之前使用；授權已經卡住、要先查原因時，改用 tcc-diagnose。
+description: 把 macOS TCC 授權做進 Swift MCP/CLI（EventKit 與 Apple Events；Accessibility 與 Full Disk Access 只有負責程序的部分）：嵌入 Info.plist（NS*UsageDescription）、放對 entitlements、提供可行動的授權錯誤訊息，並可加 --setup／--print-tcc-path 與 self-disclaim（讓 server 用自己的授權）。新 MCP 要碰 EventKit 或 Apple Events、這類專案缺 Info.plist 或 entitlements、或準備跑 mcp-sign-pipeline 之前使用；授權已經卡住、要先查原因時，改用 tcc-diagnose。
 allowed-tools:
   - Read
   - Grep
@@ -23,7 +23,7 @@ allowed-tools:
 
 ## Step 0：先讀證據表
 
-先讀 `${CLAUDE_PLUGIN_ROOT}/references/evidence.md`。若這個路徑讀不到，改用載入本 skill 時顯示的 base directory 往上兩層的 `references/evidence.md`。內文每個 `[E#]` 對應那張表，狀態只有**已驗證／他人實測／類推／未驗證**四種。**macOS 27.x 的 TCC 行為沒有任何實測**；他人實測的證據各有各的環境，見證據表每一列。
+先讀 `${CLAUDE_PLUGIN_ROOT}/references/evidence.md`。若這個路徑讀不到，改用載入本 skill 時顯示的 base directory 往上兩層的 `references/evidence.md`。內文每個 `[E#]` 對應那張表，狀態只有**已驗證／他人實測／類推／未驗證**四種。**EventKit 在 macOS 27.x 沒有實測**；他人實測的證據各有各的環境，見證據表每一列。
 
 ## 先決警告：`mcp-sign-pipeline` 有五個會破壞成果的行為
 
@@ -56,8 +56,10 @@ git status --short
 ```bash
 # 本 plugin 涵蓋的
 grep -rn --include='*.swift' -E "requestFullAccessToEvents|requestFullAccessToReminders|EKEventStore|NSAppleScript|NSAppleEventDescriptor|AEDeterminePermissionToAutomateTarget" Sources
+# Accessibility 與 Full Disk Access：只涵蓋 Step 4 的負責程序與 self-disclaim
+grep -rn --include='*.swift' -E "AXIsProcessTrusted|AXUIElement|Library/Mail|Full Disk Access" Sources
 # 本 plugin 未涵蓋的
-grep -rn --include='*.swift' -E "AXIsProcessTrusted|CGWindowListCreateImage|SCStream|PHPhotoLibrary|AVCaptureDevice|CNContactStore|CLLocationManager" Sources
+grep -rn --include='*.swift' -E "CGWindowListCreateImage|SCStream|PHPhotoLibrary|AVCaptureDevice|CNContactStore|CLLocationManager" Sources
 # 子行程呼叫 osascript：TCC 歸屬未驗證
 grep -rn --include='*.swift' -E "osascript" Sources
 # Apple Events 的目標 app 清單
@@ -69,7 +71,9 @@ grep -rn --include='*.swift' 'tell application' Sources
 | `requestFullAccessToEvents`、`.event` | Calendar，放 Step 2、3 的 Calendar 那組 |
 | `requestFullAccessToReminders`、`.reminder` | Reminders，同上 |
 | `NSAppleScript`、`NSAppleEventDescriptor`、`AEDeterminePermissionToAutomateTarget` | Apple Events；目標 app 清單取自 `tell application "X"` 的 X |
-| 第二個 grep 有命中 | 該服務**未涵蓋**：明說沒有一手資料、不做類推，**只跳過那個服務**，涵蓋的服務照做 |
+| `AXIsProcessTrusted`、`AXUIElement` | Accessibility：Step 2、3 沒有它的資料，跳過；Step 4 照做 |
+| 讀取 `~/Library` 底下受保護的資料（第二個 grep 只列出常見的寫法） | Full Disk Access：同上 |
+| 第三個 grep 有命中 | 該服務**未涵蓋**：明說沒有一手資料、不做類推，**只跳過那個服務**，涵蓋的服務照做 |
 | `osascript` 當子行程 | 這一部分停下來問使用者（TCC 歸屬未驗證），其他部分照做 |
 | 有 `scripts/sign-and-notarize.sh`，或 Makefile 有 `release-signed` | 專案**已有簽章 pipeline**：Step 5 走「情況 A」，不要再跑 `mcp-sign-pipeline` |
 
@@ -194,6 +198,33 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
   3. 完成後回到實際的 host 內再試一次，仍失敗就用 `tcc-diagnose` 查。
 
   不要丟出原始的 `Not authorized to send Apple events to Things3.`，che-things-mcp#1 的使用者看到的就是那一句。
+
+### 錯誤訊息要點名負責程序
+
+「請授權給你的終端機」這種寫死的說法，在 server 自己就是負責程序時是錯的 [E45][E46]。server 自己查得到：用 `dlsym` 找 `responsibility_get_pid_responsible_for_pid`，把查到的路徑印在授權錯誤訊息與 `--print-tcc-path` 裡；查不到時說「查不到」，再列出可能的 host [E44]。寫法可以抄本 plugin 的 `scripts/responsible-process.swift`。
+
+### self-disclaim：讓 server 用自己的授權
+
+負責程序取決於 session 怎麼啟動 [E46]，所以授權 host 補不完。server 可以在啟動時重新執行自己，成為自己的負責程序 [E50]；使用者只要授權給這個 binary 一次。參考實作是 che-ical-mcp 的 `Sources/CheICalMCP/SelfDisclaim.swift` 與 che-apple-mail-mcp 的 `Sources/CheAppleMailMCP/OwnGrants.swift`。
+
+**只在 host 沒有可用的授權時才做，不要無條件換** [E51]。server 自己的授權可能是空的，無條件換會讓現在能用的 session 壞掉 [E47]。先決定條件：
+
+| MCP 需要的授權 | 條件 |
+|---|---|
+| 同類、使用者會一起給的（Calendar 與 Reminders） | host 全部可用就不換，`restricted` 也不換，其他情況換（che-ical-mcp） |
+| 用途不同的幾項（Full Disk Access、Accessibility、Automation） | 先讀兩邊的授權；換過去至少多一項、而且一項都不少，才換（che-apple-mail-mcp） |
+
+實作時一定要有的五點，兩個參考實作都有：
+
+1. 兩個 `responsibility_*` 函式都沒有公開文件，用 `dlsym` 尋找，不要直接連結；找不到、或重新執行失敗，就照原本的方式執行，server 不能因此起不來。
+2. 用環境變數標記「已經換過」，避免無限重新執行。
+3. 已經是自己負責時不換（Claude Desktop 的 `.mcpb` 就是這樣 [E9]）；`--version` 這類不碰授權的模式也不換。
+4. 給使用者關閉的方法（`CHE_ICAL_MCP_NO_DISCLAIM`、`CHE_MAIL_OWN_GRANTS=never`）。
+5. 換的時候在 stderr 印一行原因。stdout 是 MCP 的協定通道，不能寫。
+
+**要告訴使用者的代價**：授權記在 binary 上之後，任何以同一個使用者執行的程式，都能啟動這個 binary 來使用那份授權。
+
+**沒有驗證的部分**：Full Disk Access 授權給 binary 之後，背景 session 讀不讀得到檔案 [E52]。做完要在真的背景 session 裡試一次，不要假設它有效。
 
 最終判準是實際送一個無害的事件：選該 MCP **現有的讀取型工具**（list／get），不要自己發明新的探測事件。
 

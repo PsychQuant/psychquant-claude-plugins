@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+直接量負責程序，並涵蓋 Accessibility 與 Full Disk Access（PsychQuant/psychquant-claude-plugins#169）。
+
+### Added
+
+- `scripts/responsible-process.swift`：印出每個程序的負責程序。只讀取，不需要 root。
+- **E44–E53**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
+- `tcc-instrument` Step 4：錯誤訊息點名負責程序；self-disclaim 的條件、實作要點、代價與沒有驗證的部分。
+
+### Changed
+
+- `tcc-diagnose` Step 2 改成直接量負責程序。原本從父程序鏈推 host，在背景 session 會指錯對象；父程序鏈留著當輔助與量不到時的退路。
+- 範圍從兩項變成四項。Accessibility 與 Full Disk Access 只涵蓋「該授權給哪一個程序」與 self-disclaim，沒有 Info.plist key、entitlement 與日誌的資料。
+- 「macOS 27.x 沒有任何實測」改成「EventKit 在 macOS 27.x 沒有實測」：Apple Events（E41–E43）與負責程序（E44 起）已經在 27.x 上量過。
+
 ## 0.1.2 — 2026-10-18
 
 第一次在實機上觀察 Apple Events 的授權行為（che-things-mcp 1.7.0，macOS 27.2）。只新增觀察到的事；沒有觀察到的部分維持原狀態。

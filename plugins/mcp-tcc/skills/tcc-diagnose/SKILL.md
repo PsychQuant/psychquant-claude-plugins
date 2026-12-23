@@ -1,6 +1,6 @@
 ---
 name: tcc-diagnose
-description: 診斷 Swift MCP / CLI 的 macOS TCC 授權問題，只涵蓋 EventKit（Calendar／Reminders）與 Apple Events（Automation）。工具回報「Not authorized to send Apple events」(-1743)、-1744、Calendar 或 Reminders access denied、授權對話框不彈出、換簽章後失效、status 顯示已授權卻仍被拒時使用。只診斷，不替使用者按授權或重置。
+description: 診斷 Swift MCP / CLI 的 macOS TCC 授權問題，只涵蓋 EventKit（Calendar／Reminders）、Apple Events（Automation）、Accessibility 與 Full Disk Access。工具回報「Not authorized to send Apple events」(-1743)、-1744、access denied、Accessibility 或 Full Disk Access 未授權、授權對話框不彈出、換簽章後失效、已授權卻仍被拒、前景能用而背景 session 不能用時使用。只診斷，不替使用者按授權或重置。
 allowed-tools:
   - Read
   - Grep
@@ -9,6 +9,7 @@ allowed-tools:
   - Bash(otool -s *)
   - Bash(pgrep *)
   - Bash(ps *)
+  - Bash(swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" *)
   - Bash(ls *)
   - Bash(grep *)
   - Bash(sw_vers *)
@@ -18,13 +19,13 @@ allowed-tools:
 
 # tcc-diagnose：MCP 的 macOS 授權卡住時，怎麼一層一層查
 
-做法取自 `che-ical-mcp` 的 `troubleshoot-tcc`，一般化到任何 Swift MCP，並補上 Apple Events。
+做法取自 `che-ical-mcp` 的 `troubleshoot-tcc`，一般化到任何 Swift MCP，並補上 Apple Events、Accessibility 與 Full Disk Access。
 
 ## Step 0：先讀證據表
 
 先讀 `${CLAUDE_PLUGIN_ROOT}/references/evidence.md`。若這個路徑讀不到，改用載入本 skill 時顯示的 base directory 往上兩層的 `references/evidence.md`。內文每個主張後面的 `[E#]` 對應那張表，狀態只有**已驗證／他人實測／類推／未驗證**四種。**回報時把狀態一起帶上，不要把類推說成事實。**
 
-版本：他人實測的證據各有各的環境，見證據表每一列。**macOS 27.x 的 TCC 行為沒有任何實測。** 先用 `sw_vers` 記下使用者的版本，回報時一併寫出。
+版本：他人實測的證據各有各的環境，見證據表每一列。**EventKit 在 macOS 27.x 沒有實測。** 先用 `sw_vers` 記下使用者的版本，回報時一併寫出。
 
 ## 行為界線
 
@@ -34,13 +35,13 @@ allowed-tools:
 - **`tccutil reset` 完全不建議**：帶 bundle id 的形式對裸 binary 會失敗，或顯示成功卻 no-op [E11]；不帶 bundle id 的形式會重置該服務下**所有** app 的授權 [E29]。使用者堅持要用時，說明這兩個風險，由使用者自己執行。
 - **查 `TCC.db`** 只能用 `sqlite3 -readonly -safe`，且先 `.schema access` 看欄位，Automation 列的目標欄位名不要憑記憶寫 [E20]。需要 Full Disk Access；開不起來是查詢者的 shell 缺權限，不代表沒授權 [E15]。
 - **驗證時呼叫 MCP 工具**：只用讀取型（list／get／search）。**不用 create／update／delete 類工具探測**；需要寫入驗證時，先問使用者。
-- **範圍是封閉的，只有兩項**：EventKit（Calendar／Reminders）與 Apple Events（Automation）。其餘一律是「本 plugin 未涵蓋」：Accessibility、Full Disk Access、Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權。遇到就說明沒有一手資料、不做類推；可以請使用者查 Apple 文件，但不要給具體修法。
+- **範圍是封閉的，只有四項**：EventKit（Calendar／Reminders）、Apple Events（Automation）、Accessibility、Full Disk Access。後兩項只有「該授權給哪一個程序」（Step 2）與 self-disclaim 的證據；Step 3、4 的 key 與日誌沒有這兩項的資料，不要套用。其餘一律是「本 plugin 未涵蓋」：Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權。遇到就說明沒有一手資料、不做類推；可以請使用者查 Apple 文件，但不要給具體修法。
 - **`osascript` 子行程**：若 -1743 來自 MCP 用 `Process` 呼叫的 `osascript`，TCC 把授權算在哪個 client 沒有證據。先問使用者，不要直接歸給 MCP 的 binary。
 - **往返上限**：`tcc-diagnose` 與 `tcc-instrument` 互相轉介，**整個任務內最多往返一輪**。第二次要轉介時停止，回報目前證據與卡在哪裡，不要再繞。
 
 ## Step 1：先分出是哪個 TCC 服務
 
-**先確認這個 MCP 實際用到哪些受保護的 API**：讀它的原始碼（grep 指令見 `tcc-instrument` 的 Step 1），或問使用者。只用到 EventKit 或 Apple Events 才繼續；出現上面「未涵蓋」的服務，就對那一項說明沒涵蓋，其餘照做。確認之後再對症狀：
+**先確認這個 MCP 實際用到哪些受保護的 API**：讀它的原始碼（grep 指令見 `tcc-instrument` 的 Step 1），或問使用者。用到上面四項之一才繼續；出現上面「未涵蓋」的服務，就對那一項說明沒涵蓋，其餘照做。確認之後再對症狀：
 
 | 症狀 | 先看 |
 |---|---|
@@ -49,13 +50,16 @@ allowed-tools:
 | OSStatus **-1744** | Automation，還沒被問過，且當下不允許彈窗 [E1] |
 | `procNotFound`、目標 app 沒開 | **不是授權問題** [E1] |
 | 「access denied」類錯誤，且確認用的是 EventKit | Calendar／Reminders。ical 的字串是 `accessDenied`／`insufficientAccess`／`unknownAuthState`，那是 ical **自己的** enum，別的 MCP 字串不同 [E22] |
-| 授權對話框從頭到尾不彈出 | 確認服務之後直接 Step 3、4 |
+| Accessibility 未授權：`AXIsProcessTrusted()` 是 false，或操作別的 app 得到 `kAXErrorAPIDisabled` | Accessibility [E49]；直接 Step 2 |
+| 讀受保護的檔案被拒，工具說需要 Full Disk Access | Full Disk Access。它沒有對話框，只能手動加 [E53]；直接 Step 2 |
+| 前景終端機能用，背景或 resume 的 session 不能用 | 負責程序可能不同 [E46]；直接 Step 2 |
+| 授權對話框從頭到尾不彈出（Full Disk Access 除外） | 確認服務之後直接 Step 3、4 |
 | 換簽章或升級之後突然失效 | Step 3、4。EventKit 已觀察到 [E4]。Apple Events 的 host 層授權在換簽章後**仍有效**（已實測 [E42]），binary 層沒有證據 [E31]：Apple Events 換版後失效，先查是不是換了 host，而不是換了簽章 |
 | status 或 `--print-tcc-path` 顯示已授權，工具卻被拒 | EventKit 已觀察到，且**取決於讀取時的 context** [E10]；Apple Events 有沒有同樣盲點未驗證 [E27]；到 Step 4 |
 
 Automation 的 TCC 服務鍵一般稱 `kTCCServiceAppleEvents`，但本機沒有看到過，未驗證 [E32]；`tccutil` 的短名 `AppleEvents` 是否有效也沒驗證 [E19]，所以本 skill 不使用它。
 
-## Step 2：找出失敗的是哪個 binary、哪個 host
+## Step 2：找出失敗的是哪個 binary、macOS 檢查的是哪個程序
 
 同一個 MCP 常有兩個互相獨立的安裝，各有各的授權：Claude Code（wrapper，`~/bin/<Binary>`）與 Claude Desktop（`.mcpb`）。授權一個不會涵蓋另一個。
 
@@ -67,18 +71,37 @@ ls -d ~/Library/Application\ Support/Claude/Claude\ Extensions/*/server/<Binary>
 
 **要在失敗的 host 內重現與取證。** 你目前所在的 session 若不是那個 host（例如失敗的是 Claude Desktop，而你在 Claude Code），請使用者在那個 host 內操作並把結果貼回來，不要在這裡替代。在別的 context 讀到的狀態不能用來判斷失敗的 host [E10]。
 
-授權可能有**兩層**：binary 自己，以及實際發出請求的 responsible process。這是 EventKit 的實測 [E9]。Apple Events 的 host 層已實測：同一個 binary 在 Ghostty 下已授權、在 Terminal 下是 -1744 [E41]；Apple Events 有沒有 binary 層屬類推 [E26]。Claude Desktop 是例外，它的 binary 自己就是 responsible process [E9]，這個例外同樣只有 EventKit 的證據。
+授權可能有**兩層**：binary 自己，以及實際發出請求的 responsible process。這是 EventKit 的實測 [E9]。Apple Events 的 host 層已實測：同一個 binary 在 Ghostty 下已授權、在 Terminal 下是 -1744 [E41]；Apple Events 有沒有 binary 層屬類推 [E26]。Claude Desktop 是例外，它的 binary 自己就是 responsible process [E9]，che-apple-mail-mcp 在 Claude Desktop 裡量到的也一樣 [E46]。
 
-追 host 身分。`<pid>` 取 `pgrep` 結果中祖先鏈與失敗 host 吻合的那一個，有多個又分不出來就問使用者。下面這個迴圈是複合指令，不在預先核准範圍內，會跳權限提示：
+**直接量負責程序，不要從父程序推。** macOS 檢查的是負責程序（responsible process）的授權 [E47][E48]，而它常常不是父程序 [E45]。這個指令只讀取，不需要 root [E44]，可以一次給多個 pid：
+
+```bash
+swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" <pid> <pid>
+```
+
+`<pid>` 要是失敗的那個 session 的 server。有多個又分不出來時，用下面的父程序鏈找，仍分不出來就問使用者。
+
+| 印出 | 該授權給誰 |
+|---|---|
+| `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code 都沒有用 |
+| `responsible process <pid> <路徑>` | 那個路徑的程式，它不一定是父程序。路徑在 `.app` 裡就是那個 app。只授權這個 binary 不夠 [E48] |
+| `no answer` | 沒有量到：程序已經結束，或 pid 不對。重找 pid 再量 |
+| `cannot measure` | 這個 macOS 沒有這個函式。退回下面的父程序鏈，並說明這是推測 |
+
+Full Disk Access 是否也這樣判定是類推 [E52]；回報時照實寫。
+
+**同一種 server 在不同 session 可能有不同的負責程序** [E46]。這時一個一個授權 host 補不完，到 Step 5 的 self-disclaim 那一列。
+
+父程序鏈只用來分辨哪個 pid 屬於哪個 session，以及量不到時的退路。下面這個迴圈是複合指令，不在預先核准範圍內，會跳權限提示：
 
 ```bash
 P=<pid>; while [ -n "$P" ] && [ "$P" -gt 1 ] 2>/dev/null; do ps -o pid=,ppid=,comm= -p "$P"; P=$(ps -o ppid= -p "$P" | tr -d ' '); done
 ```
 
-判斷順序（先排除再判）：
+量不到負責程序時的判斷順序（先排除再判，結論是推測）：
 
 1. 鏈上有 Terminal 或 VS Code → 是那個 app 的 context，即使 binary 是 `.mcpb` 路徑也一樣（從 Terminal 手動跑 `.mcpb` binary 的情況）。
-2. 鏈上有 `claude/versions/<版本>` → Claude Code。
+2. 鏈上有 `claude/versions/` 底下的路徑 → Claude Code。
 3. 以上都沒有，且 binary 是 `.mcpb` 路徑 → 判為 Claude Desktop（靠「沒有」判斷，不是直接觀察 [E9]）。
 4. Cursor、launchd 等其他 host **沒有資料** [E9]，不要硬判，問使用者。
 
@@ -103,7 +126,7 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 | `otool` 計數為 0 | 沒嵌 Info.plist，沒有 usage description；`NSAppleEventsUsageDescription` 在使用 Apple Events API 時為必要 [E3] |
 | `Identifier=` 是 `<名稱>-<一串 hash>` | 沒有 Info.plist、又被 `codesign --force --sign -` 重簽的結果；linker 自簽與 Developer ID 簽的沒有 plist 時是純檔名。**嵌入 Info.plist 後，不論 ad-hoc 或 Developer ID 一律變成 `CFBundleIdentifier`** [E30]；以舊 identifier 取得的授權因此會對不上（類推）[E36] |
 
-各服務該有的 key：
+各服務該有的 key（Accessibility 與 Full Disk Access 沒有資料，不要套用這張表）：
 
 | 服務 | Info.plist | hardened runtime 下的 entitlement |
 |---|---|---|
@@ -128,21 +151,23 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 | `Prompting policy for hardened runtime; service: kTCCService… requires entitlement <名稱> but it is missing` ＋ `Policy disallows prompt` | 缺 entitlement，系統根本不會問使用者。**要放的就是日誌裡寫的 `<名稱>`** |
 | `Failed to match existing code requirement for subject …`（在 ical#154 的樣本中，前面還有一行 `SecStaticCodeCheckValidity … status: -67050`） | 既有的授權 row 綁在舊簽章，換簽章後對不上 |
 
-這四行是 ical#154 中 **Calendar** 的連續日誌，只有一次樣本 [E4]。Apple Events 與 Reminders 的日誌長相沒看過；若看到不同的內容，原文貼給使用者。
+這四行是 ical#154 中 **Calendar** 的連續日誌，只有一次樣本 [E4]。Apple Events、Reminders、Accessibility 與 Full Disk Access 的日誌長相沒看過；若看到不同的內容，原文貼給使用者。
 
-## Step 5：下一步（依 Step 3、4 的發現決定，動作都是使用者的）
+## Step 5：下一步（依 Step 2–4 的發現決定，動作都是使用者的）
 
 下表「交給 `tcc-instrument`」時，步驟編號一律指 **`tcc-instrument` 自己的** Step：
 
 | 發現 | 做什麼 |
 |---|---|
+| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
+| 不同 session 的負責程序不同，或負責程序是使用者無法授權、或會隨更新換路徑的程式（例如 Claude Code，路徑裡有版本號 [E9][E45]） | 逐一授權 host 補不完。長期解法是讓 server 成為自己的負責程序（self-disclaim [E50]）：交給 `tcc-instrument` 的 Step 4。這要改 MCP 的程式，由它的維護者決定 |
 | hardened runtime 缺 entitlement，或沒嵌 Info.plist | 交給 `tcc-instrument`：**先**用它的 Step 2–3 補好檔案，**再**用它的 Step 5 簽章，順序不可顛倒。補齊之前，不要請使用者移除任何授權條目，否則可能變成沒有條目、也沒有對話框 [E4] |
 | ad-hoc 簽章 | 交給 `tcc-instrument` 的 Step 1–5，同樣先 Step 3（entitlements）再 Step 5（簽章） |
 | 簽章、entitlements、Info.plist 都到位，但日誌是 `Failed to match existing code requirement` | 既有 row 綁在舊簽章。**這條路沒有實證**：先告訴使用者可能卡住的風險。請使用者到 System Settings → 隱私權與安全性 → 對應服務窗格處理那個舊條目；這些窗格能不能單獨移除條目沒有資料（證據表「還沒有證據」一節），能移除就移除，不能就關閉再開啟，並照實回報結果。然後觸發重新授權：binary 有 `--setup` 就在 Terminal.app 跑（Terminal 授權不一定涵蓋 host [E9]）；沒有就在實際 host 內呼叫一個讀取型工具。不先處理舊條目就單獨跑 `--setup`，EventKit 已觀察到會 no-op [E24]。entitlement 到位時預期會重新彈窗，但未驗證 [E13]；Apple Events 的舊 row 是否也會失效同樣沒證據 [E31]。**仍不彈窗就停止，回報日誌，不要建議 `tccutil`** |
 | 一切到位、日誌也沒有拒絕訊息 | 回 Step 2，**最多一次**。仍定位不出就停止，依「不是 TCC 的情況」回報目前證據 |
 | 其他 | 照實回報，不猜 |
 
-對話框只在**前景、互動**的環境彈出（Terminal.app 直接跑 `--setup`）；SSH 或非互動 shell 不會彈。
+對話框要在有圖形介面的登入 session 裡才彈得出來，最穩的是在前景的終端機直接跑 `--setup`；SSH 不會彈。背景 session 也有彈出過的紀錄（ical#343），所以沒彈出不能只歸因於背景。
 
 ## Step 6：驗證
 
@@ -157,6 +182,6 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 
 ## 回報格式
 
-一張表：服務｜macOS 版本｜binary 與 host｜簽章／runtime／identifier／TeamID｜entitlements｜Info.plist｜tccd 證據｜建議動作。每一列註明狀態（已驗證／他人實測／類推／未驗證）。
+一張表：服務｜macOS 版本｜binary｜負責程序（量到的，或寫明是推測）｜簽章／runtime／identifier／TeamID｜entitlements｜Info.plist｜tccd 證據｜建議動作。每一列註明狀態（已驗證／他人實測／類推／未驗證）。
 
 **不要修改 plugin cache 內的 `evidence.md`**（更新就會消失）。觀察到新證據時，例如 Apple Events 的 tccd 日誌，把原文貼給使用者，請他在 `psychquant-claude-plugins/plugins/mcp-tcc/references/evidence.md` 回填 E5 或 E13。狀態由維護者升級，不是執行者自己升級。

@@ -4,7 +4,7 @@ MCP 開發時的 macOS TCC 授權。出問題時一層一層查；開發時把�
 
 做法取自 [`che-ical-mcp`](https://github.com/PsychQuant/che-ical-mcp) 的實戰經驗，並補上 Apple Events（Automation）。
 
-> **狀態：v0.1.2。** 每個主張都在 [`references/evidence.md`](references/evidence.md) 標了「已驗證／他人實測／類推／未驗證」。他人實測的證據各有各的環境（見證據表每一列，有些沒記載版本）；**macOS 27.x 的 TCC 行為沒有任何實測**。Apple Events 缺 entitlement 時的實際失敗樣子目前是**類推**。
+> **狀態：v0.1.2。** 每個主張都在 [`references/evidence.md`](references/evidence.md) 標了「已驗證／他人實測／類推／未驗證」。他人實測的證據各有各的環境（見證據表每一列，有些沒記載版本）；**EventKit 在 macOS 27.x 沒有實測**。Apple Events 缺 entitlement 時的實際失敗樣子目前是**類推**。
 
 ## 它解決什麼
 
@@ -14,15 +14,16 @@ MCP 開發時的 macOS TCC 授權。出問題時一層一層查；開發時把�
 | `Calendar access denied`，但 status 顯示已授權 | EventKit（已觀察到） |
 | 授權對話框從頭到尾不彈出 | 簽章／entitlements／Info.plist |
 | 換簽章或升級之後突然失效 | 舊授權綁在舊簽章上：EventKit 已觀察到，Apple Events 沒看過 |
+| 終端機裡能用，背景 session 不能用；或已經授權給終端機卻沒有用 | macOS 檢查的是負責程序，它不一定是父程序 |
 
-涵蓋範圍是封閉的，只有 **EventKit（Calendar／Reminders）** 與 **Apple Events**。Accessibility、Full Disk Access、Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權，都沒有一手資料，不涵蓋。
+涵蓋範圍是封閉的，只有四項：**EventKit（Calendar／Reminders）**、**Apple Events**、**Accessibility**、**Full Disk Access**。後兩項只涵蓋「該授權給哪一個程序」與讓 server 用自己的授權（self-disclaim）。Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權，都沒有一手資料，不涵蓋。
 
 ## Skills
 
 | Skill | 做什麼 |
 |---|---|
-| `/mcp-tcc:tcc-diagnose` | 逐層診斷：哪個服務 → 哪個 binary 與 host → 簽章／entitlements／Info.plist → tccd 日誌 → 下一步。只讀取，不替使用者按授權或重置；frontmatter 只預先核准列出的幾個指令前綴（已盡量收緊），其餘照常跳權限提示 |
-| `/mcp-tcc:tcc-instrument` | 把授權做進 Swift MCP：嵌入 Info.plist、放對 entitlements、把 -1743 轉成可行動的錯誤訊息；`--setup`／`--print-tcc-path` 是建議項。**準備跑 `mcp-sign-pipeline` 之前先看它的「先決警告」** |
+| `/mcp-tcc:tcc-diagnose` | 逐層診斷：哪個服務 → 哪個 binary、macOS 檢查的是哪個程序（直接量，不從父程序推）→ 簽章／entitlements／Info.plist → tccd 日誌 → 下一步。只讀取，不替使用者按授權或重置；frontmatter 只預先核准列出的幾個指令前綴（已盡量收緊），其餘照常跳權限提示 |
+| `/mcp-tcc:tcc-instrument` | 把授權做進 Swift MCP：嵌入 Info.plist、放對 entitlements、把 -1743 轉成可行動的錯誤訊息；`--setup`／`--print-tcc-path` 是建議項；需要時加上 self-disclaim，讓 server 用自己的授權。**準備跑 `mcp-sign-pipeline` 之前先看它的「先決警告」** |
 
 **最低要求**是 Info.plist、entitlements、可行動的錯誤訊息這三樣；`--setup`、`--print-tcc-path`、啟動橫幅是建議但非必要。
 
@@ -42,12 +43,20 @@ che-things-mcp 回 "Not authorized to send Apple events to Things3"，幫我查
 |---|---|
 | MCP 完全連不上、工具叫不出來 | `harness-devtools:mcp-diagnose` |
 | 連得上但某個 tool 行為錯，原因未知 | `harness-devtools:mcp-debug` |
-| 已知或懷疑是 EventKit／Apple Events 授權 | `mcp-tcc:tcc-diagnose` |
+| 已知或懷疑是 EventKit／Apple Events／Accessibility／Full Disk Access 授權 | `mcp-tcc:tcc-diagnose` |
 | 新 MCP 要碰 EventKit／Apple Events，或這類專案缺 Info.plist／entitlements | `mcp-tcc:tcc-instrument` |
 | 安裝簽章與公證 pipeline | `harness-devtools:mcp-sign-pipeline`（**先**做 `tcc-instrument` 的 Step 3，並讀它 Step 5 的流程） |
 | che-ical-mcp 自己的 Calendar 問題 | `che-ical-mcp:troubleshoot-tcc` |
 
 幾個 skill 的觸發語會重疊（`mcp-sign-pipeline` 的 description 也寫了「TCC dialog 不出現」，`mcp-debug`、`che-ical-mcp:troubleshoot-tcc` 也有「permission denied」）。分工寫在這裡與 `CLAUDE.md`，不在 description 裡。`che-ical-mcp:troubleshoot-tcc` 的 Step 4 建議 `tccutil reset Calendar com.checheng.CheICalMCP`，但同一個專案的 ical#154 記載這個形式對裸 binary 會失敗（-10814，證據 E11），兩者不一致。
+
+## 查負責程序
+
+```bash
+swift scripts/responsible-process.swift <pid> <pid>
+```
+
+印出每個程序的負責程序，也就是 macOS 檢查授權時看的那一個。只讀取，不需要 root。它用的系統函式沒有公開文件（證據 E44）；系統沒有這個函式時會說量不到。
 
 ## 四個要知道的坑
 
@@ -58,7 +67,7 @@ che-things-mcp 回 "Not authorized to send Apple events to Things3"，幫我查
 
 ## 需求
 
-- macOS，Xcode Command Line Tools（`codesign`、`otool`）
+- macOS，Xcode Command Line Tools（`codesign`、`otool`、`swift`）
 - 簽章與公證需要 Developer ID 憑證與 notarytool profile，由使用者自行準備（見 `mcp-sign-pipeline`）
 
 ## 相關
