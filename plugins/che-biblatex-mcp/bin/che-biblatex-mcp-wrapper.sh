@@ -36,7 +36,7 @@ INSTALLED_VERSION=""
 latest_version() {
     # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
     curl -sIL --max-time 10 "https://github.com/$1/releases/latest" 2>/dev/null |
-        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+        sed -nE 's|^[Ll]ocation: https://github\.com/[^/]+/[^/]+/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
 }
 
 # Prints the SHA-256 published for asset $2 of release v$3 of repository $1, or nothing.
