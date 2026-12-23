@@ -16,7 +16,7 @@ When the program is not installed and git can clone into the place, the hook SHA
 
 git can clone into a place that is an empty directory, or that does not exist while the nearest thing that exists above it is a directory; the user must be able to list the empty directory, and to enter and write in either one. The hook SHALL suggest no place whose path goes from a directory that does not exist to `.` or `..`. git refuses such a path when it ends there, because it makes the directory first and then finds it in its way; into the others it can clone, but `new/../browser` leaves an empty `new` behind.
 
-When the program is not installed, the place holds no checkout, and it is such a path, or git cannot clone into it, or the hook cannot find out, the hook SHALL say that it found no checkout, name the place, and ask for another or an empty directory that `SAFARI_BROWSER_SOURCE_DIR` names. The reason that it gives SHALL be the true one: for a path that only needs to be written without the `.` or `..`, that the directory before it does not exist; for every other place, that something else is there, or that it cannot be read or written. It SHALL NOT print a command that clones into that place or builds there.
+When the program is not installed, the place holds no checkout, and it is such a path, or git cannot clone into it, or the hook cannot find out, the hook SHALL say that it found no checkout, name the place, and ask for another or an empty directory that `SAFARI_BROWSER_SOURCE_DIR` names. The reason that it gives SHALL be the true one: for a path that goes from a directory that does not exist to `.` or `..`, exactly that, whatever is in the place that it leads to; for every other place, that something else is there, or that it cannot be read or written. When the nearest thing that exists above such a path is not a directory that the user can enter and write in, the second reason counts. It SHALL NOT print a command that clones into that place or builds there.
 
 #### Scenario: The checkout is not in the default place
 
@@ -96,7 +96,7 @@ When the program is not installed, the place holds no checkout, and it is such a
 
 ##### Example: way back out of a missing directory
 
-- **GIVEN** no installed program, a directory `new` that does not exist, and the variable set to the path of `new/..`, `new/.`, `new/../`, `new//..`, `new/deeper/..`, `new/./browser` or `new/../browser`
+- **GIVEN** no installed program, a directory `new` that does not exist, and the variable set to the path of `new/..`, `new/.`, `new/../`, `new//..`, `new/deeper/..`, `new/./browser`, `new/../browser` or `new/../full`, where `full` is a directory that is not empty
 - **WHEN** the hook runs
 - **THEN** the output names the place once, says that it found no checkout there and that the path has `.` or `..` after a directory that does not exist, and has no command with that place in it; for `../browser` after a directory that exists, it prints the `git clone` command
 
