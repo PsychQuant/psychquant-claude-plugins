@@ -22,7 +22,9 @@
 
 BINARY_NAME="safari-browser"
 INSTALL_PATH="$HOME/bin/$BINARY_NAME"
-SOURCE_DIR="$HOME/Developer/safari-browser"
+# Where the source checkout is. A settings file does not expand a leading ~/ (#167).
+SOURCE_DIR="${SAFARI_BROWSER_SOURCE_DIR:-$HOME/Developer/safari-browser}"
+[[ "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME/${SOURCE_DIR#"~/"}"
 COMPILED_PATHS=(Sources Package.swift Package.resolved)
 
 # The version probe's temp file and process group, cleaned up however the probe ends.
@@ -151,7 +153,8 @@ if [[ ! -x "$INSTALL_PATH" ]]; then
     echo "⚠️  $BINARY_NAME not found at $INSTALL_PATH"
     if [[ ! -d "$SOURCE_DIR" ]]; then
         echo "   Clone first:"
-        echo "     git clone git@github.com:PsychQuant/safari-browser.git $SOURCE_DIR"
+        # Quoted for a shell, in the C locale because bash 3.2 breaks characters such as 王 in a UTF-8 one
+        echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
     fi
     print_install_hint
     exit 0
@@ -164,8 +167,9 @@ VERSION=$(read_version 2>/dev/null)
 
 echo "✓ $BINARY_NAME installed: $INSTALL_PATH${VERSION:+ ($VERSION)}"
 
-# Freshness: only when the source checkout is there. Anything missing → stay silent.
-if [[ -d "$SOURCE_DIR/.git" ]]; then
+# Freshness: only when the source checkout is there. In a linked worktree .git is a file. Without a checkout → stay
+# silent, unless the user said where it is.
+if [[ -e "$SOURCE_DIR/.git" ]]; then
     # What the binary was built from: a bare hash (no tag reachable at build time), or
     # `git describe` output. git resolves `<tag>-<n>-g<hash>` by the hash alone (the tag
     # name and the count are not consulted, so a tag the checkout lacks does not matter);
@@ -181,6 +185,8 @@ if [[ -d "$SOURCE_DIR/.git" ]]; then
     if [[ -z "$BUILD_REF" ]] || ! report_by_commit; then
         report_by_file_times
     fi
+elif [[ -n "$SAFARI_BROWSER_SOURCE_DIR" ]]; then
+    echo "ℹ️  SAFARI_BROWSER_SOURCE_DIR is $SOURCE_DIR, but there is no checkout: did not compare $BINARY_NAME with its source."
 fi
 
 exit 0
