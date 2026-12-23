@@ -8,7 +8,7 @@ Several plugins run a binary that is downloaded from a GitHub release into the u
 
 ### Requirement: Install and update commands replace the binary by rename
 
-An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates, SHALL give that file mode 0755 whatever the umask or the mode of the old file, and SHALL rename it over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`.
+An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates, SHALL give that file mode 0755 whatever the umask or the mode of the old file, and SHALL rename it over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`. The command can be pasted into the shell of the user, so an alias for `rm` or `grep` there SHALL NOT change what it does.
 
 #### Scenario: The printed command is run while an older version is installed
 
@@ -21,6 +21,12 @@ An install or update command that a SessionStart hook prints SHALL download into
 - **GIVEN** a home directory whose path contains a space, version 1.0.0 installed, and release 2.0.0 with a published checksum
 - **WHEN** the command printed by each of the five hooks runs under bash and under zsh
 - **THEN** the installed path runs version 2.0.0, its inode differs from the one before, and the directory holds no other new file
+
+##### Example: shell with aliases
+
+- **GIVEN** version 1.0.0 installed, a release without a published checksum, and a shell in which `rm` and `grep` are aliases of a program that refuses its arguments
+- **WHEN** the command printed by the `gifthub` hook runs under bash and under zsh, and gets the binary or a web page
+- **THEN** the installed path runs version 2.0.0, or still version 1.0.0 with the same inode after the page, and no other file is left
 
 #### Scenario: The binary is not installed
 
@@ -66,7 +72,7 @@ An install or update command that a SessionStart hook prints SHALL download into
 
 A version is three numbers separated by dots, and its release is tagged `v<version>`. When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. A command without a comparison SHALL refuse a file that does not begin like a program, in the way the wrappers do, because a network can answer every request with a page of its own. When the hook does not know the latest version, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked.
 
-`curl` reads the settings in `~/.curlrc` also for a hook and for the printed command, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change whether a hook finds the checksum, what its command installs or refuses, or which files the command leaves. What a setting such as `dump-header` makes `curl` write to standard output SHALL NOT be taken for a part of the status.
+`curl` reads the settings in `~/.curlrc` also for a hook and for the printed command, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change whether a hook finds the checksum, what its command installs or refuses, or which files the command leaves. What another setting there makes `curl` write to standard output, before or after the status, SHALL NOT be taken for a part of the status, and the command SHALL show it when the download fails, because it can hold the error of `curl`.
 
 #### Scenario: The checksum does not match
 
@@ -142,9 +148,9 @@ A version is three numbers separated by dots, and its release is tagged `v<versi
 
 ##### Example: settings that write to standard output
 
-- **GIVEN** the real `curl`, version 1.0.0 installed, and a `~/.curlrc` with `dump-header = "-"`, with `trace-ascii = "-"`, or with `verbose` and `stderr = "-"`
-- **WHEN** the command printed by the `che-apple-notes-mcp` hook runs under bash and under zsh, with an asset that is there and with one that answers 404
-- **THEN** the installed path runs version 2.0.0 and no other file is left, or the exit status is 1, the output is `the download failed: HTTP 404`, and version 1.0.0 is unchanged
+- **GIVEN** the real `curl`, version 1.0.0 installed, and a `~/.curlrc` with `dump-header`, `trace-ascii`, `stderr`, `cookie-jar` or `libcurl` set to `"-"`, or with `verbose` and `stderr = "-"`
+- **WHEN** the command printed by the `che-apple-notes-mcp` hook runs under bash and under zsh, with an asset that is there, with one that answers 404, and with a server that cannot be reached
+- **THEN** in the first case the installed path runs version 2.0.0 and no other file is left, and in the other two the exit status is not 0, the output contains `the download failed` and `HTTP 404` or `curl: (7)`, and version 1.0.0 is unchanged
 
 ---
 ### Requirement: A failed download keeps the installed version and shows the reason
