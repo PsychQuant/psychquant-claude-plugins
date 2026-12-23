@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The SessionStart hook ends a server that is still running 2 seconds after it was asked for its version. The start of the session waited until such a server ended (#200).
+
 ## [1.0.3] - 2026-12-24
 
 ### Fixed

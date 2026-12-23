@@ -31,6 +31,20 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
+# Prints what the program and arguments "$@" answer, and ends the program and its child processes after 2 seconds. macOS has
+# a `timeout` of its own only since version 27 (#187). Without it perl leads a process group of its own, starts the program
+# in it and waits; its handler replaces an ignored alarm, and ends the whole group (#194). SIGKILL in both cases, because a
+# program can ignore SIGTERM; "timeout -k" leaves out the child processes of a program that has ended (#196).
+# Keep this function identical in all hooks (tests/binary-install checks it).
+version_answer() {
+    if command -v timeout >/dev/null; then
+        timeout -s KILL 2 "$@"
+    else
+        perl -e 'setpgrp; my $pid = fork // exit 1; exec @ARGV or exit 1 unless $pid;
+            $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 2; wait' "$@"
+    fi 2>/dev/null
+}
+
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
 # It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
 # macOS then kills every server started from it while an older one runs (#171).
@@ -71,7 +85,7 @@ set_release_command() {
 LATEST_VERSION=$(latest_version "$GFH_REPO")
 
 if [ -x "$GFH_BIN" ]; then
-  LOCAL_VERSION=$("$GFH_BIN" version </dev/null 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+  LOCAL_VERSION=$(version_answer "$GFH_BIN" version </dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 
   if [ -z "$LOCAL_VERSION" ]; then
     # For example macOS ends it at once, because an older command wrote into the file while a gfh was running (#173)
