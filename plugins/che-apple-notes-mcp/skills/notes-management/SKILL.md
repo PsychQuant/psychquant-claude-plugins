@@ -96,7 +96,9 @@ create_note(
 | Delete | `delete_note` | id |
 | Move | `move_note` | id, folder, account? |
 
-### Batch (more efficient than multiple single calls)
+### Batch (one call for many notes)
+
+The items are taken one at a time, and the call stops at the first one that fails. The error then ends with a JSON object that says what was done, what failed and what was not tried. Read it before you call again.
 
 - `create_notes_batch(notes: [{title, body_text?, body_html?, folder?, account?}, ...])`
 - `move_notes_batch(ids: [...], folder, account?)`
@@ -162,7 +164,7 @@ create_note(title: "Idea", body_text: "The thing I just thought of", folder: "No
 
 1. **Default to metadata-only listing** — only pass `include_body: true` when you need body (each body requires GZIP inflate + protobuf decode, ~1ms per note).
 2. **Prefer `list_notes_quick`** over `list_notes` for common ranges.
-3. **Batch writes** cut AppleScript dispatch overhead from ~50ms × N to a single dispatch.
+3. **Batch writes** save tool calls, not time in Notes: each item is a call of its own, and `delete_notes_batch` also looks where each note is first (about 4 seconds for 50 notes).
 4. **Search via `search_notes`** beats listing and filtering in the caller.
 
 ## Known Limits (v0.1.0)

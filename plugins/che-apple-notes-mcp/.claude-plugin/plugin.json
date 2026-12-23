@@ -1,7 +1,7 @@
 {
   "name": "che-apple-notes-mcp",
-  "version": "0.2.1",
-  "description": "macOS Apple Notes MCP server — SQLite fast read + AppleScript write, 18 tools, FDA fallback",
+  "version": "0.3.0",
+  "description": "macOS Apple Notes MCP server — SQLite fast read + AppleScript write, 21 tools, FDA fallback",
   "author": {
     "name": "Che Cheng"
   },

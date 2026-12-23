@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Changed
+- Uses CheAppleNotesMCP 0.3.0: fixes for `undo`, `redo` and the batch tools, and a binary that is signed with a Developer ID and notarized. See the [release notes](https://github.com/PsychQuant/che-apple-notes-mcp/releases/tag/v0.3.0).
+- The skill says that the batch tools take their items one at a time.
+
 ## [0.2.1] - (date unknown — please fill in)
 
 ### Changed

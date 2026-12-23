@@ -4,7 +4,7 @@ macOS Apple Notes MCP plugin. Wraps [CheAppleNotesMCP](https://github.com/PsychQ
 
 ## Features
 
-- **24 MCP tools** covering folders, notes CRUD, search, batch ops, undo/redo, and **CloudKit sharing visibility**
+- **21 MCP tools** covering folders, notes CRUD, search, batch ops, undo/redo, and **CloudKit sharing visibility**
 - **SQLite fast read**: `list_notes` over 1000+ notes in <10 ms vs ~5 s with AppleScript
 - **AppleScript safe write**: CloudKit sync untouched
 - **Dual-track body**: accept plaintext or HTML on input; return both on read
@@ -43,7 +43,7 @@ This:
 | Automation → Notes.app | All write tools + workflow helpers | Prompt appears on first write |
 | Full Disk Access (recommended) | SQLite fast reads + `shared` filter + `get_share_metadata` | System Settings → Privacy & Security → Full Disk Access, add `~/bin/CheAppleNotesMCP` |
 
-## Tools (24)
+## Tools (21)
 
 ### Folders (4)
 - `list_folders` (supports `shared: bool?` filter)
@@ -92,6 +92,7 @@ This:
 
 See [CHANGELOG.md](https://github.com/PsychQuant/che-apple-notes-mcp/blob/main/CHANGELOG.md) on the upstream repo.
 
+- **v0.3.0** (2026-12-23) — `undo` and `redo` restore notes and no longer delete one permanently that is in Recently Deleted; the batch tools take their items one at a time and say what they did when they stop. The binary is signed with a Developer ID and notarized, so macOS can ask for the permissions again
 - **v0.2.1** (2026-04-22) — Plugin wrapper now version-aware (re-downloads `~/bin/CheAppleNotesMCP` when binary lags upstream release)
 - **v0.2.0** (2026-04-22) — 6 new tools for Apple Notes sharing, `shared: Bool` on all reads, 112 unit + 11 E2E tests
 - **v0.1.0** (2026-04-21) — initial release, 18 tools, dual-track architecture

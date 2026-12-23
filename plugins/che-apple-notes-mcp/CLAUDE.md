@@ -6,7 +6,7 @@ macOS Apple Notes MCP plugin. Wraps the [CheAppleNotesMCP](https://github.com/Ps
 
 ## Components
 
-### MCP Tools (18)
+### MCP Tools (21)
 
 | Category | Tools | Backend |
 |----------|-------|---------|
@@ -14,6 +14,7 @@ macOS Apple Notes MCP plugin. Wraps the [CheAppleNotesMCP](https://github.com/Ps
 | Notes | `list_notes`, `list_notes_quick`, `get_note`, `create_note`, `update_note`, `delete_note`, `move_note` | SQLite read / AS write |
 | Search | `search_notes` | SQLite (FDA required) |
 | Batch | `create_notes_batch`, `move_notes_batch`, `delete_notes_batch` | AS write |
+| Sharing | `get_share_metadata`, `prepare_share_note`, `prepare_share_folder` | SQLite read / Notes.app UI |
 | Undo/Redo | `undo`, `redo`, `undo_history` | AS write + in-memory stack |
 
 MCP namespace: `mcp__che-apple-notes-mcp__<tool>`.
