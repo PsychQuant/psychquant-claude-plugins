@@ -22,7 +22,9 @@ import test_update_commands as base
 
 # plugin -> asset
 WRAPPERS = {
+    'agent-cacher': 'cacher-mcp-arm64-macos',
     'che-apple-notes-mcp': 'CheAppleNotesMCP',
+    'che-biblatex-mcp': 'CheBiblatexMCP',
     'che-duckdb-mcp': 'CheDuckDBMCP',
     'che-latex-mcp': 'che-latex-mcp',
     'che-pixel-mcp': 'ChePixelMCP',
@@ -31,14 +33,15 @@ WRAPPERS = {
     'che-xcode-mcp': 'CheXcodeMCP',
     'che-zotero-mcp': 'CheZoteroMCP',
 }
+INSTALLED_AS = {'agent-cacher': 'cacher-mcp'}       # the others are installed under the name of their asset
 # the version of their binary is written in the wrapper, because the plugin has numbers of its own (#176)
-NUMBERED_APART = ('che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-xcode-mcp', 'che-zotero-mcp')
+NUMBERED_APART = ('agent-cacher', 'che-biblatex-mcp', 'che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-xcode-mcp', 'che-zotero-mcp')
 BLOCK = re.compile(r'^# --- Install from a GitHub release ---\n.*?^# --- End of: install from a GitHub release ---\n',
                    re.M | re.S)
 
 
 def wrapper(plugin):
-    return base.PLUGINS / plugin / 'bin' / (plugin + '-wrapper.sh')
+    return base.PLUGINS / plugin / 'bin' / (INSTALLED_AS.get(plugin, plugin) + '-wrapper.sh')
 
 
 def wanted(plugin):
@@ -57,13 +60,19 @@ class Case(base.Case):
         return dict(super().environment(), ASC_KEY_ID='x', ASC_ISSUER_ID='x', ASC_PRIVATE_KEY_PATH='/dev/null')
 
     def path(self, plugin):
-        return self.home / 'bin' / WRAPPERS[plugin]
+        return self.home / 'bin' / INSTALLED_AS.get(plugin, WRAPPERS[plugin])
 
     def sidecar(self, plugin):
-        return self.home / 'bin' / ('.%s.version' % WRAPPERS[plugin])
+        return self.home / 'bin' / ('.%s.version' % self.path(plugin).name)
 
     def prepare(self, plugin, installed):
-        """An empty ~/bin, or version 1.0.0 recorded as 0.0.1."""
+        """An empty ~/bin, or version 1.0.0 recorded as 0.0.1. The other program of agent-cacher is in a second directory,
+        so that its wrapper has only the server to install; `TwoPrograms` is about both."""
+        if plugin == 'agent-cacher':
+            cli = self.home / '.local' / 'bin' / 'cacher'
+            cli.parent.mkdir(parents=True, exist_ok=True)
+            cli.write_bytes(base.program('1.0.0'))
+            cli.chmod(0o755)
         if (self.home / 'bin').is_symlink():
             (self.home / 'bin').unlink()
         shutil.rmtree(self.home / 'bin', ignore_errors=True)
@@ -298,16 +307,18 @@ class Installs(Case):
 class Failures(Case):
     # spectra-scenario: plugin-binary-install / A wrapper cannot download / each reason is shown
     def test_each_reason_is_shown(self):
-        for mode, text in (('403', 'GitHub refused the request (HTTP 403)'),
-                           ('429', 'GitHub refused the request (HTTP 429)'), ('404', 'HTTP 404'), ('500', 'HTTP 500'),
-                           ('offline', 'curl: (6)'), ('cut', 'curl: (18)'),
-                           ('untrusted', 'curl: (60)')):
+        for mode, text, sha_file in (('403', 'GitHub refused the request (HTTP 403)', self.sha),
+                                     ('429', 'GitHub refused the request (HTTP 429)', self.sha),
+                                     ('404', 'HTTP 404', self.sha), ('500', 'HTTP 500', self.sha),
+                                     ('offline', 'curl: (6)', self.sha), ('cut', 'curl: (18)', self.sha),
+                                     # without a checksum only the exit status of curl tells it
+                                     ('cut', 'curl: (18)', None), ('untrusted', 'curl: (60)', self.sha)):
             def check(plugin, installed):
-                self.serve(mode=mode, tag='v' + wanted(plugin))
+                self.serve(mode=mode, sha_file=sha_file, tag='v' + wanted(plugin))
                 self.assert_failure(plugin, installed, text)
                 tried = [u for u in self.urls() if '/download/' in u and not u.endswith('.sha256')]
                 self.assertEqual(len(tried), 2 if mode == '404' else 1, tried)
-            with self.subTest(mode=mode):
+            with self.subTest(mode=mode, sha_file=sha_file):
                 self.each(check)
 
     # spectra-scenario: plugin-binary-install / A wrapper gets another file than the published one / wrong content is refused by a wrapper
@@ -319,7 +330,8 @@ class Failures(Case):
 
     # spectra-scenario: plugin-binary-install / The network answers with a page of its own / page in place of the binary
     def test_page_in_place_of_the_binary(self):
-        for page in ('<!DOCTYPE html>\n<html>log in</html>\n', '\n <html>', '{"message": "blocked"}', '#', ''):
+        for page in ('<!DOCTYPE html>\n<html>log in</html>\n', '\n <html>', '{"message": "blocked"}', '#', '',
+                     ' #!/bin/sh\n'):
             def check(plugin, installed):
                 self.serve(mode='page', page=page)
                 self.assert_failure(plugin, installed, 'not a program')
@@ -373,13 +385,83 @@ class Failures(Case):
                 (self.home / 'real').mkdir()
                 (self.home / 'bin').symlink_to('real')
             self.path(plugin).parent.mkdir(exist_ok=True)
-            old, new = (self.path(plugin).with_name(WRAPPERS[plugin] + '.download.' + x) for x in ('aaaaaa', 'bbbbbb'))
+            old, new = (self.path(plugin).with_name(self.path(plugin).name + '.download.' + x) for x in ('aaaaaa', 'bbbbbb'))
             for f in (old, new):
                 f.write_text('part')
             os.utime(old, (time.time() - 7200,) * 2)
             self.assertEqual(self.start(plugin)[0], 0)
             self.assertEqual((old.exists(), new.exists()), (False, True))
         self.each(check)
+
+
+class TwoPrograms(Case):
+    """agent-cacher installs the command cacher and the server cacher-mcp, and starts the server."""
+    PLUGIN, NAMES = 'agent-cacher', ('cacher', 'cacher-mcp')
+
+    def put(self, *names):
+        """Version 1.0.0 of these, recorded as 0.0.1, and nothing else in ~/bin. Returns their inodes."""
+        shutil.rmtree(self.home / 'bin', ignore_errors=True)
+        (self.home / 'bin').mkdir()
+        self.log.write_text('')
+        for name in names:
+            (self.home / 'bin' / name).write_bytes(base.program('1.0.0'))
+            (self.home / 'bin' / name).chmod(0o755)
+            (self.home / 'bin' / ('.%s.version' % name)).write_text('0.0.1\n')
+        return self.inodes()
+
+    def inodes(self):
+        return {n: (self.home / 'bin' / n).stat().st_ino for n in self.NAMES if (self.home / 'bin' / n).exists()}
+
+    def state(self):
+        """The version and the record of each program that is installed."""
+        return {n: (self.version_of(self.home / 'bin' / n), (self.home / 'bin' / ('.%s.version' % n)).read_text().strip())
+                for n in self.inodes()}
+
+    def everything(self):
+        return sorted(p.name for p in (self.home / 'bin').iterdir())
+
+    # spectra-scenario: plugin-binary-install / A plugin has two programs / both programs are installed and updated
+    def test_both_programs_are_installed_and_updated(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        for names in ((), self.NAMES):
+            with self.subTest(installed=names):
+                before = self.put(*names)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertEqual(self.state(), {n: ('2.0.0', want) for n in self.NAMES})
+                self.assertFalse(set(before.items()) & set(self.inodes().items()))
+                self.assertEqual(self.everything(), sorted(['.cacher.version', '.cacher-mcp.version', *self.NAMES]))
+                self.assertEqual([u.rsplit('/', 1)[1] for u in self.urls() if not u.endswith('.sha256')],
+                                 ['cacher-arm64-macos', 'cacher-mcp-arm64-macos'])
+                self.log.write_text('')
+                self.assertEqual((self.start(self.PLUGIN), self.urls()), ((0, '2.0.0\n'), []))
+
+    # spectra-scenario: plugin-binary-install / A plugin has two programs / neither program can be downloaded
+    def test_neither_program_can_be_downloaded(self):
+        for mode, text in (('offline', 'curl: (6)'), ('cut', 'curl: (18)'), ('500', 'HTTP 500'), ('page', 'not a program')):
+            for names in ((), ('cacher-mcp',), ('cacher',), self.NAMES):
+                with self.subTest(mode=mode, installed=names):
+                    self.serve(mode=mode, sha_file=None, page='<html>log in</html>', tag='v' + wanted(self.PLUGIN))
+                    before = self.put(*names)
+                    rc, out = self.start(self.PLUGIN)
+                    self.assertEqual(rc, 0 if 'cacher-mcp' in names else 1, out)
+                    self.assertEqual(out.splitlines()[-1] == '1.0.0', 'cacher-mcp' in names, out)
+                    for name in self.NAMES:
+                        self.assertRegex(out, r'(?m)^%s: %s — .*%s' % (name, 'WARNING' if name in names else 'ERROR',
+                                                                       re.escape(text)))
+                    self.assertEqual(self.inodes(), before)
+                    self.assertEqual(self.state(), {n: ('1.0.0', '0.0.1') for n in names})
+                    self.assertEqual(len(self.everything()), 2 * len(names))
+
+    # spectra-scenario: plugin-binary-install / A plugin has two programs / old session with two programs
+    def test_old_session_with_two_programs(self):
+        self.serve(tag='v' + wanted(self.PLUGIN))
+        (self.plugin(self.PLUGIN) / '.orphaned_at').write_text('1766500000000')
+        before = self.put(*self.NAMES)
+        rc, out = self.start(self.PLUGIN)
+        self.assertEqual((rc, out.splitlines()[-1], self.urls(), self.inodes()), (0, '1.0.0', [], before), out)
+        self.assertEqual(out.count('no longer the installed one'), 2)
 
 
 class LocalServer(Case):
@@ -573,8 +655,8 @@ class HookCurlrc(LocalServer):
 
 
 class Copies(Case):
-    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / eight identical copies
-    def test_eight_identical_copies(self):
+    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / ten identical copies
+    def test_ten_identical_copies(self):
         copies = {}
         for plugin in WRAPPERS:
             found = BLOCK.findall(wrapper(plugin).read_text())
