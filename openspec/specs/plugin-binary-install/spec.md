@@ -251,9 +251,11 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 
 The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`. A wrapper wants the version in the `plugin.json` of its plugin; the wrapper of `che-latex-mcp` has its version in its own text. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, and SHALL otherwise start the binary without a request. The wrapper of `che-latex-mcp` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then install nothing.
 
-The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release; an answer of 404 SHALL count as such also when `~/.curlrc` tells `curl` to fail on error statuses. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
+The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
 After an install the wrapper SHALL record the wanted version, also when it installed the latest release instead, so that it does not download the same file at every start; it records `unknown` when it cannot read the wanted version. It SHALL name the release it installed. All messages of a wrapper SHALL go to standard error, because standard output carries the MCP protocol.
+
+`curl` reads the settings in `~/.curlrc` also for a wrapper, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change which release a wrapper installs, whether it compares the checksum, or which files it leaves; and the reason of a failed download SHALL be the error of `curl` with them too.
 
 #### Scenario: A wrapper needs a version that is not installed
 
@@ -276,12 +278,6 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 - **GIVEN** a transferred repository whose latest release is tagged `v99.0.0` and which has no release of the wanted version
 - **WHEN** each of the eight wrappers starts
 - **THEN** it runs the asset it downloaded from `releases/download/v99.0.0`, the output names `v99.0.0` and the wanted version, and the record holds the wanted version
-
-##### Example: curl is configured to fail
-
-- **GIVEN** the same release, and `fail` in `~/.curlrc`
-- **WHEN** each of the eight wrappers starts
-- **THEN** it runs the asset of `v99.0.0`
 
 #### Scenario: The latest tag cannot be read
 
@@ -315,6 +311,17 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 - **GIVEN** version 1.0.0 of `che-latex-mcp` in `~/.local/bin` only
 - **WHEN** the wrapper starts
 - **THEN** it runs version 1.0.0, sends no request and creates no `~/bin/che-latex-mcp`
+
+#### Scenario: The user has settings for curl
+
+- **WHEN** `~/.curlrc` holds one of the settings named above, or several of them
+- **THEN** the wrapper installs, compares and reports as without them
+
+##### Example: settings in curlrc
+
+- **GIVEN** the real `curl`, an empty home directory with none of the settings, with each of the five, or with `fail-with-body`, `no-clobber`, `verbose` and `remote-time` together, and no release of the wanted version
+- **WHEN** the wrapper of `che-svg-mcp` starts while the latest release has a matching checksum, while it has another checksum, and while no server answers
+- **THEN** the first start runs the asset of the latest release as a checked download whose file time is recent, the second one refuses it, the third one names the error `curl: (7)`, and none leaves another file
 
 ---
 ### Requirement: A wrapper checks its download and replaces the binary by rename
