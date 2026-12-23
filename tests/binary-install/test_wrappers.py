@@ -58,6 +58,8 @@ class Case(base.Case):
 
     def prepare(self, plugin, installed):
         """An empty ~/bin, or version 1.0.0 recorded as 0.0.1."""
+        if (self.home / 'bin').is_symlink():
+            (self.home / 'bin').unlink()
         shutil.rmtree(self.home / 'bin', ignore_errors=True)
         self.log.write_text('')
         if installed:
@@ -139,6 +141,18 @@ class Installs(Case):
             self.assertEqual(out.splitlines()[-1], '2.0.0')
             self.assertIn('installed the latest release, v99.0.0 (v%s does not have the file)' % wanted(plugin), out)
             self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+            base_url = '/releases/download/v%s/' + WRAPPERS[plugin]
+            self.assertEqual([re.sub(r'.*(?=/releases/)', '', u) for u in self.urls() if u.endswith('/' + WRAPPERS[plugin])],
+                             [base_url % wanted(plugin), base_url % '99.0.0'])
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / The wanted version has no such file / curl is configured to fail
+    def test_curl_is_configured_to_fail(self):
+        self.serve(tag='v99.0.0', curlrc_fail=True)
+        def check(plugin, installed):
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertIn('installed the latest release, v99.0.0', out)
         self.each(check)
 
     # spectra-scenario: plugin-binary-install / The latest tag cannot be read / latest release without a readable tag
@@ -222,11 +236,28 @@ class Installs(Case):
         self.each(check)
 
 
+    # spectra-scenario: plugin-binary-install / The path of the binary has special characters / unusual home directories
+    def test_unusual_home_directories(self):
+        homes = [self.root / name for name in ('王小明 家', 'a\\b', "it's", '$x`y;z', '-n *')]
+        for home in homes:
+            home.mkdir()
+            self.home = home
+            with self.subTest(home=home.name):
+                def check(plugin, installed):
+                    self.serve(tag='v' + wanted(plugin))
+                    rc, out = self.start(plugin)
+                    self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                    self.assertNotIn('not checked', out)
+                    self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
+                self.each(check, installed=(False,))
+
+
 class Failures(Case):
     # spectra-scenario: plugin-binary-install / A wrapper cannot download / each reason is shown
     def test_each_reason_is_shown(self):
         for mode, text in (('403', 'GitHub refused the request (HTTP 403)'), ('429', 'too many requests'),
-                           ('404', 'HTTP 404'), ('500', 'HTTP 500'), ('offline', 'curl: (6)'), ('cut', 'curl: (18)')):
+                           ('404', 'HTTP 404'), ('500', 'HTTP 500'), ('offline', 'curl: (6)'), ('cut', 'curl: (18)'),
+                           ('untrusted', 'curl: (60)')):
             def check(plugin, installed):
                 self.serve(mode=mode, tag='v' + wanted(plugin))
                 self.assert_failure(plugin, installed, text)
@@ -242,10 +273,35 @@ class Failures(Case):
             self.assert_failure(plugin, installed, 'does not match its published SHA-256')
         self.each(check)
 
+    # spectra-scenario: plugin-binary-install / A wrapper cannot compute a checksum / shasum does not run
+    def test_shasum_does_not_run(self):
+        self.tool('shasum', '#!/bin/sh\nexit 2\n')
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            out = self.assert_failure(plugin, installed, 'could not be computed')
+            self.assertNotIn('does not match', out)
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / Another session installs the binary during the download / start the copy of the other session
+    def test_start_the_copy_of_the_other_session(self):
+        def check(plugin, installed):
+            self.path(plugin).parent.mkdir()
+            self.serve(tag='v' + wanted(plugin), other_session=str(self.path(plugin)))
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertIn('Keeping the existing binary\n', out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+        self.each(check, installed=(False,))
+
     # spectra-scenario: plugin-binary-install / An earlier wrapper was killed / leftovers are removed
     def test_leftovers_are_removed(self):
         def check(plugin, installed):
             self.serve(tag='v' + wanted(plugin))
+            if installed:                   # the case of a symbolic link
+                shutil.rmtree(self.home / 'bin')
+                shutil.rmtree(self.home / 'real', ignore_errors=True)
+                (self.home / 'real').mkdir()
+                (self.home / 'bin').symlink_to('real')
             self.path(plugin).parent.mkdir(exist_ok=True)
             old, new = (self.path(plugin).with_name(WRAPPERS[plugin] + '.download.' + x) for x in ('aaaaaa', 'bbbbbb'))
             for f in (old, new):
@@ -253,7 +309,7 @@ class Failures(Case):
             os.utime(old, (time.time() - 7200,) * 2)
             self.assertEqual(self.start(plugin)[0], 0)
             self.assertEqual((old.exists(), new.exists()), (False, True))
-        self.each(check, installed=(False,))
+        self.each(check)
 
 
 class Copies(Case):

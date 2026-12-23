@@ -54,9 +54,11 @@ def send(data, status=200):
     else: sys.stdout.buffer.write(data)
     if '-w' in args: print('\n%d' % status)
 def refuse(status):
-    if 'f' in flags: fail(22, 'curl: (22) The requested URL returned error: %d' % status)
+    if 'f' in flags or c['curlrc_fail'] and '--no-fail' not in args:
+        fail(22, 'curl: (22) The requested URL returned error: %d' % status)
     send(b'an error page', status)
 if c['mode'] == 'offline': fail(6, 'curl: (6) Could not resolve host: github.com')
+if c['mode'] == 'untrusted': fail(60, 'curl: (60) SSL certificate problem\nMore details here: https://curl.se/docs/\n\nTo learn more')
 tag = c['tag']
 if url.endswith('/releases/latest'):
     if c['lookup'] == 'error': fail(22, 'curl: (22) The requested URL returned error: 403')
@@ -71,6 +73,10 @@ elif url.endswith('.sha256'):
 elif '/releases/expanded_assets/' in url:
     if c['page'] is None: fail(22, 'curl: (22) The requested URL returned error: 404')
     send(c['page'].encode())
+elif c['other_session']:                      # which finishes its install during this download
+    open(c['other_session'], 'wb').write(open(c['asset'], 'rb').read())
+    os.chmod(c['other_session'], 0o755)
+    fail(18, 'curl: (18) end of response with bytes missing')
 elif c['mode'] in ('403', '404', '429', '500'): refuse(int(c['mode']))
 elif '/releases/download/' + tag + '/' in url or '/releases/latest/download/' in url:
     data = open(c['asset'], 'rb').read()
@@ -126,13 +132,14 @@ class Case(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
-    def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0'):
+    def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0',
+              curlrc_fail=False, other_session=None):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
             'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
-            'lookup': lookup}))
+            'lookup': lookup, 'curlrc_fail': curlrc_fail, 'other_session': other_session}))
 
     def limits(self):
         """One line for each request: --max-time, URL, --connect-timeout."""

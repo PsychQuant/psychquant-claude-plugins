@@ -61,9 +61,9 @@ published_sha256() {
 # Downloads $1 to $2. Otherwise it sets INSTALL_ERROR and returns 2 when the server has no such file, else 1.
 download() {
     local out status
-    if ! out=$(curl -sSL --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1); then
-        out="${out%$'\n'*}"      # without the status, and without the newline that ends the message of curl
-        INSTALL_ERROR="the download failed: ${out%$'\n'}"
+    # --no-fail: with "fail" in ~/.curlrc a 404 would look like any other error
+    if ! out=$(curl -sSL --no-fail --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1); then
+        INSTALL_ERROR="the download failed: ${out%%$'\n'*}"
         return 1
     fi
     status="${out##*$'\n'}"
@@ -83,8 +83,8 @@ download() {
 install_release() {
     local base="https://github.com/$1/releases" version="$4" url tmp result=2 sum got
     INSTALLED_FROM="" INSTALL_ERROR=""
-    # left behind by a wrapper that was killed during a download
-    find "$(dirname "$3")" -maxdepth 1 -name "$2.download.*" -mmin +60 -delete 2>/dev/null
+    # left behind by a wrapper that was killed during a download; the slash makes find enter a symbolic link
+    find "$(dirname "$3")/" -maxdepth 1 -name "$2.download.*" -mmin +60 -delete 2>/dev/null
     if ! tmp=$(mktemp "$3.download.XXXXXX" 2>&1); then
         INSTALL_ERROR="$tmp"
         return 1
@@ -103,11 +103,13 @@ install_release() {
     if [[ $result -eq 0 ]]; then
         sum=""
         [[ -z "$version" ]] || sum=$(published_sha256 "$1" "$2" "$version")
-        got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
         if [[ -z "$sum" ]]; then
             INSTALLED_FROM="$INSTALLED_FROM, not checked: its published SHA-256 could not be read"
-        elif [[ "$got" != "$sum" ]]; then
-            INSTALL_ERROR="the download does not match its published SHA-256 (expected $sum, got $got)"
+        elif ! got=$(shasum -a 256 2>/dev/null < "$tmp"); then
+            INSTALL_ERROR="the SHA-256 of the download could not be computed with shasum"
+            result=1
+        elif [[ "${got%% *}" != "$sum" ]]; then
+            INSTALL_ERROR="the download does not match its published SHA-256 (expected $sum, got ${got%% *})"
             result=1
         fi
     fi
