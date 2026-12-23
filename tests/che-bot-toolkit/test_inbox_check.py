@@ -52,18 +52,18 @@ class BotInboxTestCase(unittest.TestCase):
     def run_hook(self, **extra):
         return self.run_script(HOOK, **extra)
 
+    def said_after(self, age, name):
+        offset = self.project / name
+        offset.write_text('41\n')
+        stamp = time.time() - age
+        os.utime(offset, (stamp, stamp))
+        return self.run_hook()
+
     def two_items(self, name):
         (self.project / name).write_text('{"items": [1, 2]}')
 
 
 class LastCheck(BotInboxTestCase):
-    def said(self, age):
-        offset = self.project / 'my offset'
-        offset.write_text('1\n')
-        stamp = time.time() - age
-        os.utime(offset, (stamp, stamp))
-        return self.run_hook()
-
     # spectra-scenario: bot-inbox-session-check / The last check was some time ago / hours since the last check
     @unittest.skipUnless(sys.platform == 'darwin', 'the hook reads file times in another way there')
     def test_hours_since_the_last_check(self):
@@ -71,8 +71,8 @@ class LastCheck(BotInboxTestCase):
             if gnu:
                 self.tool('stat', 'echo "  File: \\"$3\\""; exit 1')
             with self.subTest(gnu=gnu):
-                self.assertIn('已過 2 小時', self.said(2.5 * HOUR))
-                self.assertEqual(self.said(HOUR / 2), '')
+                self.assertIn('已過 2 小時', self.said_after(2.5 * HOUR, 'my offset'))
+                self.assertEqual(self.said_after(HOUR / 2, 'my offset'), '')
 
 
 class TextOfTheProject(BotInboxTestCase):
@@ -101,8 +101,9 @@ class TextOfTheProject(BotInboxTestCase):
             (self.project / '.bot-inbox-config.json').write_text('{"pending_file": "待審.json"}', encoding=encoding)
             (self.project / '待審.json').write_text('{"items": ["項目", 2]}', encoding=encoding)
             for script, args in ((HOOK, ()), (INSTALL, (str(self.project), 'status'))):
-                with self.subTest(encoding=encoding, script=script.name):
-                    self.assertIn('2 個待審核項目', self.run_script(script, *args, LC_ALL='C'))
+                for locale in ('C', 'en_US.ISO8859-1', 'zh_TW.Big5') if encoding == 'utf-8' else ('C',):
+                    with self.subTest(encoding=encoding, script=script.name, locale=locale):
+                        self.assertIn('2 個待審核項目', self.run_script(script, *args, LC_ALL=locale))
 
     # spectra-scenario: bot-inbox-session-check / The settings hold unusual text / settings that cannot be read
     def test_settings_that_cannot_be_read(self):
@@ -137,8 +138,8 @@ class Daemon(BotInboxTestCase):
     def answer(self, text):
         self.tool('claude', f'printf "%s" "$2" > "{self.root}/prompt"; env > "{self.root}/env"; printf "%s" \'{text}\'')
 
-    def run_daemon(self, *args):
-        return self.run_script(PLUGIN / 'scripts/inbox-daemon.sh', str(self.project), *args)
+    def run_daemon(self, **extra):
+        return self.run_script(PLUGIN / 'scripts/inbox-daemon.sh', str(self.project), **extra)
 
     def asked(self):
         return (self.root / 'prompt').read_text()
@@ -147,11 +148,11 @@ class Daemon(BotInboxTestCase):
     def test_settings_reach_the_background_check(self):
         self.assertTrue((self.project / 'json.py').exists())
         config = self.project / '.bot-inbox-config.json'
-        settings = config.read_text()
-        for encoding in ('utf-8', 'utf-16'):
+        settings = config.read_text().replace('o/r', 'o/組')
+        for encoding, locale in (('utf-8', 'en_US.ISO8859-1'), ('utf-16', 'C')):
             config.write_text(settings, encoding=encoding)
-            self.run_daemon()
-            for line in ('- 群組 ID: -5\n', '- GitHub repo: o/r\n', '- Bot user ID: 7\n', '"O\'Neil '):
+            self.run_daemon(LC_ALL=locale)
+            for line in ('- 群組 ID: -5\n', '- GitHub repo: o/組\n', '- Bot user ID: 7\n', '"O\'Neil '):
                 with self.subTest(encoding=encoding, line=line):
                     self.assertIn(line, self.asked())
 
@@ -170,7 +171,7 @@ class Daemon(BotInboxTestCase):
     # spectra-scenario: bot-inbox-session-check / The background check runs / names that start with a dash
     def test_names_that_start_with_a_dash(self):
         self.config(telegram_group_id=-5, github_repo='o/r', offset_file='-my offset', log_file='-my log')
-        (self.project / '-my offset').write_text('41\n')
+        self.assertIn('已過 2 小時', self.said_after(2.5 * HOUR, '-my offset'))
         self.run_daemon()
         self.assertIn('get_updates(offset=42,', self.asked())
         self.assertIn('沒有需要處理的訊息', (self.project / '-my log').read_text())
