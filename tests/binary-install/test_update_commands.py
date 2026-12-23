@@ -476,6 +476,7 @@ class OtherInstalls(Case):
     # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / registration succeeds or fails
     def test_registration_succeeds_or_fails(self):
         for script, shown in (('exit 0', '✅ Registered with Claude Code'),
+                              ('echo "File modified: settings"; exit 0', 'File modified: settings'),
                               ('echo "Invalid scope: user" >&2; exit 1', 'Invalid scope: user'),
                               ('echo "cannot write the settings"; exit 3', 'cannot write the settings'),
                               ('exit 4', 'claude ended with status 4')):
@@ -488,7 +489,7 @@ class OtherInstalls(Case):
                 self.assertIn(shown, said)
                 self.assertEqual((self.home / 'asked').read_text().strip(),
                                  'mcp add --scope user che-things-mcp -- %s' % self.installed('che-things-mcp'))
-                failed = script != 'exit 0'
+                failed = not script.endswith('exit 0')
                 self.assertEqual('✅ Registered' in said, not failed, said)
                 self.assertEqual('not registered with Claude Code' in said, failed, said)
                 by_hand = [l for l in said.splitlines() if 'Register: ' in l]

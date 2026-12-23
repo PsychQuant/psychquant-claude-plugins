@@ -102,6 +102,7 @@ install_binary() {
                 local status=0
                 said=$(claude mcp add --scope user che-things-mcp -- "$INSTALL_PATH" 2>&1) || status=$?
                 if [[ $status -eq 0 ]]; then
+                    [[ -z "$said" ]] || printf '%s\n' "$said"
                     echo "✅ Registered with Claude Code"
                 else
                     echo "⚠️  $BINARY_NAME is not registered with Claude Code: ${said:-claude ended with status $status}"
