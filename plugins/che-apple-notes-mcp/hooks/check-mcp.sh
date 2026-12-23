@@ -25,7 +25,7 @@ done
 get_latest_version() {
     # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
     curl -sIL --max-time 5 "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
-        sed -nE 's|^[Ll]ocation: .*/releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
 }
 
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.

@@ -50,7 +50,7 @@ def fail(code, text):
 def send(data):
     if out: open(out, 'wb').write(data)      # like curl: an existing file keeps its inode
     else: sys.stdout.buffer.write(data)
-tag = 'v' + c['version']
+tag = c['tag']
 if url.endswith('/releases/latest'):
     if c['lookup'] == 'error': fail(22, 'curl: (22) The requested URL returned error: 403')
     if c['lookup'] == 'slow' and 0 < limit < 7: fail(28, 'curl: (28) Operation timed out')   # answers after 7 seconds
@@ -120,11 +120,11 @@ class Case(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
-    def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok'):
+    def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0'):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
-            'log': str(self.log), 'version': '2.0.0', 'asset': str(self.release), 'mode': mode,
+            'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
             'lookup': lookup}))
 
@@ -308,6 +308,17 @@ class PrintedCommands(Case):
                 self.assertEqual([p.name for p in self.home.parent.iterdir()], [name])
                 self.assertEqual([p.name for p in self.cwd.iterdir()], ['.gfh.json'])
 
+    # spectra-scenario: plugin-binary-install / The latest tag has another form / tags of another form
+    def test_tags_of_another_form(self):
+        for plugin in ('che-duckdb-mcp', 'che-zotero-mcp'):
+            for tag in ('v2.0.0-hotfix', 'v2.0.0.1'):
+                with self.subTest(plugin=plugin, tag=tag):
+                    self.serve(tag=tag)
+                    self.install_old(plugin)
+                    said = self.hook(plugin)
+                    self.assertIn('/releases/latest/download/', self.command(said))
+                    self.assertIn('not checked', said)
+
     # spectra-scenario: plugin-binary-install / The latest version is unknown / version lookup fails before a first install
     def test_version_lookup_fails_before_a_first_install(self):
         self.serve(lookup='error')
@@ -402,6 +413,7 @@ class OtherInstalls(Case):
             self.assertIn('auto-installed', out)
             self.assertEqual(self.version_of(path), '2.0.0')
             self.assertNotEqual(path.stat().st_ino, inode)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o755)
         self.assert_only_file(path)
         (build / 'gfh').unlink()
         out = self.run_(hook, input=event)[1]
@@ -450,8 +462,22 @@ class Hooks(Case):
                 limits.write_text('')
                 self.hook(plugin)
                 asked = [l.split() for l in limits.read_text().splitlines()]
-                asked = [limit for limit, url in asked if url.endswith('.sha256') or '/expanded_assets/' in url]
-                self.assertEqual(asked, ['5', '5'])
+                checksum = [limit for limit, url in asked if url.endswith('.sha256') or '/expanded_assets/' in url]
+                self.assertEqual(checksum, ['5', '5'])
+                redirect = [limit for limit, url in asked if url.startswith('https://github.com/')
+                            and url.endswith('/releases/latest')]
+                self.assertEqual(redirect, ['5'] if plugin in ('che-things-mcp', 'che-apple-notes-mcp') else [])
+
+    # spectra-scenario: plugin-binary-install / The redirect names a tag of another form / redirect to a tag of another form
+    def test_redirect_to_a_tag_of_another_form(self):
+        for plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+            for tag in ('v2.0.0-hotfix', 'v2.0.0.1', '2.0.0'):
+                with self.subTest(plugin=plugin, tag=tag):
+                    self.serve(tag=tag)
+                    self.install_old(plugin)
+                    said = self.hook(plugin)
+                    self.assertIn('v1.0.0 installed', said)
+                    self.assertNotIn('Update:', said)
 
 
 if __name__ == '__main__':
