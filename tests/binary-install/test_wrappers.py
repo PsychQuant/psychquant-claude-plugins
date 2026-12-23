@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 import unittest
+from urllib.parse import urlsplit
 
 import test_update_commands as base
 
@@ -80,6 +81,9 @@ class Case(base.Case):
     def urls(self):
         return self.log.read_text().split()
 
+    def assert_no_api_request(self):
+        self.assertEqual({urlsplit(u).hostname for u in self.urls()}, {'github.com'})
+
     def files(self, plugin):
         return sorted(p.name for p in self.path(plugin).parent.iterdir())
 
@@ -107,7 +111,7 @@ class Case(base.Case):
             self.assertRegex(out, 'ERROR — .*' + re.escape(text))
             self.assertIn('Install manually', out)
             self.assertEqual(self.files(plugin), [])
-        self.assertFalse([u for u in self.urls() if 'api.github.com' in u])
+        self.assert_no_api_request()
         return out
 
 
@@ -128,7 +132,7 @@ class Installs(Case):
             self.assertEqual(self.path(plugin).stat().st_mode & 0o777, 0o755)
             self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
             self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
-            self.assertFalse([u for u in self.urls() if 'api.github.com' in u])
+            self.assert_no_api_request()
             self.log.write_text('')
             self.assertEqual(self.start(plugin), (0, '2.0.0\n'))
             self.assertEqual(self.urls(), [])
@@ -324,7 +328,7 @@ class Curlrc(Case):
                 body, status = b'an error page', 404
                 if self.path.endswith('/releases/latest'):
                     self.send_response(302)
-                    self.send_header('Location', self.path.replace('/latest', '/tag/v99.0.0'))
+                    self.send_header('Location', '/releases/tag/v99.0.0')
                     self.send_header('Content-Length', '0')
                     return self.end_headers()
                 if self.path.endswith(asset):
