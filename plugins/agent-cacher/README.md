@@ -19,12 +19,12 @@ This plugin does **not** transparently intercept your shell commands. The wrappe
 
 ## Auto-installed binaries
 
-`bin/cacher-mcp-wrapper.sh` downloads two binaries from the GitHub Release on first invocation:
+`bin/cacher-mcp-wrapper.sh` downloads two binaries from the GitHub Release when they are missing, or when this version of the plugin wants another release:
 
 - `~/bin/cacher` — the CLI (use `cacher --help`)
 - `~/bin/cacher-mcp` — the MCP server stdio binary
 
-Source builds at `~/Developer/agent-cacher/.build/release/` are preferred when present and never overwritten.
+The server also starts when only `cacher` could not be downloaded. The first copy found is used: `~/bin`, `/usr/local/bin`, `~/.local/bin`, then a source build at `~/Developer/agent-cacher/.build/`. Only the copies in `~/bin` are ever replaced, so remove those to use a source build.
 
 ## DB location
 

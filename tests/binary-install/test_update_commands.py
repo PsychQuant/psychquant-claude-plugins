@@ -51,9 +51,9 @@ open(c['log'] + '.limits', 'a').write('%g %s %g\n' % (limit, url, connect))
 def status_line(status):
     if '-w' in args: sys.stdout.write(args[args.index('-w') + 1].replace('\\n', '\n').replace('%{http_code}', status))
     sys.stdout.flush()
-def fail(code, text):
+def fail(code, text, status='000'):
     if 'S' in flags or 's' not in flags: sys.stderr.write(text + '\n')
-    status_line('000')
+    status_line(status)
     sys.exit(code)
 def send(data, status=200):
     if out: open(out, 'wb').write(data)      # like curl: an existing file keeps its inode
@@ -87,12 +87,13 @@ elif '/releases/expanded_assets/' in url:
 elif c['other_session']:                      # which finishes its install during this download
     open(c['other_session'], 'wb').write(open(c['asset'], 'rb').read())
     os.chmod(c['other_session'], 0o755)
-    fail(18, 'curl: (18) end of response with bytes missing')
+    fail(18, 'curl: (18) end of response with bytes missing', '200')
 elif c['mode'] in ('403', '404', '429', '500'): refuse(int(c['mode']))
 elif '/releases/download/' + tag + '/' in url or '/releases/latest/download/' in url:
     data = open(c['asset'], 'rb').read()
     if c['mode'] == 'cut':
-        open(out, 'wb').write(data[:len(data) // 3]); fail(18, 'curl: (18) end of response with bytes missing')
+        open(out, 'wb').write(data[:len(data) // 3])
+        fail(18, 'curl: (18) end of response with bytes missing', '200')     # the status came before the transfer stopped
     if c['mode'] == 'stall':
         send(data[:len(data) // 3]); time.sleep(30)
     send(data)
@@ -322,7 +323,7 @@ class PrintedCommands(Case):
 
     # spectra-scenario: plugin-binary-install / A page comes in place of an unchecked download / page for a printed command
     def test_page_for_a_printed_command(self):
-        for text in ('<!DOCTYPE html>\n<html>log in</html>\n', ' ca fe ba be', ''):
+        for text in ('<!DOCTYPE html>\n<html>log in</html>\n', ' ca fe ba be', ' #!/bin/sh\n', ''):
             def check(plugin, shell):
                 path = self.install_old(plugin)
                 inode = path.stat().st_ino
@@ -353,12 +354,14 @@ class PrintedCommands(Case):
 
     # spectra-scenario: plugin-binary-install / The transfer stops part-way / download is cut off
     def test_download_is_cut_off(self):
-        self.serve(mode='cut')
         def check(path, inode, rc, out):
             self.assertNotEqual(rc, 0, out)
             self.assertIn('curl: (18)', out)
             self.assert_untouched(path, inode)
-        self.each_update(check)
+        for sha_file in (self.sha, None):           # without a checksum only the exit status of curl tells it
+            with self.subTest(sha_file=sha_file):
+                self.serve(mode='cut', sha_file=sha_file)
+                self.each_update(check)
 
     # spectra-scenario: plugin-binary-install / The path has characters outside ASCII / home directory with a Chinese name
     def test_home_directory_with_a_chinese_name(self):
