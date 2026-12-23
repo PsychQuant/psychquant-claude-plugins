@@ -63,7 +63,7 @@ def checked(item, number):
     kind, issue = item.get('type'), item.get('issue_number')
     fail_unless(kind in ('new_issue', 'update_issue'), f'{where} type 不對')
     fail_unless(is_number(issue, 1) if kind == 'update_issue' else issue is None, f'{where} issue_number 不對')
-    fail_unless(is_text(item.get('title')) and len(item['title'].splitlines()) == 1, f'{where} title 不對')
+    fail_unless(is_text(item.get('title')) and len(f"{item['title']}.".splitlines()) == 1, f'{where} title 不對')
     fail_unless(is_text(item.get('body')), f'{where} body 不對')
     for key in ('labels', 'source_messages'):
         value = item.get(key)
@@ -74,7 +74,7 @@ def checked(item, number):
 
 
 def write(path, value):
-    """Puts a new file in place of the old one, so that nobody reads half of it."""
+    """Puts a new file, for its owner only, in place of the old one, so that nobody reads half of it."""
     path = os.path.realpath(path)
     handle, new = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.bot-inbox-')
     try:

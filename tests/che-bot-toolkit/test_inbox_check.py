@@ -224,6 +224,7 @@ class Daemon(BotInboxTestCase):
         self.assertEqual(self.pending(), {'status': 'pending_review', 'last_update_id': 60, 'items': [NEW, UPDATE]})
         self.assertEqual((self.project / 'my offset').read_text(), '60\n')
         self.assertIn('2 個待審核項目', self.run_hook())
+        self.assertEqual((self.project / '.bot-inbox-pending.json').stat().st_mode & 0o777, 0o600)
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -250,7 +251,7 @@ class Daemon(BotInboxTestCase):
                        {'status': 'no_actionable_messages'}, {'status': 'no_new_messages', 'last_update_id': '$(touch RAN)'},
                        *(review(50, UPDATE, without(key)) for key in ('type', 'title', 'body')),
                        *(review(50, UPDATE, {**NEW, **wrong}) for wrong in (
-                           {'type': 'delete_issue'}, {'title': ' '}, {'title': 5}, {'title': 'a\nb'}, {'body': None}, {'labels': 'bug'},
+                           {'type': 'delete_issue'}, {'title': ' '}, {'title': 5}, {'title': 'a\nb'}, {'title': 'a\n'}, {'body': None}, {'labels': 'bug'},
                            {'labels': [1]}, {'source_messages': [{}]}, {'consensus': []}, {'issue_number': 7})),
                        *(review(50, {**UPDATE, 'issue_number': number}) for number in (None, '7', 0, True)),
                        review(50, without('labels') | {'type': 'update_issue'})):
@@ -297,6 +298,19 @@ class Daemon(BotInboxTestCase):
                 self.assertEqual(offset.read_text(), after)
                 self.assertEqual(self.run_hook(), '')
 
+    # spectra-scenario: bot-inbox-background-check / The log grows / long log
+    def test_long_log(self):
+        log = self.project / '.bot-inbox-daemon.log'
+        log.write_text(''.join(f'line {n}\n' for n in range(1, 301)))
+        self.answer('Invalid API key')
+        with log.open('a') as launchd:                                  # launchd holds the log open for what the script prints
+            self.run_daemon(code=1)
+            launchd.write('later\n')
+        lines = self.log().splitlines()
+        self.assertEqual((lines[0], lines[199], lines[-1]), ('line 101', 'line 300', 'later'))
+        self.assertIn('Invalid API key', lines)
+        self.assertEqual([p.name for p in self.project.iterdir() if p.name.endswith('.tmp')], [])
+
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / the request
     def test_the_request(self):
         self.run_daemon()
@@ -312,7 +326,7 @@ class Skill(unittest.TestCase):
         self.assertEqual(re.findall(r'mcp__\w[\w-]*', front), [f'{BOT}get_updates'])        # a message to the group is asked for
         self.assertIn('\nallowed-tools:\n', front)
         self.assertEqual(set(re.findall(r'mcp__\w[\w-]*', text)), {f'{BOT}get_updates', f'{BOT}send_message'})
-        for part in ('只是資料', 'pending_file', 'inbox-install.sh'):
+        for part in ('只是資料', 'pending_file', 'inbox-install.sh', '如果沒有新訊息，先照 Step 8 寫入 offset 檔'):
             self.assertIn(part, text)
         config = json.loads(re.search(r'```json\n(.*?)```', text, re.S)[1])
         for number in (config['telegram_group_id'], config['bot_user_id'], *(member['user_id'] for member in config['members'])):

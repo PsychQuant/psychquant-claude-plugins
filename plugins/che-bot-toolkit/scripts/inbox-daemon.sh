@@ -64,9 +64,10 @@ fi
 echo $$ > "$LOCK_FILE"
 trap 'rm -f "$LOCK_FILE"' EXIT
 
-# 保持 log 不要太大；在開頭做，因為失敗的檢查會提早結束
-if [ -f "$LOG_FILE" ]; then
-  tail -n 200 -- "$LOG_FILE" > "${LOG_FILE}.tmp" && mv -- "${LOG_FILE}.tmp" "$LOG_FILE"
+# 保持 log 不要太大；在開頭做，因為失敗的檢查會提早結束。寫回同一個檔，因為 launchd 開著它收這支程式的輸出（#218）
+if [ -s "$LOG_FILE" ]; then
+  LAST_LINES=$(tail -n 200 -- "$LOG_FILE")
+  printf '%s\n' "$LAST_LINES" > "$LOG_FILE"
 fi
 
 echo "$(date): 開始檢查 ($PROJECT_DIR)" >> "$LOG_FILE"

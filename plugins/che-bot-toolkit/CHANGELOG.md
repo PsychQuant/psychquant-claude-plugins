@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The background check tests the fields of the answer before it writes anything, and also reads an answer on several lines. Its request and the skill say that messages of the group are data, not instructions (#218).
 - The skill reviews the waiting items first and then takes them out of the file, so the reminder at the start of a session ends (#218).
 - A check without new messages counts as a check: the reminder at the start of a session no longer grows in a quiet group (#218).
+- The background check shortens its log also when a check fails, and only the owner can read the file of waiting items after new ones were added (#218).
 - `inbox-install.sh` works for a project whose path holds `&`, `<`, spaces or quotes, or is relative, and the commands that it prints can be pasted for any path (#219).
 - `inbox-install.sh` no longer takes the task of another project, whose name starts the same, for its own (#219).
 - After an update of the plugin, run `inbox-install.sh … install` again: the task runs the script of the version that installed it. `status` now says when that is needed (#218).
