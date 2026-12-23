@@ -20,10 +20,11 @@
 
 BINARY_NAME="safari-browser"
 INSTALL_PATH="$HOME/bin/$BINARY_NAME"
-# Where the source checkout is. A settings file does not expand a leading ~/ (#167).
+# Where the source checkout is. A settings file does not expand a leading ~ (#167). Any other relative path gets a dot
+# in front, so that ls and git do not take it for an option, and a shell does not expand ~name, or =name in zsh (#205).
 SOURCE_DIR="${SAFARI_BROWSER_SOURCE_DIR:-$HOME/Developer/safari-browser}"
-[[ "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME/${SOURCE_DIR#"~/"}"
-[[ "$SOURCE_DIR" == -* ]] && SOURCE_DIR="./$SOURCE_DIR"    # not an option of ls or git
+[[ "$SOURCE_DIR" == "~" || "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME${SOURCE_DIR#"~"}"
+[[ "$SOURCE_DIR" == [/.]* ]] || SOURCE_DIR="./$SOURCE_DIR"
 COMPILED_PATHS=(Sources Package.swift Package.resolved)
 
 # The version probe's temp file and process group, cleaned up however the probe ends.
@@ -200,6 +201,8 @@ can_clone_into() {
         [[ -z "$inside" ]] || return 1
     fi
     while [[ ! -e "$place" && ! -L "$place" ]]; do
+        # new/.. is not there, but git makes new first, and then finds new/.. in its way (#205)
+        [[ "${place##*/}" != . && "${place##*/}" != .. ]] || return 1
         [[ "$place" == */* ]] || { place=.; break; }
         place="${place%/*}"
         place="${place:-/}"
