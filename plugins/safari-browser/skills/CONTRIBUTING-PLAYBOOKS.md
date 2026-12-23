@@ -39,7 +39,7 @@ Rules:
 
 - `name` MUST equal the enclosing directory name.
 - `description` MUST NOT exceed 200 characters, MUST mention "Safari", and MAY include an action clause followed by trigger phrases (e.g., "Upload audio files to Plaud via Safari. Use when ..."). Without the "Safari" keyword, Claude may auto-surface the playbook when the user is actually using a Chrome-based tool.
-- `allowed-tools` MUST have one `Bash(safari-browser <subcommand> *)` entry for each subcommand that the playbook uses, and no other entry. Leave out the subcommands that can write a file or change more than the page (`js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon`, `mcp`): the user is asked before each of these runs. Every entry must be in the list of `tests/repo/test_allowed_tools.py`.
+- `allowed-tools` MUST have one `Bash(safari-browser <subcommand> *)` entry for each subcommand that the playbook uses, and no other `Bash` entry. Leave out the subcommands that can write a file or change more than the page (`js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon`, `mcp`): the user is asked before each of these runs. Every entry must be in the list of `tests/repo/test_allowed_tools.py`.
 
 ## SKILL.md body — six ordered sections
 
