@@ -449,7 +449,7 @@ class LocalServer(Case):
 
     def configure(self, setting, address):
         """Skips a setting that this curl does not know."""
-        for option in setting.split():
+        for option in [line for line in setting.splitlines() if '=' not in line]:
             if subprocess.run([self.curl, '-q', '--' + option, '--version'], capture_output=True).returncode:
                 self.skipTest('this curl has no --' + option)
         (self.home / '.curlrc').write_text(setting + '\n')
@@ -528,15 +528,14 @@ class HookCurlrc(LocalServer):
                     if case == 'no binary':
                         self.published = ''
                     self.configure(setting, self.address)
-                    path = self.install_old(self.PLUGIN)
-                    inode = path.stat().st_ino
+                    self.install_old(self.PLUGIN)
                     said = self.hook(self.PLUGIN)
                     self.assertEqual('not checked' in said, self.published == '', said)
                     if case == 'offline':
                         self.configure(setting, 'http://127.0.0.1:1')
+                    for shell in base.SHELLS:
                         path = self.install_old(self.PLUGIN)
                         inode = path.stat().st_ino
-                    for shell in base.SHELLS:
                         rc, out = self.run_(shell + [self.command(said)])
                         if case in ('checked', 'only on the page', 'not published'):
                             self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
@@ -544,6 +543,26 @@ class HookCurlrc(LocalServer):
                         else:
                             self.assertNotEqual(rc, 0, out)
                             self.assertIn({'wrong checksum': 'FAILED', 'no binary': '404', 'offline': 'curl: (7)'}[case], out)
+                            self.assert_untouched(path, inode)
+
+    # spectra-scenario: plugin-binary-install / The user has settings for the curl of a printed command / settings that write to standard output
+    def test_settings_that_write_to_standard_output(self):
+        for setting in ('dump-header = "-"', 'trace-ascii = "-"', 'verbose\nstderr = "-"'):
+            for self.has_binary in (True, False):
+                self.published = self.sha if self.has_binary else ''
+                self.configure(setting, self.address)
+                self.install_old(self.PLUGIN)
+                said = self.hook(self.PLUGIN)
+                for shell in base.SHELLS:
+                    with self.subTest(setting=setting, has_binary=self.has_binary, shell=shell[0]):
+                        path = self.install_old(self.PLUGIN)
+                        inode = path.stat().st_ino
+                        rc, out = self.run_(shell + [self.command(said)])
+                        if self.has_binary:
+                            self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
+                            self.assert_only_file(path)
+                        else:
+                            self.assertEqual((rc, out), (1, 'the download failed: HTTP 404\n'))
                             self.assert_untouched(path, inode)
 
 

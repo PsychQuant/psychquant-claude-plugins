@@ -501,6 +501,22 @@ class Hooks(Case):
                         self.assertEqual(installed == latest and plugin in ('che-apple-notes-mcp', 'che-things-mcp'),
                                          '(latest)' in said)
 
+    # spectra-scenario: plugin-binary-install / The latest release is older than the installed version / answer with two versions
+    def test_answer_with_two_versions(self):
+        for plugin in HOOKS:
+            with self.subTest(plugin=plugin):
+                self.install_old(plugin, b'#!/bin/sh\necho "program v1.9.9 (built with swift 6.2.1)"\n')
+                self.assertRegex(self.hook(plugin), r'1\.9\.9 → v2\.0\.0 available')
+
+    # spectra-scenario: plugin-binary-install / The installed program does not report a version / nothing on standard input
+    def test_nothing_on_standard_input(self):
+        for plugin in ('che-zotero-mcp', 'gifthub'):
+            with self.subTest(plugin=plugin):
+                self.install_old(plugin, b'#!/bin/sh\ncat >"$HOME/asked"\necho 2.0.0\n')
+                self.hook(plugin)
+                self.assertEqual((self.home / 'asked').read_text(), '')
+                (self.home / 'asked').unlink()
+
     # spectra-scenario: plugin-binary-install / The installed program does not report a version / server that answers with an error
     def test_server_that_answers_with_an_error(self):
         answer = '#!/bin/sh\ncat >/dev/null\necho \'{"error":{"code":-32700},"jsonrpc":"2.0"}\'\n'

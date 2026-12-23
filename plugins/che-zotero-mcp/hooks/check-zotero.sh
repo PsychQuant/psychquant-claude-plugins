@@ -50,8 +50,9 @@ set_release_command() {
     fi
     # ~/.curlrc stays in use, because it can hold a proxy (#175). Its "no-clobber" would write beside an existing file, so
     # the new file is removed first; and the status is compared here, because -f does not go with its "fail-with-body".
+    # The status is the last line: settings such as "dump-header" can write before it.
     # zsh does not run the EXIT trap of a subshell that a signal ends, so the signals are named too
-    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT HUP INT TERM && rm -f \"\$f\" && s=\$(curl -sSL -w '%{http_code}' -o \"\$f\" $url) && { [ \"\$s\" = 200 ] || { echo \"the download failed: HTTP \$s\" >&2; false; }; } && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
+    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT HUP INT TERM && rm -f \"\$f\" && s=\$(curl -sSL -w '\n%{http_code}' -o \"\$f\" $url) && s=\$(tail -n 1 <<< \"\$s\") && { [ \"\$s\" = 200 ] || { echo \"the download failed: HTTP \$s\" >&2; false; }; } && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
 }
 
 # Check binary
