@@ -5,6 +5,14 @@ All notable changes to che-latex-mcp will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-24
+
+### Fixed
+- wrapper 會比對下載檔案的 SHA-256、說明下載失敗的原因，也不再使用 GitHub API；它的額度由同一個網路的人共用，用完時新安裝會失敗。(#170)
+- 更新 plugin 時還開著的舊 session，不會再把 binary 換回舊版。從這一版之後開的 session 才有這個保護。(#181)
+- 網路用登入頁之類的網頁代替下載內容時，wrapper 不會把網頁裝成 binary。(#179)
+- binary 沒有換，仍是 0.5.0。
+
 ## [0.7.0] - 2026-11-04
 
 ### Added
