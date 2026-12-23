@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-169-responsible-process'. Update Purpose after archive.
+How the plugin `mcp-tcc` finds the program whose permissions macOS checks, and how its claims lead to their evidence.
 
 ## Requirements
 
