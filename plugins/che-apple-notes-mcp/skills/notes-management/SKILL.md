@@ -92,7 +92,7 @@ create_note(
 | List | `list_notes` | folder, folder_id, account, pinned, locked, include_body, limit, sort |
 | Get | `get_note` | id |
 | Create | `create_note` | title, body_text XOR body_html, folder?, account? |
-| Update | `update_note` | id, title?, body_text? / body_html? |
+| Update | `update_note` | id, title?, body_text? / body_html? (a body alone keeps the title; to change it, give `title`) |
 | Delete | `delete_note` | id |
 | Move | `move_note` | id, folder, account? |
 

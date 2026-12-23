@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Changed
+- Uses CheAppleNotesMCP 0.4.0. `update_note` with a body alone keeps the title of the note; to change the title, give `title`. Other calls behave differently too: see the [release notes](https://github.com/PsychQuant/che-apple-notes-mcp/releases/tag/v0.4.0).
+- The skill says that `update_note` with a body alone keeps the title.
+
+### Fixed
+- An update replaces the binary with a new file. Writing into the old one made macOS end servers that were started from it while an older one was still running. This holds for the wrapper and for the command that the session start shows. (#171)
+- The wrapper checks the SHA-256 of a download, says why a download failed, and does not use the GitHub API, whose limit is shared by everyone behind one address. (#170)
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed
