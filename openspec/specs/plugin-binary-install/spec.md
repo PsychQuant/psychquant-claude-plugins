@@ -303,7 +303,7 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` want the version in the `plugin.json` of their plugin. The other seven plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
+The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The wrapper of `che-apple-notes-mcp` wants the version in the `plugin.json` of its plugin. The other nine plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
 The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
@@ -346,12 +346,12 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 #### Scenario: The wrapper cannot read which version it needs
 
-- **WHEN** a wrapper that wants the version in the `plugin.json` of its plugin cannot read it
+- **WHEN** the wrapper of `che-apple-notes-mcp` cannot read the version in the `plugin.json` of its plugin
 - **THEN** the wrapper installs the latest release when the binary is missing, and starts the installed binary otherwise
 
 ##### Example: unreadable plugin version
 
-- **GIVEN** a copy of the wrapper without a `plugin.json`, for the wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp`
+- **GIVEN** a copy of the wrapper without a `plugin.json`, of `che-apple-notes-mcp`
 - **WHEN** it starts with an empty home directory, and with version 1.0.0 installed
 - **THEN** the first start installs the latest release and records `unknown`, and the second one runs version 1.0.0 and sends no request
 
@@ -364,7 +364,13 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 - **GIVEN** a copy of each of the ten plugins whose `plugin.json` has version 9.9.9
 - **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
-- **THEN** the wrappers of `agent-cacher`, `che-biblatex-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-xcode-mcp` and `che-zotero-mcp` install and record the version in their own text, and the other three install and record 9.9.9
+- **THEN** the wrappers of `agent-cacher`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` install and record the version in their own text, and that of `che-apple-notes-mcp` installs and records 9.9.9
+
+##### Example: record of a version without a release
+
+- **GIVEN** version 1.0.0 installed and recorded as 9.9.9, a number that the plugin had and no release has
+- **WHEN** the wrapper starts, first without a network and then with one
+- **THEN** the first start runs version 1.0.0 and keeps the record, and the second installs the wanted version and records it
 
 #### Scenario: The files of a release are behind a redirect
 
