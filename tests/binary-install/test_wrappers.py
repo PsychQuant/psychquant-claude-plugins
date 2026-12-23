@@ -286,6 +286,26 @@ class Installs(Case):
                     self.path(plugin).unlink()
                     self.sidecar(plugin).unlink()
 
+    # spectra-scenario: plugin-binary-install / A hook installs before the wrapper starts / record of an earlier install
+    def test_record_of_an_earlier_install(self):
+        for plugin in base.FIRST_INSTALL:
+            for mode, options in ((0o644, []), (0o644, ['-o', 'noclobber']), (0o444, [])):
+                for shell in base.SHELLS:
+                    with self.subTest(plugin=plugin, mode=oct(mode), options=options, shell=shell[0]):
+                        self.serve(tag='v' + wanted(plugin))
+                        self.prepare(plugin, False)
+                        self.path(plugin).parent.mkdir()
+                        self.sidecar(plugin).write_text('0.0.1\n')
+                        self.sidecar(plugin).chmod(mode)
+                        said = self.hook(plugin)
+                        if plugin == 'che-things-mcp':          # which runs the command itself, in its own shell
+                            self.assertIn('Installed CheThingsMCP', said)
+                        else:
+                            rc, out = self.run_(shell[:1] + options + shell[1:] + [self.command(said)])
+                            self.assertEqual(rc, 0, out)
+                        self.assertEqual(self.version_of(self.path(plugin)), '2.0.0')
+                        self.assertEqual(self.sidecar(plugin).read_text().strip(), '0.0.1' if mode == 0o444 else wanted(plugin))
+
     # spectra-scenario: plugin-binary-install / A hook installs before the wrapper starts / first install by a hook fails
     def test_first_install_by_a_hook_fails(self):
         for plugin in base.FIRST_INSTALL:
@@ -621,8 +641,19 @@ class TwoPrograms(Case):
         self.assertIn('cacher: installed v' + want, first.stderr.read())
         first.wait(timeout=60)
         self.assertEqual((self.asked(), self.state()['cacher']), (1, ('2.0.0', want)))
-        self.assertEqual(self.start(self.PLUGIN), (0, '1.0.0\n'))          # and no lock is left
-        self.assertEqual(self.asked(), 1)
+        self.log.write_text('')
+        self.assertEqual((self.start(self.PLUGIN), self.urls()), ((0, '1.0.0\n'), []))         # and no lock is left
+
+    # spectra-scenario: plugin-binary-install / The server does not need the command / directory that cannot be locked
+    def test_directory_that_cannot_be_locked(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        self.server_only()
+        self.tool('perl', '#!/bin/sh\nexit 2\n')
+        p = self.begin()
+        self.assertEqual((p.stdout.read(), p.wait(timeout=60)), ('1.0.0\n', 0))
+        self.assertIn('cacher: installed v' + want, p.stderr.read())
+        self.assertEqual(self.state()['cacher'], ('2.0.0', want))
 
     # spectra-scenario: plugin-binary-install / The server does not need the command / session ends during the download
     def test_session_ends_during_the_download(self):

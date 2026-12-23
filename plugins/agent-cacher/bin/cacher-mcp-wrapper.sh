@@ -168,7 +168,8 @@ ensure_binary() {
 # lock is on ~/bin itself, so it leaves no file, and it ends with the processes that hold it. Where the directory cannot
 # be locked, the install goes on without the lock.
 install_cacher() {
-    trap 'rm -f "${tmp:-}"; exit 1' HUP TERM        # tmp: the new file of install_release
+    local tmp=""                                    # the one of install_release, while that runs
+    trap 'rm -f "$tmp"; exit 1' HUP TERM
     mkdir -p "$INSTALL_DIR"
     exec 9<"$INSTALL_DIR"
     perl -MFcntl=:flock -e 'open my $dir, "<&=", 9 or exit 2; flock $dir, LOCK_EX | LOCK_NB or exit($!{EWOULDBLOCK} ? 1 : 2)'

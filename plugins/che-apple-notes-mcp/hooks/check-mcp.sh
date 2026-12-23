@@ -88,7 +88,8 @@ set_release_command() {
 
 # Like set_release_command, for a first install: the version that the wrapper of the plugin names, so that the wrapper does
 # not replace it when it starts, and a record of it, written once the program is in place (#193). An update command has no
-# record: the wrapper would take the newer version for a wrong one.
+# record: the wrapper would take the newer version for a wrong one. ">|" also writes in a shell with "noclobber"; and
+# without a record the program is installed all the same.
 # Keep this function identical in the hooks that have it (tests/binary-install checks it).
 set_first_install_command() {
     local version record
@@ -96,7 +97,7 @@ set_first_install_command() {
     set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$version" "$INSTALL_PATH"
     [[ -n "$version" ]] || return 0     # the latest release, whose number is not known here
     record=$(LC_ALL=C; printf '%q' "$(dirname "$INSTALL_PATH")/.$BINARY_NAME.version")
-    RELEASE_CMD+=" && echo $version > $record"
+    RELEASE_CMD+=" && { echo $version >| $record || :; }"
 }
 
 if [[ "$MCP_FOUND" == "true" ]]; then
