@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
+- The SessionStart hook says that the server is registered with Claude Code only when `claude mcp add` succeeded. When it failed, the hook shows the reason and the command to register by hand (#186).
+
 ## [1.7.2] - 2026-12-24
 
 ### Fixed
