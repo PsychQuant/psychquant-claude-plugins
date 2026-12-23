@@ -8,10 +8,10 @@ Run: python3 tests/binary-install/test_wrappers.py
 """
 import hashlib
 import http.server
-import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -34,9 +34,6 @@ WRAPPERS = {
     'che-zotero-mcp': 'CheZoteroMCP',
 }
 INSTALLED_AS = {'agent-cacher': 'cacher-mcp'}       # the others are installed under the name of their asset
-# the version of their binary is written in the wrapper, because the plugin has numbers of its own (#176, #190)
-NUMBERED_APART = ('agent-cacher', 'che-biblatex-mcp', 'che-duckdb-mcp', 'che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-things-mcp',
-                  'che-xcode-mcp', 'che-zotero-mcp')
 BLOCK = re.compile(r'^# --- Install from a GitHub release ---\n.*?^# --- End of: install from a GitHub release ---\n',
                    re.M | re.S)
 
@@ -45,11 +42,7 @@ def wrapper(plugin):
     return base.PLUGINS / plugin / 'bin' / (INSTALLED_AS.get(plugin, plugin) + '-wrapper.sh')
 
 
-def wanted(plugin):
-    """The version the wrapper asks for."""
-    if plugin in NUMBERED_APART:
-        return re.search(r'^DESIRED_VERSION="(.*)"$', wrapper(plugin).read_text(), re.M).group(1)
-    return json.loads((base.PLUGINS / plugin / '.claude-plugin/plugin.json').read_text())['version']
+wanted = base.named_release         # the plugin has version numbers of its own (#176, #190, #195)
 
 
 class Case(base.Case):
@@ -207,7 +200,7 @@ class Installs(Case):
     def test_plugin_version_9_9_9(self):
         def check(plugin, installed):
             (self.plugin(plugin) / '.claude-plugin/plugin.json').write_text('{"version": "9.9.9"}')
-            version = wanted(plugin) if plugin in NUMBERED_APART else '9.9.9'
+            version = wanted(plugin)
             self.serve(tag='v' + version)
             rc, out = self.start(plugin)
             self.assertEqual(rc, 0, out)
@@ -260,23 +253,76 @@ class Installs(Case):
                 self.assertEqual(self.sidecar(plugin).read_text().strip(), '9.9.9' if mode == 'offline' else wanted(plugin))
         self.each(check, installed=(True,))
 
-    # spectra-scenario: plugin-binary-install / The wrapper cannot read which version it needs / unreadable plugin version
-    def test_unreadable_plugin_version(self):
-        self.serve(tag='v99.0.0')
+    # spectra-scenario: plugin-binary-install / The plugin and its binary have different version numbers / wrapper without plugin.json
+    def test_wrapper_without_plugin_json(self):
         def check(plugin, installed):
-            if plugin in NUMBERED_APART:
-                return
+            self.serve(tag='v' + wanted(plugin))
             script = self.root / plugin / 'bin' / 'wrapper.sh'
             script.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(wrapper(plugin), script)
             rc, out = self.start(plugin, script)
-            self.assertEqual(rc, 0, out)
-            if installed:
-                self.assertEqual((out, self.urls()), ('1.0.0\n', []))
-            else:
-                self.assertIn('installed the latest release, v99.0.0\n', out)
-                self.assertEqual(self.sidecar(plugin).read_text().strip(), 'unknown')
+            self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
         self.each(check)
+
+    # spectra-scenario: plugin-binary-install / A hook installs before the wrapper starts / first install by a hook
+    def test_first_install_by_a_hook(self):
+        homes = self.root / 'first home', self.root / '王小明 $家'
+        for self.home in homes:
+            self.home.mkdir()
+            for plugin in base.FIRST_INSTALL:
+                with self.subTest(home=self.home.name, plugin=plugin):
+                    self.serve(tag='v99.0.0', older='v' + wanted(plugin))       # a release newer than the wrapper wants
+                    self.log.write_text('')
+                    said = self.hook(plugin)
+                    if plugin != 'che-things-mcp':          # which runs the command itself
+                        self.assertEqual(self.run_(base.SHELLS[-1] + [self.command(said)])[0], 0)
+                    self.assertNotIn('v99.0.0', self.log.read_text())
+                    self.assertEqual(self.version_of(self.path(plugin)), '2.0.0')
+                    self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+                    self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
+                    self.log.write_text('')
+                    self.assertEqual((self.start(plugin), self.urls()), ((0, '2.0.0\n'), []))
+                    self.path(plugin).unlink()
+                    self.sidecar(plugin).unlink()
+
+    # spectra-scenario: plugin-binary-install / A hook installs before the wrapper starts / record of an earlier install
+    def test_record_of_an_earlier_install(self):
+        for plugin in base.FIRST_INSTALL:
+            for mode, options in ((0o644, []), (0o644, ['-o', 'noclobber']), (0o444, [])):
+                for shell in base.SHELLS:
+                    with self.subTest(plugin=plugin, mode=oct(mode), options=options, shell=shell[0]):
+                        self.serve(tag='v' + wanted(plugin))
+                        self.prepare(plugin, False)
+                        self.path(plugin).parent.mkdir()
+                        self.sidecar(plugin).write_text('0.0.1\n')
+                        self.sidecar(plugin).chmod(mode)
+                        said = self.hook(plugin)
+                        if plugin == 'che-things-mcp':          # which runs the command itself, in its own shell
+                            self.assertIn('Installed CheThingsMCP', said)
+                        else:
+                            rc, out = self.run_(shell[:1] + options + shell[1:] + [self.command(said)])
+                            self.assertEqual(rc, 0, out)
+                        self.assertEqual(self.version_of(self.path(plugin)), '2.0.0')
+                        self.assertEqual(self.sidecar(plugin).read_text().strip(), '0.0.1' if mode == 0o444 else wanted(plugin))
+
+    # spectra-scenario: plugin-binary-install / A hook installs before the wrapper starts / first install by a hook fails
+    def test_first_install_by_a_hook_fails(self):
+        for plugin in base.FIRST_INSTALL:
+            for mode, sha_file in (('404', self.sha), ('cut', None), ('ok', '0' * 64)):
+                for record in (None, '0.0.1\n'):
+                    with self.subTest(plugin=plugin, mode=mode, record=record):
+                        self.serve(mode=mode, sha_file=sha_file, tag='v' + wanted(plugin))
+                        self.prepare(plugin, False)
+                        self.path(plugin).parent.mkdir()
+                        if record:
+                            self.sidecar(plugin).write_text(record)
+                        said = self.hook(plugin)
+                        if plugin != 'che-things-mcp':
+                            self.assertNotEqual(self.run_(base.SHELLS[0] + [self.command(said)])[0], 0)
+                        self.assertEqual(self.files(plugin), [self.sidecar(plugin).name] if record else [])
+                        if record:
+                            self.assertEqual(self.sidecar(plugin).read_text(), record)
 
     # spectra-scenario: plugin-binary-install / The latex binary is installed elsewhere / latex copy in a second directory
     def test_latex_copy_in_a_second_directory(self):
@@ -463,7 +509,7 @@ class TwoPrograms(Case):
                 self.assertFalse(set(before.items()) & set(self.inodes().items()))
                 self.assertEqual(self.everything(), sorted(['.cacher.version', '.cacher-mcp.version', *self.NAMES]))
                 self.assertEqual([u.rsplit('/', 1)[1] for u in self.urls() if not u.endswith('.sha256')],
-                                 ['cacher-arm64-macos', 'cacher-mcp-arm64-macos'])
+                                 ['cacher-mcp-arm64-macos', 'cacher-arm64-macos'])
                 self.log.write_text('')
                 self.assertEqual((self.start(self.PLUGIN), self.urls()), ((0, '2.0.0\n'), []))
 
@@ -524,6 +570,110 @@ class TwoPrograms(Case):
                     self.assertNotIn('cacher-mcp-arm64-macos', self.log.read_text())
                     other.unlink()
                     other.parent.rmdir()
+
+    def begin(self):
+        """Start the wrapper and return while it can still run. What it starts gets the process group of the wrapper."""
+        self.ran.write_text('')
+        p = subprocess.Popen(['/bin/bash', str(self.plugin(self.PLUGIN) / 'bin' / wrapper(self.PLUGIN).name)], cwd=self.cwd,
+                             env=self.environment(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, encoding='utf-8', start_new_session=True)
+        self.addCleanup(p.stderr.close)
+        self.addCleanup(p.stdout.close)
+        return p
+
+    def wait_for(self, what, reason):
+        end = time.time() + 30
+        while not what():
+            self.assertLess(time.time(), end, reason)
+            time.sleep(0.05)
+
+    def asked(self):
+        """How often the file of `cacher` was requested."""
+        return [u.rsplit('/', 1)[1] for u in self.urls()].count('cacher-arm64-macos')
+
+    def server_only(self, *names):
+        """The server in the wanted version, and version 1.0.0 of the command when it is named."""
+        before = self.put('cacher-mcp', *names)
+        (self.home / 'bin' / '.cacher-mcp.version').write_text(wanted(self.PLUGIN) + '\n')
+        return before
+
+    def hold_downloads(self):
+        """A download of `cacher` that waits for the file it returns, for at most 40 seconds."""
+        go = self.root / 'go'
+        self.tool('other-curl', base.FAKE_CURL)
+        self.tool('curl', '#!/bin/sh\ncase "$*" in */cacher-arm64-macos) echo "${@: -1}" >>"%s"; i=0\n'
+                          'while [ ! -e "%s" ] && [ $i -lt 400 ]; do i=$((i+1)); sleep 0.1; done;; esac\n'
+                          'exec other-curl "$@"\n' % (self.root / 'held', go))
+        return go
+
+    # spectra-scenario: plugin-binary-install / The server does not need the command / server starts during the download
+    def test_server_starts_during_the_download(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        go = self.hold_downloads()
+        for names in ((), ('cacher',)):
+            with self.subTest(installed=names):
+                before = self.server_only(*names)
+                p = self.begin()
+                # the end of stdout: the server has ended, and nothing else holds the output of the MCP protocol
+                self.assertEqual((p.stdout.read(), p.wait(timeout=60)), ('1.0.0\n', 0))
+                self.assertEqual(self.ran.read_text(), 'cacher-mcp\n')
+                self.assertEqual(self.inodes(), before)             # the download still waits
+                go.touch()
+                self.assertIn('cacher: installed v' + want, p.stderr.read())
+                self.assertEqual(self.state(), {'cacher': ('2.0.0', want), 'cacher-mcp': ('1.0.0', want)})
+                self.assertEqual(len(self.everything()), 4)
+                go.unlink()
+
+    # spectra-scenario: plugin-binary-install / The server does not need the command / two sessions start together
+    def test_two_sessions_start_together(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        go = self.hold_downloads()
+        self.server_only()
+        first = self.begin()
+        self.wait_for((self.root / 'held').exists, 'the download did not start')
+        second = self.begin()
+        self.assertEqual((second.stdout.read(), second.wait(timeout=60)), ('1.0.0\n', 0))
+        self.assertIn('cacher: another session is checking or installing it', second.stderr.read())
+        self.assertFalse((self.home / 'bin' / 'cacher').exists())
+        go.touch()
+        self.assertIn('cacher: installed v' + want, first.stderr.read())
+        first.wait(timeout=60)
+        self.assertEqual((self.asked(), self.state()['cacher']), (1, ('2.0.0', want)))
+        self.log.write_text('')
+        self.assertEqual((self.start(self.PLUGIN), self.urls()), ((0, '1.0.0\n'), []))         # and no lock is left
+
+    # spectra-scenario: plugin-binary-install / The server does not need the command / directory that cannot be locked
+    def test_directory_that_cannot_be_locked(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        self.server_only()
+        self.tool('perl', '#!/bin/sh\nexit 2\n')
+        p = self.begin()
+        self.assertEqual((p.stdout.read(), p.wait(timeout=60)), ('1.0.0\n', 0))
+        self.assertIn('cacher: installed v' + want, p.stderr.read())
+        self.assertEqual(self.state()['cacher'], ('2.0.0', want))
+
+    # spectra-scenario: plugin-binary-install / The server does not need the command / session ends during the download
+    def test_session_ends_during_the_download(self):
+        want = wanted(self.PLUGIN)
+        for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(signal=sig.name):
+                before = self.server_only('cacher')
+                self.serve(mode='stall', tag='v' + want)
+                p = self.begin()
+                self.assertEqual((p.stdout.read(), p.wait(timeout=60)), ('1.0.0\n', 0))
+                parts = lambda: [f for f in (self.home / 'bin').iterdir() if '.download.' in f.name]
+                self.wait_for(lambda: any(f.stat().st_size for f in parts()), 'the download did not start')
+                os.killpg(p.pid, sig)
+                p.stderr.read()                                     # until nothing runs any more
+                self.assertEqual(self.inodes(), before)
+                self.assertEqual(self.state()['cacher'], ('1.0.0', '0.0.1'))
+                self.assertEqual(len(parts()), sig == signal.SIGKILL)       # which no program can answer
+                self.serve(tag='v' + want)
+                self.start(self.PLUGIN)
+                self.assertEqual(self.state()['cacher'], ('2.0.0', want))
 
     # spectra-scenario: plugin-binary-install / A plugin has two programs / old session with two programs
     def test_old_session_with_two_programs(self):

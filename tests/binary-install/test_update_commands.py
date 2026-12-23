@@ -30,6 +30,7 @@ HOOKS = {
     'gifthub': ('hooks/session-start.sh', 'gfh'),
 }
 LIMITED = ('che-apple-notes-mcp', 'che-duckdb-mcp', 'che-things-mcp')      # end a program that does not answer
+FIRST_INSTALL = ('che-apple-notes-mcp', 'che-things-mcp')      # print or run a first install, and have a wrapper
 SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.exists(s[0])]
 
 FAKE_CURL = r'''#!/usr/bin/env python3
@@ -89,7 +90,7 @@ elif c['other_session']:                      # which finishes its install durin
     os.chmod(c['other_session'], 0o755)
     fail(18, 'curl: (18) end of response with bytes missing', '200')
 elif c['mode'] in ('403', '404', '429', '500'): refuse(int(c['mode']))
-elif '/releases/download/' + tag + '/' in url or '/releases/latest/download/' in url:
+elif any('/releases/download/%s/' % t in url for t in (tag, c['older'])) or '/releases/latest/download/' in url:
     data = open(c['asset'], 'rb').read()
     if c['mode'] == 'cut':
         open(out, 'wb').write(data[:len(data) // 3])
@@ -116,6 +117,12 @@ def page(entries, tag='v2.0.0'):
             out.append('<span class="Truncate-text">sha256:%s</span>\n<clipboard-copy value="sha256:%s">'
                        % (digest, digest))
     return '\n'.join(out) + '\n'
+
+
+def named_release(plugin):
+    """The version of the binary that the wrapper of a plugin names in its own text."""
+    script, = (PLUGINS / plugin / 'bin').glob('*-wrapper.sh')
+    return re.search(r'^DESIRED_VERSION="(.*)"$', script.read_text(), re.M).group(1)
 
 
 class Case(unittest.TestCase):
@@ -145,13 +152,13 @@ class Case(unittest.TestCase):
         path.chmod(0o755)
 
     def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0',
-              other_session=None):
+              other_session=None, older=None):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
             'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
-            'lookup': lookup, 'other_session': other_session}))
+            'lookup': lookup, 'other_session': other_session, 'older': older}))
 
     def limits(self):
         """One line for each request: --max-time, URL, --connect-timeout."""
@@ -263,6 +270,8 @@ class PrintedCommands(Case):
             for shell in SHELLS:
                 with self.subTest(plugin=plugin, shell=shell[0]):
                     shutil.rmtree(self.home / 'bin', ignore_errors=True)
+                    if plugin in FIRST_INSTALL:
+                        self.serve(tag='v' + named_release(plugin))
                     rc, out = self.run_(shell + [self.command(self.hook(plugin))])
                     self.assertEqual(rc, 0, out)
                     self.assertEqual(self.version_of(self.installed(plugin)), '2.0.0')
@@ -405,6 +414,8 @@ class PrintedCommands(Case):
         for plugin in ('che-apple-notes-mcp', 'gifthub'):
             with self.subTest(plugin=plugin):
                 shutil.rmtree(self.home / 'bin', ignore_errors=True)
+                if plugin in FIRST_INSTALL:         # its hook takes the version from the wrapper, not from a lookup
+                    shutil.rmtree(self.plugin(plugin) / 'bin')
                 said = self.hook(plugin)
                 self.assertIn('/releases/latest/download/', self.command(said))
                 self.assertNotIn(self.sha, said)
@@ -412,6 +423,7 @@ class PrintedCommands(Case):
                 rc, out = self.run_(SHELLS[0] + [self.command(said)])
                 self.assertEqual(rc, 0, out)
                 self.assertEqual(self.version_of(self.installed(plugin)), '2.0.0')
+                self.assert_only_file(self.installed(plugin))
 
     @staticmethod
     def default_signals():
@@ -458,12 +470,11 @@ class OtherInstalls(Case):
         self.assertIn('HTTP 404', p.stdout)
         self.assertIn('❌', p.stdout)
         self.assertEqual(list(path.parent.iterdir()), [])
-        self.serve()
+        self.serve(tag='v' + named_release('che-things-mcp'))
         said = self.hook('che-things-mcp')
         self.assertIn('✅ Installed', said)
         self.assertNotIn('OK', said)
         self.assertEqual(self.version_of(path), '2.0.0')
-        self.assert_only_file(path)
 
     # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / automatic install on a network with a login page
     def test_automatic_install_on_a_network_with_a_login_page(self):
@@ -475,6 +486,7 @@ class OtherInstalls(Case):
 
     # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / registration succeeds or fails
     def test_registration_succeeds_or_fails(self):
+        self.serve(tag='v' + named_release('che-things-mcp'))
         for script, shown in (('exit 0', '✅ Registered with Claude Code'),
                               ('echo "File modified: settings"; exit 0', 'File modified: settings'),
                               ('echo "Invalid scope: user" >&2; exit 1', 'Invalid scope: user'),
@@ -531,7 +543,7 @@ class Hooks(Case):
     # spectra-scenario: plugin-binary-install / One copy is changed alone / five identical copies
     def test_five_identical_copies(self):
         for name, plugins in (('latest_version', HOOKS), ('is_newer', HOOKS), ('set_release_command', HOOKS),
-                              ('version_answer', LIMITED)):
+                              ('version_answer', LIMITED), ('set_first_install_command', FIRST_INSTALL)):
             copies = {}
             for plugin in plugins:
                 hook = HOOKS[plugin][0]
@@ -600,6 +612,22 @@ class Hooks(Case):
                     self.assertLess(time.time() - start, 30)
                     self.assertNotIn('curl', said)
                     self.assertNotIn('Alarm clock', said)
+                    self.assertNotIn('Killed', said)
+
+    # spectra-scenario: plugin-binary-install / The system has no timeout command / child process and ignored alarm
+    def test_child_process_and_ignored_alarm(self):
+        self.without_timeout()
+        for plugin in LIMITED:
+            for ignored in (False, True):
+                with self.subTest(plugin=plugin, ignored=ignored):
+                    self.install_old(plugin, b'#!/bin/sh\nsleep 40 &\necho $! >"$HOME/child"\nwait\n')
+                    start = time.time()
+                    self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])], input='', preexec_fn=lambda:
+                              signal.signal(signal.SIGALRM, signal.SIG_IGN if ignored else signal.SIG_DFL))
+                    self.assertLess(time.time() - start, 30)
+                    child = int((self.home / 'child').read_text())
+                    self.assertNotEqual(subprocess.run(['/bin/ps', '-p', str(child)], stdout=subprocess.DEVNULL).returncode, 0,
+                                        'the child process still runs')
 
     # spectra-scenario: plugin-binary-install / The installed program does not report a version / nothing on standard input
     def test_nothing_on_standard_input(self):

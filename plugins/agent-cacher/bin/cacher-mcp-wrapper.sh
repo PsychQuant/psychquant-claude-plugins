@@ -164,8 +164,25 @@ ensure_binary() {
     FOUND="$installed"
 }
 
-ensure_binary cacher            # the server does not need it, so it starts without it too
-ensure_binary cacher-mcp || exit 1
+# Installs the command `cacher` while the server runs, which does not need it (#188). One session does it at a time: the
+# lock is on ~/bin itself, so it leaves no file, and it ends with the processes that hold it. Where the directory cannot
+# be locked, the install goes on without the lock.
+install_cacher() {
+    local tmp=""                                    # the one of install_release, while that runs
+    trap 'rm -f "$tmp"; exit 1' HUP TERM
+    mkdir -p "$INSTALL_DIR"
+    exec 9<"$INSTALL_DIR"
+    perl -MFcntl=:flock -e 'open my $dir, "<&=", 9 or exit 2; flock $dir, LOCK_EX | LOCK_NB or exit($!{EWOULDBLOCK} ? 1 : 2)'
+    if [[ $? -eq 1 ]]; then
+        echo "cacher: another session is checking or installing it" >&2
+        return
+    fi
+    ensure_binary cacher
+}
+
+ensure_binary cacher-mcp; status=$?
+( install_cacher < /dev/null >&2 & )        # stdout belongs to the server
+[[ $status -eq 0 ]] || exit 1
 
 # cacher-mcp reads AGENT_CACHER_DB_PATH for the DB location (see Sources/AgentCacherMCP/CacherMCP.swift).
 exec "$FOUND" "$@"
