@@ -646,8 +646,9 @@ class SourceDirectory(CheckCliTestCase):
     # spectra-scenario: safari-browser-source-check / There is no checkout / way back out of a missing directory
     def test_way_back_out_of_a_missing_directory(self):
         self.make_checkout(['code'])
+        (self.root / 'full/something').mkdir(parents=True)
         for end, git_refuses in (('/..', True), ('/.', True), ('/../', True), ('//..', True), ('/deeper/..', True),
-                                 ('/./browser', False), ('/../browser', False)):
+                                 ('/./browser', False), ('/../browser', False), ('/../full', False)):
             with self.subTest(end=end):
                 place = f'{self.root}/new{end}'
                 self.assert_asks_for_another_place(place, DETOUR)
