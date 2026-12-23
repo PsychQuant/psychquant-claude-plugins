@@ -12,7 +12,9 @@ The SessionStart hook of the plugin `safari-browser` SHALL compare the installed
 
 When the program is installed, the variable is set and its directory holds no checkout, the hook SHALL say so, name the variable and the directory, and say that it did not compare. When the variable is not set, a missing checkout SHALL stay unmentioned for an installed program, because most users have none.
 
-When the program is not installed and the directory holds no checkout, the hook SHALL print the command that clones the source into that directory, for the default place as for a named one. A shell SHALL read the directory in that command as one argument.
+When the program is not installed and the directory does not exist or is empty, the hook SHALL print the command that clones the source into that directory, for the default place as for a named one. A shell SHALL read the directory in that command as one argument.
+
+When the program is not installed and something else is in that place, git cannot clone into it. The hook SHALL then say that there is no checkout, name the place, and ask for another or an empty directory that `SAFARI_BROWSER_SOURCE_DIR` names. It SHALL NOT print a command that clones into the occupied place or builds there.
 
 #### Scenario: The checkout is not in the default place
 
@@ -56,6 +58,12 @@ When the program is not installed and the directory holds no checkout, the hook 
 
 ##### Example: clone command
 
-- **GIVEN** no installed program, a UTF-8 locale, and as the default place or as the named one a directory that does not exist, or one without `.git`, with a space, a dollar sign and `王` in its path
+- **GIVEN** no installed program, a UTF-8 locale, and as the default place or as the named one a directory that does not exist, or an empty one, with a space, a dollar sign and `王` in its path
 - **WHEN** the hook runs and a shell reads the `git clone` command that it prints
 - **THEN** the last argument of the command is that directory
+
+##### Example: place with other files
+
+- **GIVEN** no installed program, and as the default place or as the named one a directory that holds only a `Makefile`, only a hidden file, or a file in the place of the directory
+- **WHEN** the hook runs
+- **THEN** the output names the place and `SAFARI_BROWSER_SOURCE_DIR`, says that there is no checkout, and has no command with that place in it
