@@ -33,9 +33,9 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# 從 config 讀取設定
+# 從 config 讀取設定：檔名、鍵與預設值都是參數，不寫進程式碼；-I 不從目前的資料夾載入模組（#215）
 read_config() {
-  python3 -c "import json; c=json.load(open('$CONFIG_FILE')); print(c.get('$1','$2'))" 2>/dev/null || echo "$2"
+  python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], "rb")).get(sys.argv[2], sys.argv[3]))' "$CONFIG_FILE" "$1" "$2" 2>/dev/null || echo "$2"
 }
 
 OFFSET_FILE=$(read_config "offset_file" ".bot-inbox-offset")
@@ -177,7 +177,7 @@ status() {
 
   # Pending
   if [ -f "$PROJECT_DIR/$PENDING_FILE" ]; then
-    ITEMS=$(python3 -c "import json; print(len(json.load(open('$PROJECT_DIR/$PENDING_FILE')).get('items',[])))" 2>/dev/null || echo "?")
+    ITEMS=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1], "rb")).get("items", [])))' "$PROJECT_DIR/$PENDING_FILE" 2>/dev/null || echo "?")
     echo "Pending: $ITEMS 個待審核項目"
   else
     echo "Pending: (無)"
