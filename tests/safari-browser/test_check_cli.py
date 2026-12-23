@@ -552,6 +552,9 @@ class SourceDirectory(CheckCliTestCase):
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / clone command
     def test_clone_command(self):
+        self.make_checkout(['code'])                    # git clones this instead of the address on GitHub
+        clones = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': f'url.{self.checkout}.insteadOf',
+                  'GIT_CONFIG_VALUE_0': 'git@github.com:PsychQuant/safari-browser.git', 'GIT_SSH_COMMAND': '/usr/bin/false'}
         home = self.root / 'h $HOME 王'
         for exists in (False, True):
             for place, extra in ((home / 'Developer/safari-browser', {}),
@@ -565,6 +568,55 @@ class SourceDirectory(CheckCliTestCase):
                         told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command],
                                               capture_output=True, text=True)
                         self.assertEqual(told.stdout.splitlines()[-1], str(place), command)
+                    cloned = subprocess.run(['/bin/bash', '-c', command], env=self.environment(**clones), capture_output=True, text=True)
+                    self.assertEqual(cloned.returncode, 0, cloned.stderr)
+                    self.assertTrue((place / '.git').is_dir())
+                    shutil.rmtree(place)
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / place with other files
+    def test_place_with_other_files(self):
+        for name in ('Makefile', '.DS_Store', None):    # None: a file in the place of the directory
+            for place, extra in ((self.home / 'Developer/safari-browser', {}),
+                                 (self.home / 'my projects/browser', {'SAFARI_BROWSER_SOURCE_DIR': '~/my projects/browser'})):
+                with self.subTest(name=name, place=place):
+                    occupied = place / name if name else place
+                    occupied.parent.mkdir(parents=True, exist_ok=True)
+                    occupied.write_text('mine')
+                    out = self.run_hook(**extra)
+                    self.assertIn(f'no checkout in {place}', out)
+                    self.assertIn('set SAFARI_BROWSER_SOURCE_DIR to it', out)
+                    self.assertIn('make install-signed', out)
+                    # no command names it
+                    naming, = [line for line in out.splitlines() if '/'.join(place.parts[-2:]) in line.replace('\\', '')]
+                    self.assertIn('no checkout in', naming)
+                    self.assertEqual(occupied.read_text(), 'mine')
+                    shutil.rmtree(place) if name else place.unlink()
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / place that git cannot use
+    def test_place_that_git_cannot_use(self):
+        self.make_checkout(['code'])
+        places = self.root / 'places'
+        for name, mode in (('locked', 0o000), ('unlisted', 0o300), ('unwritable', 0o500), ('above', 0o600)):
+            (places / name).mkdir(parents=True)
+            if mode < 0o500:
+                (places / name / 'Makefile').write_text('mine')
+            (places / name).chmod(mode)
+            self.addCleanup((places / name).chmod, 0o700)
+        (places / 'file').write_text('mine')
+        (places / 'link').symlink_to(places / 'nowhere')
+        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser'):
+            with self.subTest(place=place):
+                cloned = subprocess.run(['git', 'clone', '-q', str(self.checkout), f'{places}/{place}'],
+                                        env=self.environment(), capture_output=True, text=True)
+                self.assertNotEqual(cloned.returncode, 0)
+                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=f'{places}/{place}')
+                self.assertIn(f'no checkout in {places}/{place},', out)
+                self.assertEqual(out.count(f'{places}/{place}'), 1, out)    # no command names it
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / place that starts with a dash
+    def test_place_that_starts_with_a_dash(self):
+        out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR='-R')
+        self.assertIn('git clone git@github.com:PsychQuant/safari-browser.git ./-R', out)
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / named place without a checkout
     def test_named_place_without_a_checkout(self):
