@@ -10,10 +10,13 @@ Run: python3 tests/binary-install/test_update_commands.py
 import hashlib
 import json
 import os
+import random
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -29,13 +32,14 @@ HOOKS = {
 SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.exists(s[0])]
 
 FAKE_CURL = r'''#!/usr/bin/env python3
-import json, os, re, sys
+import json, os, re, sys, time
 c = json.load(open(os.environ['FAKE_CURL_CONFIG']))
-args, url, out = sys.argv[1:], '', None
+args, url, out, limit = sys.argv[1:], '', None, 0
 flags = ''.join(a[1:] for a in args if re.fullmatch(r'-[A-Za-z]+', a))
 i = 0
 while i < len(args):
     if args[i] == '-o': out = args[i + 1]; i += 1
+    elif args[i] == '--max-time': limit = float(args[i + 1]); i += 1
     elif args[i].startswith('https://'): url = args[i]
     i += 1
 open(c['log'], 'a').write(url + '\n')
@@ -46,6 +50,9 @@ def send(data):
     if out: open(out, 'wb').write(data)      # like curl: an existing file keeps its inode
     else: sys.stdout.buffer.write(data)
 tag = 'v' + c['version']
+if url.endswith('/releases/latest'):
+    if c['lookup'] == 'error': fail(22, 'curl: (22) The requested URL returned error: 403')
+    if c['lookup'] == 'slow' and 0 < limit < 7: fail(28, 'curl: (28) Operation timed out')   # answers after 7 seconds
 if 'I' in flags and url.endswith('/releases/latest'):
     hops = ['https://github.com/New/repo/releases/latest'] if c['transferred'] else []
     hops.append('https://github.com/New/repo/releases/tag/' + tag)
@@ -63,6 +70,8 @@ elif '/releases/download/' + tag + '/' in url or '/releases/latest/download/' in
     if c['mode'] == '404': fail(22, 'curl: (22) The requested URL returned error: 404')
     if c['mode'] == 'cut':
         send(data[:len(data) // 3]); fail(18, 'curl: (18) end of response with bytes missing')
+    if c['mode'] == 'stall':
+        send(data[:len(data) // 3]); time.sleep(30)
     send(data)
 else: fail(22, 'curl: (22) unexpected URL ' + url)
 '''
@@ -110,18 +119,22 @@ class Case(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
-    def serve(self, mode='ok', sha_file='default', page=None, transferred=False):
+    def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok'):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
             'log': str(self.log), 'version': '2.0.0', 'asset': str(self.release), 'mode': mode,
-            'sha_file': sha_file, 'page': page, 'transferred': transferred}))
+            'sha_file': sha_file, 'page': page, 'transferred': transferred,
+            'lookup': lookup}))
+
+    def environment(self):
+        return {'HOME': str(self.home), 'PATH': '%s:/usr/bin:/bin:/usr/sbin:/sbin' % self.tools,
+                'FAKE_CURL_CONFIG': str(self.root / 'curl.json'), 'LC_ALL': 'en_US.UTF-8', 'TMPDIR': str(self.root)}
 
     def run_(self, argv, **kw):
-        env = {'HOME': str(self.home), 'PATH': '%s:/usr/bin:/bin:/usr/sbin:/sbin' % self.tools,
-               'FAKE_CURL_CONFIG': str(self.root / 'curl.json'), 'LC_ALL': 'en_US.UTF-8', 'TMPDIR': str(self.root)}
-        p = subprocess.run(argv, cwd=self.cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                           timeout=60, **kw)
+        # errors='replace': whoever reads the output as text sees invalid UTF-8 this way
+        p = subprocess.run(argv, cwd=self.cwd, env=self.environment(), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', timeout=60, **kw)
         return p.returncode, p.stdout
 
     def hook(self, plugin):
@@ -247,6 +260,78 @@ class PrintedCommands(Case):
             self.assert_untouched(path, inode)
         self.each_update(check)
 
+    # spectra-scenario: plugin-binary-install / The path has characters outside ASCII / home directory with a Chinese name
+    def test_home_directory_with_a_chinese_name(self):
+        self.home = self.root / '王小明 家'
+        self.home.mkdir()
+        for plugin in HOOKS:
+            for shell in SHELLS:
+                with self.subTest(plugin=plugin, shell=shell[0]):
+                    path = self.install_old(plugin)
+                    command = self.command(self.hook(plugin))
+                    self.assertTrue(command.isascii(), command)
+                    rc, out = self.run_(shell + [command])
+                    self.assertEqual(rc, 0, out)
+                    self.assertEqual(self.version_of(path), '2.0.0')
+
+    # spectra-scenario: plugin-binary-install / The path has characters outside ASCII / random home directories
+    def test_random_home_directories(self):
+        seed, count = 171, 30
+        draw = random.Random(seed)
+        for i in range(count):
+            name = 'h' + ''.join(draw.choice('ab7 \'"$`;&*\\()!#~éü王小明澈鄭家😀') for _ in range(draw.randint(1, 12)))
+            plugin, shell = list(HOOKS)[i % len(HOOKS)], SHELLS[i % len(SHELLS)]
+            with self.subTest(seed=seed, i=i, name=name, plugin=plugin, shell=shell[0]):
+                self.home = self.root / str(i) / name
+                self.home.mkdir(parents=True)
+                path = self.install_old(plugin)
+                command = self.command(self.hook(plugin))
+                self.assertTrue(command.isascii(), command)
+                rc, out = self.run_(shell + [command])
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.version_of(path), '2.0.0')
+                self.assert_only_file(path)
+                # the python3 of the stand-ins creates Library in an empty home directory
+                self.assertEqual({p.name for p in self.home.iterdir()} - {'Library'}, {'bin'})
+                self.assertEqual([p.name for p in self.home.parent.iterdir()], [name])
+                self.assertEqual([p.name for p in self.cwd.iterdir()], ['.gfh.json'])
+
+    # spectra-scenario: plugin-binary-install / The latest version is unknown / version lookup fails before a first install
+    def test_version_lookup_fails_before_a_first_install(self):
+        self.serve(lookup='error')
+        for plugin in ('che-apple-notes-mcp', 'gifthub'):
+            with self.subTest(plugin=plugin):
+                self.skip_if_found_elsewhere(plugin)
+                shutil.rmtree(self.home / 'bin', ignore_errors=True)
+                said = self.hook(plugin)
+                self.assertIn('/releases/latest/download/', self.command(said))
+                self.assertNotIn(self.sha, said)
+                self.assertIn('not checked', said)
+                rc, out = self.run_(SHELLS[0] + [self.command(said)])
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.version_of(self.installed(plugin)), '2.0.0')
+
+    # spectra-scenario: plugin-binary-install / The user interrupts the download / signal during the download
+    def test_signal_during_the_download(self):
+        self.serve(mode='stall')
+        path = self.install_old('gifthub')
+        command = self.command(self.hook('gifthub'))
+        for shell in SHELLS:
+            for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                with self.subTest(shell=shell[0], signal=sig.name):
+                    path = self.install_old('gifthub')
+                    inode = path.stat().st_ino
+                    # a process group of its own: the signal reaches this command and its curl, nothing else
+                    p = subprocess.Popen(shell + [command], cwd=self.cwd, env=self.environment(),
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                    end = time.time() + 20
+                    while time.time() < end and not any(f != path and f.stat().st_size for f in path.parent.iterdir()):
+                        time.sleep(0.05)
+                    self.assertEqual(len(list(path.parent.iterdir())), 2, 'the download did not start')
+                    os.killpg(p.pid, sig)
+                    self.assertNotEqual(p.wait(timeout=20), 0)
+                    self.assert_untouched(path, inode)
+
     def test_the_checksum_lookup_does_not_use_the_api(self):
         for plugin in HOOKS:
             with self.subTest(plugin=plugin):
@@ -317,6 +402,16 @@ class Hooks(Case):
             with self.subTest(plugin=plugin):
                 self.install_old(plugin)
                 self.assertIn('v1.0.0 → v2.0.0 available', self.hook(plugin))
+
+    # spectra-scenario: plugin-binary-install / The server is slow / lookup takes 7 seconds
+    def test_lookup_takes_7_seconds(self):
+        self.serve(lookup='slow')
+        for plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+            with self.subTest(plugin=plugin):
+                self.install_old(plugin)
+                said = self.hook(plugin)
+                self.assertIn('v1.0.0 installed', said)
+                self.assertNotIn('Update:', said)
 
 
 if __name__ == '__main__':
