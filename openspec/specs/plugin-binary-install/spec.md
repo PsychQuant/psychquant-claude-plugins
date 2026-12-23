@@ -66,7 +66,7 @@ An install or update command that a SessionStart hook prints SHALL download into
 
 A version is three numbers separated by dots, and its release is tagged `v<version>`. When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. A command without a comparison SHALL refuse a file that does not begin like a program, in the way the wrappers do, because a network can answer every request with a page of its own. When the hook does not know the latest version, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked.
 
-`curl` reads the settings in `~/.curlrc` also for a hook and for the printed command, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change whether a hook finds the checksum, what its command installs or refuses, or which files the command leaves.
+`curl` reads the settings in `~/.curlrc` also for a hook and for the printed command, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change whether a hook finds the checksum, what its command installs or refuses, or which files the command leaves. What a setting such as `dump-header` makes `curl` write to standard output SHALL NOT be taken for a part of the status.
 
 #### Scenario: The checksum does not match
 
@@ -139,6 +139,12 @@ A version is three numbers separated by dots, and its release is tagged `v<versi
 - **GIVEN** the real `curl`, version 1.0.0 installed, and none of the settings, each of the five, or `fail-with-body`, `no-clobber`, `verbose` and `remote-time` together
 - **WHEN** the command printed by the `che-apple-notes-mcp` hook runs under bash and under zsh, with a checksum in the `.sha256` file, only on the release page, not published or of other content, with an asset that answers 404, and with a server that cannot be reached
 - **THEN** in the first three cases the installed path runs version 2.0.0 and no other file is left, in the other three the exit status is not 0, the output names the mismatch, the status or the error of `curl`, and version 1.0.0 is unchanged, and the output of the hook contains `not checked` only when no checksum is published
+
+##### Example: settings that write to standard output
+
+- **GIVEN** the real `curl`, version 1.0.0 installed, and a `~/.curlrc` with `dump-header = "-"`, with `trace-ascii = "-"`, or with `verbose` and `stderr = "-"`
+- **WHEN** the command printed by the `che-apple-notes-mcp` hook runs under bash and under zsh, with an asset that is there and with one that answers 404
+- **THEN** the installed path runs version 2.0.0 and no other file is left, or the exit status is 1, the output is `the download failed: HTTP 404`, and version 1.0.0 is unchanged
 
 ---
 ### Requirement: A failed download keeps the installed version and shows the reason
@@ -230,7 +236,7 @@ The functions that read the latest version, compare two versions and build the c
 ---
 ### Requirement: The version lookup follows a transferred repository
 
-Each of the five SessionStart hooks SHALL read the newest version from the redirect of `releases/latest` on `github.com`, SHALL follow every redirect, and SHALL accept only a tag of the form `v<version>` as the latest version; with any other tag it has no latest version. The hooks SHALL NOT send a request to `api.github.com`, whose allowance for callers without a login is shared by everyone behind one address. The lookup, and each request for a checksum, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When a hook finds an installed binary but no latest version, it SHALL print no update command; the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` SHALL then report the installed version, and those of `che-duckdb-mcp` and `che-zotero-mcp` SHALL say nothing about versions.
+Each of the five SessionStart hooks SHALL read the newest version from the redirect of `releases/latest` on `github.com`, SHALL follow every redirect, and SHALL accept only a tag of the form `v<version>` as the latest version; with any other tag it has no latest version. The hooks SHALL NOT send a request to `api.github.com`, whose allowance for callers without a login is shared by everyone behind one address. The lookup, and each request for a checksum, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When a hook finds an installed binary that reports its version, but no latest version, it SHALL print no update command; the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` SHALL then report the installed version, and those of `che-duckdb-mcp` and `che-zotero-mcp` SHALL say nothing about versions.
 
 #### Scenario: The repository was renamed or transferred
 
@@ -576,6 +582,12 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 - **WHEN** each of the five hooks runs
 - **THEN** only the last pair gives an update command, which is for 2.10.0, and only the equal pair is called `(latest)` by the hooks of `che-apple-notes-mcp` and `che-things-mcp`
 
+##### Example: answer with two versions
+
+- **GIVEN** an installed program that answers `program v1.9.9 (built with swift 6.2.1)`, and 2.0.0 as the latest release
+- **WHEN** each of the five hooks runs
+- **THEN** it reports `1.9.9 → v2.0.0 available`
+
 #### Scenario: The installed program does not report a version
 
 - **WHEN** the answer of the program holds no three numbers separated by dots
@@ -592,3 +604,9 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 - **GIVEN** a `gfh` that a signal ends, that ends with status 1, that is a web page, or that is empty, and a version lookup that works or fails
 - **WHEN** the `gifthub` hook runs and its command is executed
 - **THEN** the output contains `gfh may be broken`, it contains `not checked` only when the lookup failed, and the installed path runs version 2.0.0
+
+##### Example: nothing on standard input
+
+- **GIVEN** an installed `CheZoteroMCP` or `gfh` that writes what it reads from standard input to a file
+- **WHEN** its hook runs with the event of the session on standard input
+- **THEN** the file is empty
