@@ -4,6 +4,14 @@
 BINARY_NAME="CheDuckDBMCP"
 REPO="PsychQuant/che-duckdb-mcp"
 
+# Prints the latest version of repository $1, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170)
+latest_version() {
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 5 "https://github.com/$1/releases/latest" 2>/dev/null |
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
 # It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
 # macOS then kills every server started from it while an older one runs (#171).
@@ -44,8 +52,7 @@ done
 
 if [[ -n "$FOUND" ]]; then
     LOCAL_VERSION=$(timeout 2 "$FOUND" --version 2>/dev/null | awk '{print $NF}')
-    LATEST=$(curl -sL --max-time 3 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
-        | grep '"tag_name"' | head -1 | sed 's/.*"v\{0,1\}\([^"]*\)".*/\1/')
+    LATEST=$(latest_version "$REPO")
     if [[ -n "$LATEST" && -n "$LOCAL_VERSION" && "$LOCAL_VERSION" != "$LATEST" ]]; then
         NEWER=$(printf '%s\n%s\n' "$LOCAL_VERSION" "$LATEST" | sort -V | tail -1)
         if [[ "$NEWER" == "$LATEST" ]]; then

@@ -22,9 +22,11 @@ for loc in "${LOCATIONS[@]}"; do
     fi
 done
 
-get_latest_version() {
+# Prints the latest version of repository $1, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170)
+latest_version() {
     # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
-    curl -sIL --max-time 5 "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
+    curl -sIL --max-time 5 "https://github.com/$1/releases/latest" 2>/dev/null |
         sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
 }
 
@@ -60,7 +62,7 @@ set_release_command() {
 
 if [[ "$MCP_FOUND" == "true" ]]; then
     INSTALLED_VERSION=$(timeout 2 "$MCP_PATH" --version 2>/dev/null | awk '{print $NF}' || true)
-    LATEST_VERSION=$(get_latest_version)
+    LATEST_VERSION=$(latest_version "$GITHUB_REPO")
 
     if [[ -n "$INSTALLED_VERSION" && -n "$LATEST_VERSION" ]]; then
         if [[ "$INSTALLED_VERSION" != "$LATEST_VERSION" ]]; then
@@ -77,6 +79,6 @@ if [[ "$MCP_FOUND" == "true" ]]; then
     fi
 else
     echo "⚠️  che-apple-notes-mcp not found — install on first MCP call, or run:"
-    set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$(get_latest_version)" "$INSTALL_PATH"
+    set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$(latest_version "$GITHUB_REPO")" "$INSTALL_PATH"
     echo "   $RELEASE_CMD$RELEASE_NOTE"
 fi

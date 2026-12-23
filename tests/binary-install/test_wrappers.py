@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""The first download and the updates in the MCP wrappers (#170).
+
+Each test runs a real wrapper in a temporary HOME with the stand-ins of test_update_commands.py, so nothing is
+downloaded and the real ~/bin is never read or written.
+
+Run: python3 tests/binary-install/test_wrappers.py
+"""
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import unittest
+from urllib.parse import urlsplit
+
+import test_update_commands as base
+
+# plugin -> asset
+WRAPPERS = {
+    'che-apple-notes-mcp': 'CheAppleNotesMCP',
+    'che-duckdb-mcp': 'CheDuckDBMCP',
+    'che-latex-mcp': 'che-latex-mcp',
+    'che-pixel-mcp': 'ChePixelMCP',
+    'che-svg-mcp': 'CheSvgMCP',
+    'che-things-mcp': 'CheThingsMCP',
+    'che-xcode-mcp': 'CheXcodeMCP',
+    'che-zotero-mcp': 'CheZoteroMCP',
+}
+BLOCK = re.compile(r'^# --- Install from a GitHub release ---\n.*?^# --- End of: install from a GitHub release ---\n',
+                   re.M | re.S)
+
+
+def wrapper(plugin):
+    return base.PLUGINS / plugin / 'bin' / (plugin + '-wrapper.sh')
+
+
+def wanted(plugin):
+    """The version the wrapper asks for."""
+    if plugin == 'che-latex-mcp':
+        return re.search(r'^DESIRED_VERSION="(.*)"$', wrapper(plugin).read_text(), re.M).group(1)
+    return json.loads((base.PLUGINS / plugin / '.claude-plugin/plugin.json').read_text())['version']
+
+
+class Case(base.Case):
+    def setUp(self):
+        super().setUp()
+        self.tool('security', '#!/bin/sh\necho key\n')      # the zotero wrapper needs a key
+
+    def environment(self):
+        return dict(super().environment(), ASC_KEY_ID='x', ASC_ISSUER_ID='x', ASC_PRIVATE_KEY_PATH='/dev/null')
+
+    def path(self, plugin):
+        return self.home / 'bin' / WRAPPERS[plugin]
+
+    def sidecar(self, plugin):
+        return self.home / 'bin' / ('.%s.version' % WRAPPERS[plugin])
+
+    def prepare(self, plugin, installed):
+        """An empty ~/bin, or version 1.0.0 recorded as 0.0.1."""
+        if (self.home / 'bin').is_symlink():
+            (self.home / 'bin').unlink()
+        shutil.rmtree(self.home / 'bin', ignore_errors=True)
+        self.log.write_text('')
+        if installed:
+            self.path(plugin).parent.mkdir()
+            self.path(plugin).write_bytes(base.program('1.0.0'))
+            self.path(plugin).chmod(0o755)
+            self.sidecar(plugin).write_text('0.0.1\n')
+
+    def start(self, plugin, script=None):
+        """Exit status and all output. The messages of a wrapper are on stderr: stdout belongs to the MCP protocol."""
+        p = subprocess.run(['/bin/bash', str(script or wrapper(plugin))], cwd=self.cwd, env=self.environment(),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', timeout=60)
+        self.assertIn(p.stdout, ('', '1.0.0\n', '2.0.0\n'))
+        return p.returncode, p.stderr + p.stdout
+
+    def urls(self):
+        return self.log.read_text().split()
+
+    def assert_no_api_request(self):
+        self.assertEqual({urlsplit(u).hostname for u in self.urls()}, {'github.com'})
+
+    def files(self, plugin):
+        return sorted(p.name for p in self.path(plugin).parent.iterdir())
+
+    def each(self, check, installed=(False, True)):
+        for plugin in WRAPPERS:
+            for has in installed:
+                with self.subTest(plugin=plugin, installed=has):
+                    self.prepare(plugin, has)
+                    check(plugin, has)
+
+    def assert_failure(self, plugin, installed, text):
+        """The wrapper says why, and the old version still runs when there is one."""
+        inode = self.path(plugin).stat().st_ino if installed else None
+        rc, out = self.start(plugin)
+        self.assertIn(text, out)
+        if installed:
+            self.assertEqual(rc, 0, out)
+            self.assertRegex(out, r'WARNING — .*%s.*Keeping the existing binary\n' % re.escape(text))
+            self.assertEqual(out.splitlines()[-1], '1.0.0')
+            self.assertEqual(self.path(plugin).stat().st_ino, inode)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), '0.0.1')
+            self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
+        else:
+            self.assertEqual(rc, 1, out)
+            self.assertRegex(out, 'ERROR — .*' + re.escape(text))
+            self.assertIn('Install manually', out)
+            self.assertEqual(self.files(plugin), [])
+        self.assert_no_api_request()
+        return out
+
+
+class Installs(Case):
+    # spectra-scenario: plugin-binary-install / A wrapper needs a version that is not installed / all wrappers install and update
+    def test_all_wrappers_install_and_update(self):
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            keep = open(self.path(plugin), 'rb') if installed else None
+            inode = self.path(plugin).stat().st_ino if installed else None
+            rc, out = self.start(plugin)
+            if keep:
+                keep.close()
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+            self.assertIn('installed v' + wanted(plugin), out)
+            self.assertNotEqual(self.path(plugin).stat().st_ino, inode)
+            self.assertEqual(self.path(plugin).stat().st_mode & 0o777, 0o755)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+            self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
+            self.assert_no_api_request()
+            self.log.write_text('')
+            self.assertEqual(self.start(plugin), (0, '2.0.0\n'))
+            self.assertEqual(self.urls(), [])
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / The wanted version has no such file / fall back to the latest release
+    def test_fall_back_to_the_latest_release(self):
+        self.serve(tag='v99.0.0', transferred=True)
+        def check(plugin, installed):
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+            self.assertIn('installed the latest release, v99.0.0 (v%s does not have the file)' % wanted(plugin), out)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+            base_url = '/releases/download/v%s/' + WRAPPERS[plugin]
+            self.assertEqual([re.sub(r'.*(?=/releases/)', '', u) for u in self.urls() if u.endswith('/' + WRAPPERS[plugin])],
+                             [base_url % wanted(plugin), base_url % '99.0.0'])
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / The latest tag cannot be read / latest release without a readable tag
+    def test_latest_release_without_a_readable_tag(self):
+        self.serve(tag='2.0.0-hotfix')
+        def check(plugin, installed):
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+            self.assertRegex(out, 'installed the latest release .*not checked')
+            self.assertTrue(any(u.endswith('/releases/latest/download/' + WRAPPERS[plugin]) for u in self.urls()))
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / A wrapper cannot check its download / unchecked wrapper download is announced
+    def test_unchecked_wrapper_download_is_announced(self):
+        def check(plugin, installed):
+            self.serve(sha_file=None, tag='v' + wanted(plugin))
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertIn('not checked', out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / The checksum of a wrapper download is only on the release page / wrapper reads the digest from the release page
+    def test_wrapper_reads_the_digest_from_the_release_page(self):
+        def check(plugin, installed):
+            tag = 'v' + wanted(plugin)
+            asset = WRAPPERS[plugin]
+            for digest, good in ((self.sha, True), ('b' * 64, False)):
+                self.prepare(plugin, installed)
+                self.serve(sha_file=None, tag=tag, page=base.page([('other', 'a' * 64), (asset, digest)], tag))
+                if good:
+                    out = self.start(plugin)[1]
+                    self.assertNotIn('not checked', out)
+                    self.assertEqual(out.splitlines()[-1], '2.0.0')
+                else:
+                    self.assert_failure(plugin, installed, 'does not match its published SHA-256')
+        self.each(check)
+
+
+    # spectra-scenario: plugin-binary-install / The wrapper cannot read which version it needs / unreadable plugin version
+    def test_unreadable_plugin_version(self):
+        self.serve(tag='v99.0.0')
+        def check(plugin, installed):
+            if plugin == 'che-latex-mcp':
+                return                      # its version is written in the wrapper
+            script = self.root / plugin / 'bin' / 'wrapper.sh'
+            script.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(wrapper(plugin), script)
+            rc, out = self.start(plugin, script)
+            self.assertEqual(rc, 0, out)
+            if installed:
+                self.assertEqual((out, self.urls()), ('1.0.0\n', []))
+            else:
+                self.assertIn('installed the latest release, v99.0.0\n', out)
+                self.assertEqual(self.sidecar(plugin).read_text().strip(), 'unknown')
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / The latex binary is installed elsewhere / latex copy in a second directory
+    def test_latex_copy_in_a_second_directory(self):
+        if os.path.exists('/usr/local/bin/che-latex-mcp'):
+            self.skipTest('/usr/local/bin/che-latex-mcp is installed on this machine')
+        self.prepare('che-latex-mcp', True)
+        (self.home / '.local').mkdir()
+        (self.home / 'bin').rename(self.home / '.local' / 'bin')
+        self.assertEqual(self.start('che-latex-mcp'), (0, '1.0.0\n'))
+        self.assertEqual(self.urls(), [])
+        self.assertFalse(self.path('che-latex-mcp').exists())
+
+    # spectra-scenario: plugin-binary-install / The server of a wrapper download is slow / requests of the wrappers are limited
+    def test_requests_of_the_wrappers_are_limited(self):
+        self.serve(sha_file=None, tag='v99.0.0')
+        def check(plugin, installed):
+            self.limits().write_text('')
+            self.start(plugin)
+            asked = [l.split() for l in self.limits().read_text().splitlines()]
+            asset = '/' + WRAPPERS[plugin]
+            self.assertEqual([(limit, connect) for limit, url, connect in asked if url.endswith(asset)],
+                             [('300', '10')] * 2)
+            self.assertEqual([limit for limit, url, _ in asked if not url.endswith(asset)], ['10'] * 3)
+        self.each(check)
+
+
+    # spectra-scenario: plugin-binary-install / The path of the binary has special characters / unusual home directories
+    def test_unusual_home_directories(self):
+        homes = [self.root / name for name in ('王小明 家', 'a\\b', "it's", '$x`y;z', '-n *')]
+        for home in homes:
+            home.mkdir()
+            self.home = home
+            with self.subTest(home=home.name):
+                def check(plugin, installed):
+                    self.serve(tag='v' + wanted(plugin))
+                    rc, out = self.start(plugin)
+                    self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                    self.assertNotIn('not checked', out)
+                    self.assertEqual(self.files(plugin), sorted([self.path(plugin).name, self.sidecar(plugin).name]))
+                self.each(check, installed=(False,))
+
+
+class Failures(Case):
+    # spectra-scenario: plugin-binary-install / A wrapper cannot download / each reason is shown
+    def test_each_reason_is_shown(self):
+        for mode, text in (('403', 'GitHub refused the request (HTTP 403)'),
+                           ('429', 'GitHub refused the request (HTTP 429)'), ('404', 'HTTP 404'), ('500', 'HTTP 500'),
+                           ('offline', 'curl: (6)'), ('cut', 'curl: (18)'),
+                           ('untrusted', 'curl: (60)')):
+            def check(plugin, installed):
+                self.serve(mode=mode, tag='v' + wanted(plugin))
+                self.assert_failure(plugin, installed, text)
+                tried = [u for u in self.urls() if '/download/' in u and not u.endswith('.sha256')]
+                self.assertEqual(len(tried), 2 if mode == '404' else 1, tried)
+            with self.subTest(mode=mode):
+                self.each(check)
+
+    # spectra-scenario: plugin-binary-install / A wrapper gets another file than the published one / wrong content is refused by a wrapper
+    def test_wrong_content_is_refused_by_a_wrapper(self):
+        def check(plugin, installed):
+            self.serve(sha_file='0' * 64 + '  asset', tag='v' + wanted(plugin))
+            self.assert_failure(plugin, installed, 'does not match its published SHA-256')
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / A wrapper cannot compute a checksum / shasum does not run
+    def test_shasum_does_not_run(self):
+        self.tool('shasum', '#!/bin/sh\nexit 2\n')
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            out = self.assert_failure(plugin, installed, 'could not be computed')
+            self.assertNotIn('does not match', out)
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / Another session installs the binary during the download / start the copy of the other session
+    def test_start_the_copy_of_the_other_session(self):
+        def check(plugin, installed):
+            self.path(plugin).parent.mkdir()
+            self.serve(tag='v' + wanted(plugin), other_session=str(self.path(plugin)))
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertIn('Keeping the existing binary\n', out)
+            self.assertEqual(out.splitlines()[-1], '2.0.0')
+        self.each(check, installed=(False,))
+
+    # spectra-scenario: plugin-binary-install / An earlier wrapper was killed / leftovers are removed
+    def test_leftovers_are_removed(self):
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            if installed:                   # the case of a symbolic link
+                shutil.rmtree(self.home / 'bin')
+                shutil.rmtree(self.home / 'real', ignore_errors=True)
+                (self.home / 'real').mkdir()
+                (self.home / 'bin').symlink_to('real')
+            self.path(plugin).parent.mkdir(exist_ok=True)
+            old, new = (self.path(plugin).with_name(WRAPPERS[plugin] + '.download.' + x) for x in ('aaaaaa', 'bbbbbb'))
+            for f in (old, new):
+                f.write_text('part')
+            os.utime(old, (time.time() - 7200,) * 2)
+            self.assertEqual(self.start(plugin)[0], 0)
+            self.assertEqual((old.exists(), new.exists()), (False, True))
+        self.each(check)
+
+
+class Curlrc(Case):
+    """The real curl, and a server on this machine in place of github.com. One wrapper stands for all: `Copies` checks
+    that the functions are the same."""
+    PLUGIN = 'che-svg-mcp'
+    SETTINGS = ('', 'fail', 'fail-with-body', 'no-clobber', 'verbose', 'remote-time',
+                'fail-with-body\nno-clobber\nverbose\nremote-time')
+
+    def setUp(self):
+        super().setUp()
+        self.curl, shasum = shutil.which('curl'), shutil.which('shasum')
+        test = self
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asset = '/releases/download/v99.0.0/' + WRAPPERS[test.PLUGIN]
+                body, status = b'an error page', 404
+                if self.path.endswith('/releases/latest'):
+                    self.send_response(302)
+                    self.send_header('Location', '/releases/tag/v99.0.0')
+                    self.send_header('Content-Length', '0')
+                    return self.end_headers()
+                if self.path.endswith(asset):
+                    body, status = test.release.read_bytes(), 200
+                elif self.path.endswith(asset + '.sha256'):
+                    body, status = test.published.encode(), 200
+                self.send_response(status)
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+                self.end_headers()
+                if self.command == 'GET':
+                    self.wfile.write(body)
+            do_HEAD = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Server)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        self.address = 'http://127.0.0.1:%d' % self.server.server_port
+        self.age = self.root / 'age'
+        self.tool('shasum', '#!/usr/bin/env python3\nimport os, sys, time\n'
+                            'open(%r, "w").write(str(time.time() - os.fstat(0).st_mtime))\n'
+                            'os.execv(%r, [%r] + sys.argv[1:])\n' % (str(self.age), shasum, shasum))
+
+    def environment(self):
+        kept = {k: v for k, v in super().environment().items()
+                if k not in ('CURL_HOME', 'XDG_CONFIG_HOME') and not k.lower().endswith('_proxy')}
+        return dict(kept, no_proxy='*')
+
+    def configure(self, setting, address):
+        """Skips a setting that this curl does not know."""
+        for option in setting.split():
+            if subprocess.run([self.curl, '-q', '--' + option, '--version'], capture_output=True).returncode:
+                self.skipTest('this curl has no --' + option)
+        (self.home / '.curlrc').write_text(setting + '\n')
+        self.tool('curl', '#!/usr/bin/env python3\nimport os, sys\n'
+                          'os.execv(%r, [%r] + [a.replace("https://github.com", %r) for a in sys.argv[1:]])\n'
+                          % (self.curl, self.curl, address))
+        self.prepare(self.PLUGIN, False)
+
+    # spectra-scenario: plugin-binary-install / The user has settings for curl / settings in curlrc
+    def test_settings_in_curlrc(self):
+        both = [self.path(self.PLUGIN).name, self.sidecar(self.PLUGIN).name]
+        for setting in self.SETTINGS:
+            with self.subTest(setting=setting):
+                self.published = self.sha
+                self.configure(setting, self.address)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertRegex(out, r'installed the latest release, v99\.0\.0 \(v\S+ does not have the file\)\n')
+                self.assertEqual(self.files(self.PLUGIN), sorted(both))
+                self.assertLess(float(self.age.read_text()), 600)
+
+                self.published = '0' * 64
+                self.configure(setting, self.address)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
+                self.assertRegex(out, 'does not match its published SHA-256 .*got ' + self.sha)
+
+                self.configure(setting, 'http://127.0.0.1:1')
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
+                self.assertRegex(out, r'ERROR — the download failed: curl: \(7\)')
+
+
+class Copies(Case):
+    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / eight identical copies
+    def test_eight_identical_copies(self):
+        copies = {}
+        for plugin in WRAPPERS:
+            found = BLOCK.findall(wrapper(plugin).read_text())
+            self.assertEqual(len(found), 1, plugin)
+            copies[plugin] = found[0]
+        self.assertEqual(len(set(copies.values())), 1, 'the install functions differ between the wrappers')
+
+
+if __name__ == '__main__':
+    unittest.main()
