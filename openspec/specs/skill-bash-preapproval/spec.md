@@ -8,7 +8,7 @@ The skills and commands of the plugins let Claude run some Bash commands without
 
 ### Requirement: Pre-approved Bash commands are reviewed
 
-A Bash rule in `allowed-tools` lets Claude run a command without asking the user. Every Bash rule in the front matter of a Markdown file under `plugins/` SHALL be in the reviewed list of `tests/repo/test_allowed_tools.py`, which gives the reason for each rule, and the test SHALL fail for any other rule. A rule SHALL NOT be added to the list when an argument of its command can run another program, or write a file to a place of the caller's choice. A program of the plugin itself is the one exception: its rule covers what that program does.
+A Bash rule in `allowed-tools` lets Claude run a command without asking the user. Every Bash rule in the front matter of a Markdown file under `plugins/` SHALL be in the reviewed list of `tests/repo/test_allowed_tools.py`, which gives the reason for each rule, and the test SHALL fail for any other rule. A rule SHALL NOT be added to the list when an argument of its command can run another program, or write a file to a place of the caller's choice. The same goes for a program of the plugin itself.
 
 The rules of `mcp-tcc` at the time of this change stay as they were, and the test SHALL accept them only in that plugin.
 
@@ -16,10 +16,10 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 
 | plugin | pre-approved |
 |---|---|
-| batch-ocr | its script `batch-ocr.sh`; for `/batch-ocr-resume` only with `--resume`; for `/batch-ocr-status` nothing |
+| batch-ocr | nothing: the arguments of its script can end a process, connect to a host and write outside the folder |
 | che-apple-dev | the list of devices (`device-manage`, `build-deploy`); the list of teams and of signing identities (`apple-oauth-setup`); nothing in the other two |
 | che-creative-suite | `mkdir`, `ls` |
-| che-dropbox-ignore | its program `dropbox-ignore` |
+| che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build folders there for Dropbox |
 | claude-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
 | gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
 | safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them |
@@ -49,7 +49,7 @@ The two guides for authors, `docs/plugin-file-schemas.md` and `CONTRIBUTING-PLAY
 | `Bash(codesign -dv *)` outside `mcp-tcc` | accepted only in that plugin |
 | `Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)` | not in the list |
 
-Each of them fails in a line, in a list, in quotes, after an empty line or a comment, and with Windows line endings.
+Each of them fails in a line, in a list, in quotes, after an empty line or a comment, on a continued line that is not indented, and with Windows line endings.
 
 ##### Example: text that is no rule
 
@@ -57,10 +57,21 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 - **WHEN** the test reads the file
 - **THEN** it finds no rule
 
+#### Scenario: A skill of safari-browser uses a subcommand
+
+- **WHEN** a step of the main skill or of a playbook runs `safari-browser`
+- **THEN** the skill has a rule for that subcommand, or the table above leaves it out and the user is asked
+
+##### Example: steps of the skills
+
+- **GIVEN** the commands in the four skills of `safari-browser`
+- **WHEN** the test compares them with the rules of the skill
+- **THEN** each rule is for one subcommand that the table allows, and each other subcommand in a command is one that the table leaves out
+
 ---
 ### Requirement: A skill writes the command that it pre-approves
 
-Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved.
+Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in quotation marks, because the program reads only its first argument.
 
 #### Scenario: A skill pre-approves a program of its plugin
 
@@ -69,6 +80,6 @@ Claude Code compares a rule with a command as text, quotation marks included. A 
 
 ##### Example: rule and command agree
 
-- **GIVEN** the rules of `batch-ocr` and `che-dropbox-ignore`
-- **WHEN** the test compares them with the text of their files
-- **THEN** each file holds the command as its rule writes it, and the program is there and can run
+- **GIVEN** the rule of `che-dropbox-ignore`
+- **WHEN** the test compares it with the text of the command
+- **THEN** the text holds the command as the rule writes it, and the program is there and can run
