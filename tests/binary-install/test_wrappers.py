@@ -34,8 +34,9 @@ WRAPPERS = {
     'che-zotero-mcp': 'CheZoteroMCP',
 }
 INSTALLED_AS = {'agent-cacher': 'cacher-mcp'}       # the others are installed under the name of their asset
-# the version of their binary is written in the wrapper, because the plugin has numbers of its own (#176)
-NUMBERED_APART = ('agent-cacher', 'che-biblatex-mcp', 'che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-xcode-mcp', 'che-zotero-mcp')
+# the version of their binary is written in the wrapper, because the plugin has numbers of its own (#176, #190)
+NUMBERED_APART = ('agent-cacher', 'che-biblatex-mcp', 'che-duckdb-mcp', 'che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-things-mcp',
+                  'che-xcode-mcp', 'che-zotero-mcp')
 BLOCK = re.compile(r'^# --- Install from a GitHub release ---\n.*?^# --- End of: install from a GitHub release ---\n',
                    re.M | re.S)
 
@@ -247,6 +248,17 @@ class Installs(Case):
             self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
             self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
         self.each(check, installed=(False,))
+
+    # spectra-scenario: plugin-binary-install / The plugin and its binary have different version numbers / record of a version without a release
+    def test_record_of_a_version_without_a_release(self):
+        def check(plugin, installed):
+            for mode in ('offline', 'ok'):
+                self.serve(mode=mode, tag='v' + wanted(plugin))
+                self.sidecar(plugin).write_text('9.9.9\n')
+                rc, out = self.start(plugin)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '1.0.0' if mode == 'offline' else '2.0.0'), out)
+                self.assertEqual(self.sidecar(plugin).read_text().strip(), '9.9.9' if mode == 'offline' else wanted(plugin))
+        self.each(check, installed=(True,))
 
     # spectra-scenario: plugin-binary-install / The wrapper cannot read which version it needs / unreadable plugin version
     def test_unreadable_plugin_version(self):

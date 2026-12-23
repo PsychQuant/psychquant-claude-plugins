@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The wrapper downloads to a new file, checks that it is a program and that its SHA-256 is the published one, and only then replaces the installed binary. The server also starts when only `cacher` could not be downloaded (#183).
+- The wrapper downloads to a new file, checks that it is a program and that its SHA-256 is the published one, and only then replaces the installed binary. When the published SHA-256 cannot be read, it installs the program and says that it was not compared. The server also starts when only `cacher` could not be downloaded (#183).
 
 ### Fixed
 

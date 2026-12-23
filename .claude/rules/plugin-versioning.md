@@ -35,7 +35,7 @@ MAJOR.MINOR.PATCH
 - [ ] 更新 `description` 如果功能有變化（兩個檔案都要）
 - [ ] 更新 `keywords` 如果有新功能
 - [ ] Commit message 包含版本號（如 `v2.0.0`）
-- [ ] `agent-cacher`、`che-biblatex-mcp`、`che-latex-mcp`、`che-pixel-mcp`、`che-svg-mcp`、`che-xcode-mcp`、`che-zotero-mcp` 要換 binary 時，先發布 binary 的 release，再更新 wrapper 裡的 `DESIRED_VERSION`：這七個 plugin 與 binary 各自編號，wrapper 裝這裡寫的 release；release 還不存在時會裝成最新版並記下這裡的版本，之後不會再換
+- [ ] `agent-cacher`、`che-biblatex-mcp`、`che-duckdb-mcp`、`che-latex-mcp`、`che-pixel-mcp`、`che-svg-mcp`、`che-things-mcp`、`che-xcode-mcp`、`che-zotero-mcp` 要換 binary 時，先發布 binary 的 release，再更新 wrapper 裡的 `DESIRED_VERSION`：這九個 plugin 與 binary 各自編號，wrapper 裝這裡寫的 release；release 還不存在時會裝成最新版並記下這裡的版本，之後不會再換。`che-duckdb-mcp` 不要發布 v2.3.1、`che-things-mcp` 不要發布 v1.7.2：有些使用者已經記下這兩個號碼，裝的卻是前一版（#190）
 
 ### 新增/刪除/重命名 Plugin 時
 
