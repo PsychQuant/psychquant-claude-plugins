@@ -40,7 +40,7 @@ probe_cleanup() {
 }
 
 print_install_hint() {
-    echo "   Then, in $SOURCE_DIR:"
+    echo "   Then, in ${1:-$SOURCE_DIR}:"
     echo "     make install                                  # ad-hoc signed"
     echo "     DEVELOPER_ID=<cert-sha1> make install-signed   # Developer ID signed"
     echo "   Use install-signed if you want history / bookmarks / cloud-tabs /"
@@ -151,12 +151,20 @@ report_by_file_times() {
 
 if [[ ! -x "$INSTALL_PATH" ]]; then
     echo "⚠️  $BINARY_NAME not found at $INSTALL_PATH"
-    if [[ ! -e "$SOURCE_DIR/.git" ]]; then
+    if [[ -e "$SOURCE_DIR/.git" ]]; then
+        print_install_hint
+    elif [[ -z "$(ls -A "$SOURCE_DIR" 2>/dev/null)" ]]; then
         echo "   Clone first:"
         # Quoted for a shell, in the C locale because bash 3.2 breaks characters such as 王 in a UTF-8 one
         echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
+        print_install_hint
+    else
+        # git clones only into a directory that is empty or does not exist (#203)
+        echo "   There is no checkout in $SOURCE_DIR, and git cannot clone there because something else is in that place."
+        echo "   Choose another or an empty directory, set SAFARI_BROWSER_SOURCE_DIR to it, and clone:"
+        echo "     git clone git@github.com:PsychQuant/safari-browser.git <directory>"
+        print_install_hint "that directory"
     fi
-    print_install_hint
     exit 0
 fi
 
