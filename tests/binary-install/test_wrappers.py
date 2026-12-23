@@ -67,7 +67,8 @@ class Case(base.Case):
 
     def prepare(self, plugin, installed):
         """An empty ~/bin, or version 1.0.0 recorded as 0.0.1. The other program of agent-cacher is in a second directory,
-        so that its wrapper has only the server to install; `TwoPrograms` is about both."""
+        as the specification says for the Examples about all wrappers, so that its wrapper has only the server to install;
+        `TwoPrograms` is about both."""
         if plugin == 'agent-cacher':
             cli = self.home / '.local' / 'bin' / 'cacher'
             cli.parent.mkdir(parents=True, exist_ok=True)
@@ -492,6 +493,25 @@ class TwoPrograms(Case):
                     if rc == 0:
                         self.assertEqual(out.splitlines()[-1], state['cacher-mcp'][0], out)
                     self.assertRegex(out, r'(?m)^%s: (WARNING|ERROR) — .*curl: \(18\)' % failing)
+
+    # spectra-scenario: plugin-binary-install / A plugin has two programs / server installed elsewhere
+    def test_server_installed_elsewhere(self):
+        want = wanted(self.PLUGIN)
+        for where in ('.local/bin', 'Developer/agent-cacher/.build/release', 'Developer/agent-cacher/.build/debug'):
+            for mode in ('ok', 'offline'):
+                with self.subTest(where=where, mode=mode):
+                    self.serve(mode=mode, tag='v' + want)
+                    self.put()
+                    other = self.home / where / 'cacher-mcp'
+                    other.parent.mkdir(parents=True)
+                    other.write_bytes(self.program('1.0.0'))
+                    other.chmod(0o755)
+                    rc, out = self.start(self.PLUGIN)
+                    self.assertEqual((rc, out.splitlines()[-1]), (0, '1.0.0'), out)
+                    self.assertEqual(self.state(), {'cacher': ('2.0.0', want)} if mode == 'ok' else {})
+                    self.assertNotIn('cacher-mcp-arm64-macos', self.log.read_text())
+                    other.unlink()
+                    other.parent.rmdir()
 
     # spectra-scenario: plugin-binary-install / A plugin has two programs / old session with two programs
     def test_old_session_with_two_programs(self):
