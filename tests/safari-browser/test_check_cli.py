@@ -112,7 +112,8 @@ class CheckCliTestCase(unittest.TestCase):
         self.install_script(answer, age_days)
 
     def install_script(self, answer, age_days=None):
-        self.write_executable(self.binary, f'#!/bin/sh\ncase "$1" in\n  --version) {answer} ;;\nesac\nexit 0\n')
+        self.write_executable(self.binary, f'#!/bin/sh\necho "$*" >> "{self.root}/cli.log"\n'
+                              f'case "$1" in\n  --version) {answer} ;;\nesac\nexit 0\n')
         if age_days is not None:
             stamp = T0 + age_days * DAY
             os.utime(self.binary, (stamp, stamp))
@@ -641,6 +642,7 @@ class SourceDirectory(CheckCliTestCase):
 
 MANUAL = 'install it by hand: https://github.com/PsychQuant/safari-browser#install-a-release-binary-280'
 SELF_UPDATE = 'run: safari-browser self-update'
+RELEASE_TEAM = 'Developer ID Application: T (6W377FS7BS)'
 
 
 class LatestRelease(CheckCliTestCase):
@@ -648,7 +650,7 @@ class LatestRelease(CheckCliTestCase):
     def setUp(self):
         super().setUp()
         self.cache = self.home / '.cache/safari-browser/latest-release'
-        self.sign('Developer ID Application: T (T)')
+        self.sign(RELEASE_TEAM)
 
     def sign(self, authority):
         self.write_executable(self.shims / 'codesign', f'#!/bin/sh\necho "Authority={authority}" >&2\n')
@@ -666,11 +668,12 @@ class LatestRelease(CheckCliTestCase):
     # spectra-scenario: safari-browser-release-check / There is a newer release / the command that works
     def test_newer_release(self):
         self.release('v2.10.0')
-        for installed, authority, how in (('v2.7.0', 'Developer ID Application: T (T)', MANUAL),      # it has no self-update
-                                          ('v2.7.0-12-g0123abc', 'Developer ID Application: T (T)', MANUAL),
-                                          ('v2.8.0', 'Developer ID Application: T (T)', SELF_UPDATE),
-                                          ('v2.9.0-3-g0123abc-dirty', 'Developer ID Application: T (T)', SELF_UPDATE),
-                                          ('v2.9.0', 'Apple Development: T (T)', MANUAL)):
+        for installed, authority, how in (('v2.7.0', RELEASE_TEAM, MANUAL),      # it has no self-update
+                                          ('v2.7.0-12-g0123abc', RELEASE_TEAM, MANUAL),
+                                          ('v2.8.0', RELEASE_TEAM, SELF_UPDATE),
+                                          ('v2.9.0-3-g0123abc-dirty', RELEASE_TEAM, SELF_UPDATE),
+                                          ('v2.9.0', 'Developer ID Application: O (OTHERTEAM1)', MANUAL),
+                                          ('v2.9.0', 'Apple Development: T (6W377FS7BS)', MANUAL)):
             with self.subTest(installed=installed, authority=authority):
                 self.install(installed)
                 self.sign(authority)
@@ -678,6 +681,15 @@ class LatestRelease(CheckCliTestCase):
                                  [f'⬆️  safari-browser v2.10.0 available (installed {installed}) — {how}'])
         self.write_executable(self.shims / 'codesign', '#!/bin/sh\necho "Signature=adhoc" >&2\n')
         self.assertEqual(len([line for line in self.hint(self.run_hook()) if MANUAL in line]), 1)
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / the program stays as it is
+    def test_the_program_is_only_asked_for_its_version(self):
+        self.release('v2.10.0')
+        self.install('v2.9.0')
+        before = self.binary.read_bytes()
+        self.assertIn(SELF_UPDATE, self.run_hook())
+        self.assertEqual((self.root / 'cli.log').read_text(), '--version\n')
+        self.assertEqual(self.binary.read_bytes(), before)
 
     # spectra-scenario: safari-browser-release-check / There is a newer release / not older than the release
     def test_no_newer_release(self):
@@ -699,6 +711,7 @@ class LatestRelease(CheckCliTestCase):
 
     # spectra-scenario: safari-browser-release-check / The hook asks once a day / second session
     def test_once_a_day(self):
+        self.write_executable(self.shims / 'stat', '#!/bin/sh\nexit 1\n')      # GNU coreutils: -f is another option there
         self.release('v2.8.0')
         self.install('v2.7.0')
         first = self.run_hook()
@@ -720,6 +733,7 @@ class LatestRelease(CheckCliTestCase):
         quiet = [f'✓ safari-browser installed: {self.binary} (v2.7.0)']
         for answer in (None, '', 'HTTP/2 429 \r\n\r\n', '<html>Log in to this network</html>',
                        'HTTP/2 302 \r\nlocation: https://login.example/portal\r\n\r\n',
+                       'HTTP/2 302 \r\nlocation: https://other.example/a/b/releases/tag/v9.9.9\r\n\r\n',
                        'HTTP/2 302 \r\nlocation: https://github.com/PsychQuant/safari-browser/releases/tag/v3;id\r\n\r\n'):
             with self.subTest(answer=answer):
                 shutil.rmtree(self.cache.parent, ignore_errors=True)

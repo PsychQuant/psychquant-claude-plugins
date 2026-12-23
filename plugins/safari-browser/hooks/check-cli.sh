@@ -158,12 +158,12 @@ report_by_file_times() {
 latest_release() {
     local now asked answer
     now=$(date +%s)
-    asked=$(stat -f %m "$RELEASE_CACHE" 2>/dev/null) || asked=0
+    asked=$(/usr/bin/stat -f %m "$RELEASE_CACHE" 2>/dev/null) || asked=0      # the stat of GNU coreutils has another -f
     if (( now - asked >= 86400 || asked > now )); then
         mkdir -p "${RELEASE_CACHE%/*}" && touch "$RELEASE_CACHE" || return
         # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
         answer=$(curl -sIL --max-time 3 "https://github.com/PsychQuant/safari-browser/releases/latest" |
-            sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1)
+            sed -nE 's|^[Ll]ocation: https://github\.com/[^/]+/[^/]+/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1)
         [[ -z "$answer" ]] || echo "$answer" >"$RELEASE_CACHE"
     fi
     grep -m 1 -xE '[0-9]{1,9}(\.[0-9]{1,9}){2}' "$RELEASE_CACHE"
@@ -183,9 +183,9 @@ report_newer_release() {
     installed="${BASH_REMATCH[1]}"
     latest=$(latest_release)
     [[ -n "$latest" ]] && is_newer "$latest" "$installed" || return
-    # self-update came with v2.8.0, and it refuses to replace a program that has no Developer ID signature
+    # self-update came with v2.8.0, and it replaces only a program with the Developer ID signature that the releases have
     if ! is_newer 2.8.0 "$installed" &&
-        codesign -dvv "$INSTALL_PATH" 2>&1 | grep -q '^Authority=Developer ID Application'; then
+        codesign -dvv "$INSTALL_PATH" 2>&1 | grep -q '^Authority=Developer ID Application: .*(6W377FS7BS)$'; then
         how="run: $BINARY_NAME self-update"
     fi
     echo "⬆️  $BINARY_NAME v$latest available (installed $VERSION) — $how"
