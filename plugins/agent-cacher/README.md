@@ -24,7 +24,7 @@ This plugin does **not** transparently intercept your shell commands. The wrappe
 - `~/bin/cacher` — the CLI (use `cacher --help`)
 - `~/bin/cacher-mcp` — the MCP server stdio binary
 
-The server also starts when only `cacher` could not be downloaded. The first copy found is used: `~/bin`, `/usr/local/bin`, `~/.local/bin`, then a source build at `~/Developer/agent-cacher/.build/`. Only the copies in `~/bin` are ever replaced, so remove those to use a source build.
+The server does not wait for `cacher`, which is downloaded in the background, and also starts when that download fails; the reason is in the log of the MCP server. The first copy found is used: `~/bin`, `/usr/local/bin`, `~/.local/bin`, then a source build at `~/Developer/agent-cacher/.build/`. Only the copies in `~/bin` are ever replaced, so remove those to use a source build.
 
 ## DB location
 

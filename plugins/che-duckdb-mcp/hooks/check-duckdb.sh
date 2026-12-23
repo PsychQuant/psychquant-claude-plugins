@@ -18,14 +18,16 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
-# Prints what program $1 answers to --version, and ends the program after 2 seconds. macOS has a `timeout` of its own only
-# since version 27; without it the alarm that perl sets stays in force for the program that takes its place (#187).
+# Prints what program $1 answers to --version, and ends the program and its child processes after 2 seconds. macOS has a
+# `timeout` of its own only since version 27 (#187). Without it perl leads a process group of its own, starts the program
+# in it and waits; its handler replaces an ignored alarm, and ends the whole group (#194).
 # Keep this function identical in the hooks that have it (tests/binary-install checks it).
 version_answer() {
     if command -v timeout >/dev/null; then
         timeout 2 "$1" --version
     else
-        perl -e 'alarm 2; exec @ARGV' "$1" --version
+        perl -e 'setpgrp; my $pid = fork // exit 1; exec @ARGV or exit 1 unless $pid;
+            $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 2; wait' "$1" --version
     fi 2>/dev/null
 }
 

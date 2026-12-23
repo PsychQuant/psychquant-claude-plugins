@@ -2,11 +2,11 @@
 # Version-aware auto-download wrapper for CheAppleNotesMCP.
 #
 # Design:
-# - Reads desired version from plugin.json (plugin's intended binary version)
+# - DESIRED_VERSION below names the release of the binary; plugin.json has the version of the plugin
 # - Compares against ~/bin/.CheAppleNotesMCP.version sidecar
-# - Re-downloads when plugin has been updated but binary is stale
+# - Re-downloads when the two differ
 # - Downloads to a new file, checks its SHA-256 and renames it, so a failed download never breaks things
-# - Falls back to releases/latest if plugin.json unreadable or pinned tag missing
+# - Falls back to releases/latest if that release is missing
 
 set -u
 
@@ -19,14 +19,9 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 # Locate plugin root via wrapper's own path (more reliable than $CLAUDE_PLUGIN_ROOT
 # which isn't guaranteed in MCP spawn env). Wrapper lives at PLUGIN_ROOT/bin/*.sh.
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 
-# Read desired version from plugin.json (empty string on any failure → fallback to "latest").
-DESIRED_VERSION=""
-if [[ -f "$PLUGIN_JSON" ]]; then
-    DESIRED_VERSION=$(grep -oE '"version":[[:space:]]*"[^"]+"' "$PLUGIN_JSON" 2>/dev/null \
-        | head -1 | cut -d'"' -f4 || true)
-fi
+# The release of the binary to install. The plugin has a version number of its own (#190).
+DESIRED_VERSION="0.5.0"
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""

@@ -39,14 +39,16 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
-# Prints what program $1 answers to --version, and ends the program after 2 seconds. macOS has a `timeout` of its own only
-# since version 27; without it the alarm that perl sets stays in force for the program that takes its place (#187).
+# Prints what program $1 answers to --version, and ends the program and its child processes after 2 seconds. macOS has a
+# `timeout` of its own only since version 27 (#187). Without it perl leads a process group of its own, starts the program
+# in it and waits; its handler replaces an ignored alarm, and ends the whole group (#194).
 # Keep this function identical in the hooks that have it (tests/binary-install checks it).
 version_answer() {
     if command -v timeout >/dev/null; then
         timeout 2 "$1" --version
     else
-        perl -e 'alarm 2; exec @ARGV' "$1" --version
+        perl -e 'setpgrp; my $pid = fork // exit 1; exec @ARGV or exit 1 unless $pid;
+            $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 2; wait' "$1" --version
     fi 2>/dev/null
 }
 
@@ -87,10 +89,23 @@ set_release_command() {
     RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'command rm -f \"\$f\"' EXIT HUP INT TERM && command rm -f \"\$f\" && { s=\$(curl -sSL -w 'HTTP %{http_code}\n' -o \"\$f\" $url) && command grep -qx 'HTTP 200' <<< \"\$s\" || { echo \"the download failed: \$s\" >&2; false; }; } && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
 }
 
+# Like set_release_command, for a first install: the version that the wrapper of the plugin names, so that the wrapper does
+# not replace it when it starts, and a record of it, written once the program is in place (#193). An update command has no
+# record: the wrapper would take the newer version for a wrong one.
+# Keep this function identical in the hooks that have it (tests/binary-install checks it).
+set_first_install_command() {
+    local version record
+    version=$(sed -nE 's/^DESIRED_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' "$(dirname "${BASH_SOURCE[0]}")"/../bin/*-wrapper.sh 2>/dev/null)
+    set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$version" "$INSTALL_PATH"
+    [[ -n "$version" ]] || return 0     # the latest release, whose number is not known here
+    record=$(LC_ALL=C; printf '%q' "$(dirname "$INSTALL_PATH")/.$BINARY_NAME.version")
+    RELEASE_CMD+=" && echo $version > $record"
+}
+
 # Function to install binary
 install_binary() {
     echo "📦 Installing $BINARY_NAME..."
-    set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$(latest_version "$GITHUB_REPO")" "$INSTALL_PATH"
+    set_first_install_command
 
     local said
     if said=$(eval "$RELEASE_CMD" 2>&1); then
