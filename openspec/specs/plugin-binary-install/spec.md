@@ -8,7 +8,7 @@ Several plugins run a binary that is downloaded from a GitHub release into the u
 
 ### Requirement: Install and update commands replace the binary by rename
 
-An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates and SHALL rename that file over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`.
+An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates SHALL give that file mode 0755 whatever the umask or the mode of the old file, and SHALL rename it over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`.
 
 #### Scenario: The printed command is run while an older version is installed
 
@@ -49,6 +49,17 @@ An install or update command that a SessionStart hook prints SHALL download into
 - **GIVEN** 30 home directory names drawn with a fixed seed from letters, spaces, quotes, `$`, backticks, `;`, `&`, `*`, backslashes, accented letters, Chinese characters and emoji
 - **WHEN** the command printed by one of the five hooks is read as text and runs under bash or zsh
 - **THEN** the command is ASCII, its exit status is 0, the installed path runs version 2.0.0, and nothing else was created
+
+#### Scenario: The binary was found outside the directory of the wrapper
+
+- **WHEN** the `che-duckdb-mcp` hook finds an outdated binary in another directory than `~/bin`
+- **THEN** its command installs the new version in `~/bin`
+
+##### Example: duckdb found in a second directory
+
+- **GIVEN** version 1.0.0 of `CheDuckDBMCP` in `~/.local/bin` only, and umask 077
+- **WHEN** the command printed by the `che-duckdb-mcp` hook runs
+- **THEN** `~/bin/CheDuckDBMCP` runs version 2.0.0 with mode 0755
 
 ---
 ### Requirement: The download is checked before it replaces the installed binary
@@ -102,7 +113,7 @@ When the hook knows the latest version, the command SHALL download the asset fro
 ---
 ### Requirement: A failed download keeps the installed version and shows the reason
 
-When the download fails, or a hang-up, an interrupt or a termination signal arrives during it, the command SHALL end with a non-zero status, SHALL show the error of a failing step, SHALL leave the installed binary unchanged, and SHALL remove its temporary file.
+When the download fails, or a hang-up, an interrupt or a termination signal reaches the shell and `curl` during it, the command SHALL end with a non-zero status, SHALL show the error of a failing step, SHALL leave the installed binary unchanged, and SHALL remove its temporary file.
 
 #### Scenario: The release file is not available
 
@@ -140,7 +151,7 @@ When the download fails, or a hang-up, an interrupt or a termination signal arri
 ---
 ### Requirement: Installs that run without the user follow the same steps
 
-The automatic install in the `che-things-mcp` hook SHALL run the same command the hook prints and SHALL show the reason when it fails. The development install in the `gifthub` PostToolUse hook SHALL copy the build to a new file and rename it over the installed path, and SHALL report success only when both steps succeeded.
+The automatic install in the `che-things-mcp` hook SHALL run the command that the hook's update line would contain. When it fails, the hook SHALL print the reason on standard output and SHALL end with status 0, because Claude Code passes on the output of a SessionStart hook only with that status. The development install in the `gifthub` PostToolUse hook SHALL copy the build to a new file with mode 0755 and rename it over the installed path, and SHALL report success only when both steps succeeded.
 
 #### Scenario: Automatic install of che-things-mcp
 
@@ -151,7 +162,7 @@ The automatic install in the `che-things-mcp` hook SHALL run the same command th
 
 - **GIVEN** an empty home directory
 - **WHEN** the hook runs once with release 2.0.0 available and once with an asset that answers 404
-- **THEN** the first run installs version 2.0.0, and the second run shows the `curl` error and installs nothing
+- **THEN** the first run installs version 2.0.0, and the second run shows the `curl` error on standard output, ends with status 0 and installs nothing
 
 #### Scenario: Development install of gfh
 
@@ -183,7 +194,7 @@ The function that builds the command SHALL be byte-identical in the five Session
 ---
 ### Requirement: The version lookup follows a transferred repository
 
-A hook that reads the newest version from the redirect of `releases/latest` SHALL follow every redirect and SHALL accept only a release tag as the version. That lookup, and each request for a checksum, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. A hook that finds an installed binary but no latest version SHALL report the installed version without an update command.
+A hook that reads the newest version from the redirect of `releases/latest` SHALL follow every redirect and SHALL accept only a release tag as the version. That lookup, and each request for a checksum in any of the five hooks, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When such a hook finds an installed binary but no latest version, it SHALL report the installed version without an update command.
 
 #### Scenario: The repository was renamed or transferred
 
@@ -206,3 +217,9 @@ A hook that reads the newest version from the redirect of `releases/latest` SHAL
 - **GIVEN** version 1.0.0 installed and a redirect that arrives after 7 seconds
 - **WHEN** the `che-apple-notes-mcp` hook or the `che-things-mcp` hook runs
 - **THEN** the output contains `v1.0.0 installed` and no `Update:` line
+
+##### Example: checksum requests are limited
+
+- **GIVEN** version 1.0.0 installed and a release without a `.sha256` file
+- **WHEN** each of the five hooks prints its update command
+- **THEN** each request for the `.sha256` file and for the release page was made with a limit of 5 seconds
