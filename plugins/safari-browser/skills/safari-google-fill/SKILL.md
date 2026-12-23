@@ -61,7 +61,7 @@ Use for a Google Form the user wants to complete in Safari, especially multi-sec
 ## Error handling
 
 - Wrong account, access denial, closed form or file restrictions: report the specific visible condition and let the user resolve it. Do not substitute another account/file or contact the form owner without authorization.
-- Nonzero CLI exit or `⚠ BLOCKING DIALOG`: stop later steps, inspect `dialog list`, and select a named choice only within the user's intent. An incomplete/failed probe does not prove absence.
+- Nonzero CLI exit or `⚠ BLOCKING DIALOG`: stop later steps, inspect `safari-browser dialog list`, and select a named choice only within the user's intent. An incomplete/failed probe does not prove absence.
 - Picker not readable through the current DOM path: stop at the handoff above. Whether an iframe is accessible depends on its origin and current structure; do not generalize one session's cross-origin failure to every Picker.
 - A `formResponse` URL appears, or click returns `undefined`: neither establishes submission nor non-submission. Check the visible form/confirmation state and ask what the user did during takeover if needed. Do not retry Submit to find out.
 

@@ -92,17 +92,24 @@ class PackagingTests(unittest.TestCase):
         asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
                 'daemon', 'mcp'}
         name = r'(?:dialog|pdf-cache) [a-z]+|[a-z-]+'
-        for path in sorted(PLUGIN.glob('skills/*/SKILL.md')):
-            with self.subTest(skill=path.parent.name):
-                front, body = path.read_text().split('---', 2)[1:]
-                granted = set()
-                for rule in re.findall(r'^  - (.*)$', front, re.M):
-                    self.assertRegex(rule, rf'^Bash\(safari-browser (?:{name}) \*\)$')
-                    granted.add(rule[len('Bash(safari-browser '):-len(' *)')])
-                self.assertEqual(granted & (asks | {'pdf-cache'}), set())
-                used = set(re.findall(rf'^\s*safari-browser ({name})', '\n'.join(code_blocks(body)), re.M))
-                self.assertTrue(used)
-                self.assertEqual({one for one in used - asks if not {one, one.split()[0]} & granted}, set())
+        skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
+        granted = {}
+        for skill, (front, _) in skills.items():
+            rules = re.findall(r'^  - (.*)$', front, re.M)
+            for rule in rules:
+                self.assertRegex(rule, rf'^Bash\(safari-browser (?:{name}) \*\)$', skill)
+            granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
+            self.assertEqual(granted[skill] & (asks | {'pdf-cache'}), set(), skill)
+        main = granted.pop('safari-browser')
+        for skill, (_, body) in skills.items():
+            # Every command line of a code block counts. Elsewhere, only the names of subcommands: the rest is prose.
+            used = set(re.findall(rf'^\s*safari-browser ({name})', '\n'.join(code_blocks(body)), re.M))
+            used |= {one for one in re.findall(rf'safari-browser ({name})', body) if {one, one.split()[0]} & (main | asks)}
+            with self.subTest(skill=skill):
+                if skill in granted:                                    # a playbook has a rule for each step, and no other
+                    self.assertEqual(granted[skill], used - asks)
+                else:
+                    self.assertEqual({one for one in used - asks if not {one, one.split()[0]} & main}, set())
 
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'

@@ -27,7 +27,7 @@ REVIEWED = {
         'dialog list', 'documents', 'downloads', 'drag', 'errors', 'fill', 'find', 'focus', 'forward', 'get',
         'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
         'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
-    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build folders there for Dropbox',
+    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build output there for Dropbox',
     'defaults read com.apple.dt.Xcode IDEProvisioningTeams': FIXED,
     'security find-identity -v -p codesigning': FIXED,
     'xcrun xctrace list devices': FIXED,
