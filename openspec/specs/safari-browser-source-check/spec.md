@@ -10,7 +10,9 @@ What the SessionStart hook of the plugin `safari-browser` says about the install
 
 The SessionStart hook of the plugin `safari-browser` SHALL compare the installed program with the source checkout in the directory that the environment variable `SAFARI_BROWSER_SOURCE_DIR` names, and in `~/Developer/safari-browser` when the variable is not set or empty. A `~/` at the start of the variable SHALL mean the home directory, because a settings file does not expand it. A directory is a checkout when it holds `.git`, as a directory or as a file.
 
-When the variable is set and its directory holds no checkout, the hook SHALL say so, name the variable and the directory, and say that it did not compare. When the variable is not set, a missing checkout SHALL stay unmentioned, because most users have none.
+When the program is installed, the variable is set and its directory holds no checkout, the hook SHALL say so, name the variable and the directory, and say that it did not compare. When the variable is not set, a missing checkout SHALL stay unmentioned for an installed program, because most users have none.
+
+When the program is not installed and the directory holds no checkout, the hook SHALL print the command that clones the source into that directory, for the default place as for a named one. A shell SHALL read the directory in that command as one argument.
 
 #### Scenario: The checkout is not in the default place
 
@@ -25,9 +27,9 @@ When the variable is set and its directory holds no checkout, the hook SHALL say
 
 ##### Example: the variable wins over the default place
 
-- **GIVEN** an up-to-date checkout in the default place, and one with two later code commits that the variable names
+- **GIVEN** a checkout with one later code commit in the default place, and one with two that the variable names
 - **WHEN** the hook runs with the variable, and with an empty one
-- **THEN** it reports the two commits only with the variable
+- **THEN** it reports two commits with the variable and one with the empty variable
 
 ##### Example: linked worktree
 
@@ -35,25 +37,25 @@ When the variable is set and its directory holds no checkout, the hook SHALL say
 - **WHEN** the hook runs
 - **THEN** it reports the two commits
 
-##### Example: clone command for a named place
-
-- **GIVEN** no installed program, and the variable set to a directory that does not exist and has a space and a dollar sign in its name
-- **WHEN** the hook runs and a shell reads the `git clone` command that it prints
-- **THEN** the last argument of the command is that directory
-
 #### Scenario: There is no checkout
 
-- **WHEN** the installed program is there and no checkout is
-- **THEN** the hook mentions it only when the user named a place
+- **WHEN** the directory holds no checkout
+- **THEN** the hook mentions it for an installed program only when the user named a place, and otherwise says how to clone the source
 
 ##### Example: named place without a checkout
 
-- **GIVEN** the variable set to a directory that does not exist, or to one without `.git`
+- **GIVEN** the program installed, and the variable set to a directory that does not exist, or to one without `.git`
 - **WHEN** the hook runs
 - **THEN** the output names the variable and the directory, and says that the program was not compared
 
 ##### Example: default place without a checkout
 
-- **GIVEN** no checkout in the default place, and the variable not set or empty
+- **GIVEN** the program installed, no checkout in the default place, and the variable not set or empty
 - **WHEN** the hook runs
 - **THEN** the output is only the line that says the program is installed
+
+##### Example: clone command
+
+- **GIVEN** no installed program, a UTF-8 locale, and as the default place or as the named one a directory that does not exist, or one without `.git`, with a space, a dollar sign and `王` in its path
+- **WHEN** the hook runs and a shell reads the `git clone` command that it prints
+- **THEN** the last argument of the command is that directory
