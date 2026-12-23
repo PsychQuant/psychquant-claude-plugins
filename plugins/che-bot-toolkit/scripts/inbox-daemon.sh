@@ -78,7 +78,7 @@ fi
 # 讀取 offset
 OFFSET=0
 if [ -f "$OFFSET_FILE" ]; then
-  OFFSET=$(cat "$OFFSET_FILE")
+  OFFSET=$(cat -- "$OFFSET_FILE")
   # bash 的算式會執行內容裡的 $(…)，所以只接受整數；10# 讓開頭的 0 不被當成八進位（#215）
   if [[ "$OFFSET" =~ ^[0-9]{1,18}$ ]]; then
     OFFSET=$((10#$OFFSET))
@@ -180,5 +180,5 @@ esac
 
 # 保持 log 不要太大
 if [ -f "$LOG_FILE" ]; then
-  tail -200 "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
+  tail -n 200 -- "$LOG_FILE" > "${LOG_FILE}.tmp" && mv -- "${LOG_FILE}.tmp" "$LOG_FILE"
 fi
