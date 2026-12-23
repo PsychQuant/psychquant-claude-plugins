@@ -547,22 +547,28 @@ class HookCurlrc(LocalServer):
 
     # spectra-scenario: plugin-binary-install / The user has settings for the curl of a printed command / settings that write to standard output
     def test_settings_that_write_to_standard_output(self):
-        for setting in ('dump-header = "-"', 'trace-ascii = "-"', 'verbose\nstderr = "-"'):
-            for self.has_binary in (True, False):
+        for setting in ('dump-header = "-"', 'trace-ascii = "-"', 'stderr = "-"', 'verbose\nstderr = "-"',
+                        'cookie-jar = "-"', 'libcurl = "-"'):
+            for case in ('ok', 'no binary', 'offline'):
+                self.has_binary = case != 'no binary'
                 self.published = self.sha if self.has_binary else ''
                 self.configure(setting, self.address)
                 self.install_old(self.PLUGIN)
                 said = self.hook(self.PLUGIN)
+                if case == 'offline':
+                    self.configure(setting, 'http://127.0.0.1:1')
                 for shell in base.SHELLS:
-                    with self.subTest(setting=setting, has_binary=self.has_binary, shell=shell[0]):
+                    with self.subTest(setting=setting, case=case, shell=shell[0]):
                         path = self.install_old(self.PLUGIN)
                         inode = path.stat().st_ino
                         rc, out = self.run_(shell + [self.command(said)])
-                        if self.has_binary:
+                        if case == 'ok':
                             self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
                             self.assert_only_file(path)
                         else:
-                            self.assertEqual((rc, out), (1, 'the download failed: HTTP 404\n'))
+                            self.assertNotEqual(rc, 0, out)
+                            self.assertIn('the download failed: ', out)
+                            self.assertIn({'no binary': 'HTTP 404\n', 'offline': 'curl: (7)'}[case], out)
                             self.assert_untouched(path, inode)
 
 

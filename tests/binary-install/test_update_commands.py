@@ -232,6 +232,29 @@ class PrintedCommands(Case):
             self.assert_only_file(path)
         self.each_update(check)
 
+    # spectra-scenario: plugin-binary-install / The printed command is run while an older version is installed / shell with aliases
+    def test_shell_with_aliases(self):
+        self.tool('refuse', '#!/bin/sh\necho "refuse: unknown option" >&2\nexit 1\n')
+        for shell, setup in ((['/bin/bash', '-c'], 'shopt -s expand_aliases'), (['/bin/zsh', '-f', '-c'], 'setopt aliases')):
+            if not os.path.exists(shell[0]):
+                continue
+            for mode in ('ok', 'page'):
+                with self.subTest(shell=shell[0], mode=mode):
+                    self.serve(sha_file=None)
+                    path = self.install_old('gifthub')
+                    inode = path.stat().st_ino
+                    command = self.command(self.hook('gifthub'))
+                    self.serve(mode=mode, sha_file=None, page='<html>log in</html>')
+                    # an alias counts from the next line that the shell reads
+                    rc, out = self.run_(shell + ['%s\nalias rm=refuse grep=refuse\neval "$1"' % setup, 'x', command])
+                    if mode == 'ok':
+                        self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
+                        self.assert_only_file(path)
+                    else:
+                        self.assertNotEqual(rc, 0, out)
+                        self.assertIn('not a program', out)
+                        self.assert_untouched(path, inode)
+
     # spectra-scenario: plugin-binary-install / The binary is not installed / first install into a missing directory
     def test_first_install_into_a_missing_directory(self):
         for plugin in ('che-apple-notes-mcp', 'gifthub'):

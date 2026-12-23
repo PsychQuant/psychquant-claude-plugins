@@ -44,14 +44,15 @@ set_release_command() {
         check="shasum -a 256 -c - <<< \"$sum  \$f\" && "
     else
         # A network can answer every request with a page of its own, which hides the checksum as well (#179)
-        check="{ od -An -tx1 -N4 \"\$f\" | grep -qE '^ *(ca +fe +ba +be|cf +fa +ed +fe|23 +21)' || { echo 'the download is not a program' >&2; false; }; } && "
+        check="{ od -An -tx1 -N4 \"\$f\" | command grep -qE '^ *(ca +fe +ba +be|cf +fa +ed +fe|23 +21)' || { echo 'the download is not a program' >&2; false; }; } && "
         RELEASE_NOTE=$'\n   The download is not checked: its published SHA-256 could not be read.'
     fi
     # ~/.curlrc stays in use, because it can hold a proxy (#175). Its "no-clobber" would write beside an existing file, so
     # the new file is removed first; and the status is compared here, because -f does not go with its "fail-with-body".
-    # The status is the last line: settings such as "dump-header" can write before it.
+    # The status is a line of its own, because settings such as "dump-header" write before or after it, or even send the
+    # errors of curl there. "command" passes by an alias such as rm=trash of the shell the user pastes this into.
     # zsh does not run the EXIT trap of a subshell that a signal ends, so the signals are named too
-    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT HUP INT TERM && rm -f \"\$f\" && s=\$(curl -sSL -w '\n%{http_code}' -o \"\$f\" $url) && s=\$(tail -n 1 <<< \"\$s\") && { [ \"\$s\" = 200 ] || { echo \"the download failed: HTTP \$s\" >&2; false; }; } && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
+    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'command rm -f \"\$f\"' EXIT HUP INT TERM && command rm -f \"\$f\" && { s=\$(curl -sSL -w 'HTTP %{http_code}\n' -o \"\$f\" $url) && command grep -qx 'HTTP 200' <<< \"\$s\" || { echo \"the download failed: \$s\" >&2; false; }; } && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
 }
 
 FOUND=""
