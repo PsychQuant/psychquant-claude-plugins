@@ -314,7 +314,7 @@ description: 說明（Claude 用此判斷何時自動觸發）
 argument-hint: <required> [optional]
 allowed-tools:
   - Read
-  - Bash(git:*)
+  - Bash(git status *)
   - mcp__server__*
 disable-model-invocation: true
 user-invocable: true
@@ -333,12 +333,20 @@ model: haiku
 | `name` | 目錄名 | 顯示名稱，也是 `/skill-name` |
 | `description` | 第一段 | Claude 自動觸發的依據 |
 | `argument-hint` | — | autocomplete 提示 |
-| `allowed-tools` | — | 允許的工具（不需 permission） |
+| `allowed-tools` | — | 不跳出詢問就能用的工具；沒列到的照常詢問。`Bash` 規則見下一節 |
 | `disable-model-invocation` | false | true = 只能用戶手動觸發 |
 | `user-invocable` | true | false = 不出現在 `/` 選單 |
 | `context` | — | `fork` = 在 subagent 中執行 |
 | `agent` | general-purpose | context: fork 時使用哪個 agent |
 | `model` | — | 指定模型 |
+
+### `allowed-tools` 的 `Bash` 規則
+
+- 只預先放行 plugin 自己的 script，或查得出不會執行任意程式、也不會把檔案寫到任意位置的指令。不寫 `Bash`、`Bash(*)`、直譯器與套件管理器（`python3 *`、`npm *`）、`sed *`、`sort *`、`cp *`、`ln *`。
+- 一條規則只寫一個指令。`Bash(ls:*, cat:*)` 比對不到任何指令。
+- 規則要與 skill 寫的指令逐字相符，引號也算：指令是 `"${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" …`，規則就寫 `Bash("${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" *)`。
+- `*` 放在子指令後面：`Bash(git status *)`，不是 `Bash(git *)`。
+- 新的規則要加進 `tests/repo/test_allowed_tools.py` 的清單並寫明理由，不在清單裡的規則測試會失敗。
 
 ### 變數替換
 

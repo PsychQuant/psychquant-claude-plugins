@@ -2,8 +2,11 @@
 name: safari-google-fill
 description: Fill Google Forms in Safari, verify section changes, and hand off file-upload pickers. Use for Google Forms questionnaires, registrations, or submissions in Safari.
 allowed-tools:
-  - Bash(safari-browser:*)
-  - Bash(safari-browser *)
+  - Bash(safari-browser documents *)
+  - Bash(safari-browser snapshot *)
+  - Bash(safari-browser fill *)
+  - Bash(safari-browser click *)
+  - Bash(safari-browser dialog list *)
 ---
 
 ## When to use

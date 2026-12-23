@@ -1,7 +1,7 @@
 ---
 description: 重跑最近一次 batch-ocr session 的 permanent_failures (尚未成功的 PDF)
 argument-hint: "[session-id]  # 留白 = 最近一次 session"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh:*, ls:*, sort:*, head:*, find:*, xargs:*, macdoc:*, curl:*, mkdir:*, cat:*), Read, Glob
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" --resume *), Read, Glob
 ---
 
 # /batch-ocr-resume
