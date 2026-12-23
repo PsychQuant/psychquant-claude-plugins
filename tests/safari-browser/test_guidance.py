@@ -73,8 +73,6 @@ class PackagingTests(unittest.TestCase):
         self.assertLessEqual(len(description), 200)
         self.assertIn('Safari', description)
         self.assertIn('Google Forms', description)
-        self.assertIn('Bash(safari-browser:*)', front)
-        self.assertIn('Bash(safari-browser *)', front)
         self.assertEqual(re.findall(r'^## (.*)$', body, re.M),
                          ['When to use', 'Preconditions', 'Steps', 'Error handling', 'Verification', 'Gotchas'])
         for section in re.split(r'^## .*$', body, flags=re.M)[1:]:
@@ -89,10 +87,18 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(entry['description'], plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
 
-    def test_main_skill_does_not_expand_automatic_tool_grants(self):
-        front = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('---', 2)[1]
-        permissions = re.findall(r'^  - (Bash\(.*\))$', front, re.M)
-        self.assertEqual(permissions, ['Bash(safari-browser:*)', 'Bash(safari-browser *)'])
+    def test_no_skill_grants_a_subcommand_that_writes_a_file_or_runs_a_script(self):
+        asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache', 'pdf-cache get', 'self-update',
+                'setup', 'daemon', 'mcp'}
+        for path in sorted(PLUGIN.glob('skills/*/SKILL.md')):
+            with self.subTest(skill=path.parent.name):
+                front, body = path.read_text().split('---', 2)[1:]
+                rules = re.findall(r'^  - (.*)$', front, re.M)
+                granted = [re.fullmatch(r'Bash\(safari-browser ([a-z-]+(?: [a-z]+)?) \*\)', rule)[1] for rule in rules]
+                self.assertFalse(asks & set(granted))
+                used = set(re.findall(r'^\s*safari-browser ([a-z-]+)', '\n'.join(code_blocks(body)), re.M))
+                self.assertTrue(used)
+                self.assertEqual(used - asks - set(granted), set())
 
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'
