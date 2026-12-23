@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The wrapper names the release of the binary it installs, v2.3.0. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
 - The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
 - Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
+- The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
 
 ## [2.3.1] - 2026-12-24
 

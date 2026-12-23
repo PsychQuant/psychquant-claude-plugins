@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
 - The SessionStart hook says that the server is registered with Claude Code only when `claude mcp add` succeeded. When it failed, the hook shows the reason and the command to register by hand (#186).
 - On a first installation the SessionStart hook installs the version that the wrapper wants and records it. It installed the latest release without a record, and the wrapper then downloaded the binary again (#193).
+- The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
 
 ## [1.7.2] - 2026-12-24
 

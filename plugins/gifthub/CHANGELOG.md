@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- SessionStart hook 詢問 `gfh` 的版本時最多等 2 秒。原本沒有時限，`gfh` 不結束時 session 會一直等 (#200)。
+
 ## [1.2.2] - 2026-12-24
 
 ### Fixed

@@ -39,16 +39,17 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
-# Prints what program $1 answers to --version, and ends the program and its child processes after 2 seconds. macOS has a
-# `timeout` of its own only since version 27 (#187). Without it perl leads a process group of its own, starts the program
-# in it and waits; its handler replaces an ignored alarm, and ends the whole group (#194).
-# Keep this function identical in the hooks that have it (tests/binary-install checks it).
+# Prints what the program and arguments "$@" answer, and ends the program and its child processes after 2 seconds. macOS has
+# a `timeout` of its own only since version 27 (#187). Without it perl leads a process group of its own, starts the program
+# in it and waits; its handler replaces an ignored alarm, and ends the whole group (#194). SIGKILL in both cases, because a
+# program can ignore SIGTERM; "timeout -k" leaves out the child processes of a program that has ended (#196).
+# Keep this function identical in all hooks (tests/binary-install checks it).
 version_answer() {
     if command -v timeout >/dev/null; then
-        timeout 2 "$1" --version
+        timeout -s KILL 2 "$@"
     else
         perl -e 'setpgrp; my $pid = fork // exit 1; exec @ARGV or exit 1 unless $pid;
-            $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 2; wait' "$1" --version
+            $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 2; wait' "$@"
     fi 2>/dev/null
 }
 
@@ -136,7 +137,7 @@ install_binary() {
 
 if [[ "$MCP_FOUND" == "true" ]]; then
     # Get installed version
-    INSTALLED_VERSION=$(version_answer "$MCP_PATH" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    INSTALLED_VERSION=$(version_answer "$MCP_PATH" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 
     # Get latest version
     LATEST_VERSION=$(latest_version "$GITHUB_REPO")
