@@ -124,14 +124,14 @@ class CheckCliTestCase(unittest.TestCase):
     # (#198); then the hook did what it should, and there is nothing to look at. So these two try again, and in the end
     # skip the test: it says nothing about the hook. A hook that stops asking earlier is a failure.
     def assert_waited(self, seconds):
-        self.assertGreaterEqual(seconds, GIVES_UP, 'the hook gave up before the fake CLI could start')
+        self.assertGreaterEqual(seconds, GIVES_UP, 'the hook gave up too early')
 
     def run_hook_until_the_probe_ran(self):
         for _ in range(ATTEMPTS):
             out = self.run_hook()
+            self.assert_waited(self.elapsed)
             if self.probe_pid():
                 return out
-            self.assert_waited(self.elapsed)
         self.skipTest('not tested: the fake CLI did not start before the hook gave up, %d times' % ATTEMPTS)
 
     def hook_during_the_probe(self):
