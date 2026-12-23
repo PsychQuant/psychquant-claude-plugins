@@ -1,11 +1,9 @@
 #!/bin/bash
-# Check if safari-browser CLI is installed, and whether it is older than its source.
+# Check if safari-browser CLI is installed, whether it is older than its source, and whether there is a newer release.
 #
-# che-ical-mcp compares `--version` with the latest GitHub release. safari-browser
-# can't do that: fixes land on main long before a release is cut (the dialog-body fix
-# #127 merged 2026-09-13; the latest release was still v2.6.0 from April), so "the
-# latest release" is the wrong yardstick here. The freshness signal is the source
-# checkout instead. No network, no auto-install over a working binary.
+# Two questions, because neither answers the other. Fixes land on main long before a release is cut, so for someone
+# with a source checkout the checkout is the yardstick. Most users have no checkout; for them it is the latest release,
+# which the hook asks GitHub for once a day at most (#155). The hook only prints: it never installs or replaces anything.
 #
 # A binary built since safari-browser#278 can say what it is: `--version` prints
 # `git describe` of the commit it was built from. When that commit is in the history of
@@ -39,6 +37,10 @@ probe_cleanup() {
     PROBE_PID=""
     PROBE_OUT=""
 }
+
+# The latest release that GitHub named last, and as the file's time the last time the hook asked, answer or not.
+RELEASE_CACHE="$HOME/.cache/safari-browser/latest-release"
+MANUAL_INSTALL="https://github.com/PsychQuant/safari-browser#install-a-release-binary-280"
 
 print_install_hint() {
     echo "   Then, in ${1:-$SOURCE_DIR}:"
@@ -150,6 +152,45 @@ report_by_file_times() {
     fi
 }
 
+# Prints the version of the latest release, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170). The time is noted before the question, so without a network one session
+# start a day waits for it and not all of them; and when it cannot be noted, the hook does not ask.
+latest_release() {
+    local now asked answer
+    now=$(date +%s)
+    asked=$(/usr/bin/stat -f %m "$RELEASE_CACHE" 2>/dev/null) || asked=0      # the stat of GNU coreutils has another -f
+    if (( now - asked >= 86400 || asked > now )); then
+        mkdir -p "${RELEASE_CACHE%/*}" && touch "$RELEASE_CACHE" || return
+        # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+        answer=$(curl -sIL --max-time 3 "https://github.com/PsychQuant/safari-browser/releases/latest" |
+            sed -nE 's|^[Ll]ocation: https://github\.com/[^/]+/[^/]+/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1)
+        [[ -z "$answer" ]] || echo "$answer" >"$RELEASE_CACHE"
+    fi
+    grep -m 1 -xE '[0-9]{1,9}(\.[0-9]{1,9}){2}' "$RELEASE_CACHE"
+} 2>/dev/null
+
+# Succeeds when version $1 is newer than version $2. For some minutes after a release, releases/latest can still name
+# the one before it (#180).
+is_newer() {
+    [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
+}
+
+# One line when there is a newer release than the installed program. Only a version that starts with a release number can
+# be compared: v2.9.0, or v2.9.0-35-g5951ff4 for a build made after that release.
+report_newer_release() {
+    local installed latest how="install it by hand: $MANUAL_INSTALL"
+    [[ "$VERSION" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$ ]] || return
+    installed="${BASH_REMATCH[1]}"
+    latest=$(latest_release)
+    [[ -n "$latest" ]] && is_newer "$latest" "$installed" || return
+    # self-update came with v2.8.0, and it replaces only a program with the Developer ID signature that the releases have
+    if ! is_newer 2.8.0 "$installed" &&
+        codesign -dvv "$INSTALL_PATH" 2>&1 | grep -q '^Authority=Developer ID Application: .*(6W377FS7BS)$'; then
+        how="run: $BINARY_NAME self-update"
+    fi
+    echo "⬆️  $BINARY_NAME v$latest available (installed $VERSION) — $how"
+}
+
 # git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is
 # a directory to write in. When the hook cannot find out, the answer is no (#203).
 can_clone_into() {
@@ -212,5 +253,7 @@ if [[ -e "$SOURCE_DIR/.git" ]]; then
 elif [[ -n "$SAFARI_BROWSER_SOURCE_DIR" ]]; then
     echo "ℹ️  SAFARI_BROWSER_SOURCE_DIR is $SOURCE_DIR, but there is no checkout: did not compare $BINARY_NAME with its source."
 fi
+
+report_newer_release
 
 exit 0

@@ -3,15 +3,17 @@
 The hook runs at every session start and says whether the installed CLI is older than
 the source checkout. It is run here as a real process against a throwaway HOME holding a
 fake `~/bin/safari-browser` and a real, tiny git repository standing in for the checkout.
-`curl`, `wget` and `gh` on PATH are shims that record any call as a failure (the hook is
-offline by design and never installs anything), and `git` is a shim that records every
-argument list before running the real git, so a test can say what reached git.
+`curl`, `wget` and `gh` on PATH are shims that record every call and reach nothing: `curl` answers with
+the headers that a test wrote, and without them it fails, as it does offline. `codesign` is a shim that
+says how the fake CLI is signed. `git` is a shim that records every argument list before running the
+real git, so a test can say what reached git.
 
 macOS only (the hook uses BSD `stat -f` and `date -r`, as it always has).
 """
 import os
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import tempfile
@@ -76,9 +78,10 @@ class CheckCliTestCase(unittest.TestCase):
         self.git_log = self.root / 'git.log'
         self.shims = self.root / 'shims'
         self.shims.mkdir()
+        self.answer = self.root / 'answer'     # the headers that github.com sends
         for tool in ('curl', 'wget', 'gh'):
             self.write_executable(self.shims / tool,
-                                  f'#!/bin/sh\necho "{tool} $*" >> "{self.network_log}"\nexit 1\n')
+                                  f'#!/bin/sh\necho "{tool} $*" >> "{self.network_log}"\nexec cat "{self.answer}"\n')
         self.write_executable(self.shims / 'git',
                               f'#!/bin/sh\nfor a in "$@"; do printf \'%s\\n\' "$a"; done >> "{self.git_log}"\n'
                               f'exec "{REAL_GIT}" "$@"\n')
@@ -109,7 +112,8 @@ class CheckCliTestCase(unittest.TestCase):
         self.install_script(answer, age_days)
 
     def install_script(self, answer, age_days=None):
-        self.write_executable(self.binary, f'#!/bin/sh\ncase "$1" in\n  --version) {answer} ;;\nesac\nexit 0\n')
+        self.write_executable(self.binary, f'#!/bin/sh\necho "$*" >> "{self.root}/cli.log"\n'
+                              f'case "$1" in\n  --version) {answer} ;;\nesac\nexit 0\n')
         if age_days is not None:
             stamp = T0 + age_days * DAY
             os.utime(self.binary, (stamp, stamp))
@@ -636,10 +640,154 @@ class SourceDirectory(CheckCliTestCase):
                 self.assertEqual(self.run_hook(**extra).splitlines(), [f'✓ safari-browser installed: {self.binary} (v1.0.0)'])
 
 
-class Offline(CheckCliTestCase):
-    def test_nothing_is_downloaded_or_looked_up_online(self):
-        hashes = self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
-        self.install(f'v1.0.0-0-g{hashes[0][:7]}')
+MANUAL = 'install it by hand: https://github.com/PsychQuant/safari-browser#install-a-release-binary-280'
+SELF_UPDATE = 'run: safari-browser self-update'
+RELEASE_TEAM = 'Developer ID Application: T (6W377FS7BS)'
+
+
+class LatestRelease(CheckCliTestCase):
+    """What the hook says about the latest release, and how often it asks (#155)."""
+    def setUp(self):
+        super().setUp()
+        self.cache = self.home / '.cache/safari-browser/latest-release'
+        self.sign(RELEASE_TEAM)
+
+    def sign(self, authority):
+        self.write_executable(self.shims / 'codesign', f'#!/bin/sh\necho "Authority={authority}" >&2\n')
+
+    def release(self, version, first=''):
+        self.answer.write_text(f'{first}HTTP/2 302 \r\nlocation: https://github.com/PsychQuant/safari-browser/releases/tag/{version}\r\n\r\n'
+                               'HTTP/2 200 \r\ncontent-type: text/html\r\n\r\n')
+
+    def hint(self, out):
+        return [line for line in out.splitlines() if 'available' in line]
+
+    def asked(self):
+        return len(self.network_calls().splitlines())
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / the command that works
+    def test_newer_release(self):
+        self.release('v2.10.0')
+        for installed, authority, how in (('v2.7.0', RELEASE_TEAM, MANUAL),      # it has no self-update
+                                          ('v2.7.0-12-g0123abc', RELEASE_TEAM, MANUAL),
+                                          ('v2.8.0', RELEASE_TEAM, SELF_UPDATE),
+                                          ('v2.9.0-3-g0123abc-dirty', RELEASE_TEAM, SELF_UPDATE),
+                                          ('v2.9.0', 'Developer ID Application: O (OTHERTEAM1)', MANUAL),
+                                          ('v2.9.0', 'Apple Development: T (6W377FS7BS)', MANUAL)):
+            with self.subTest(installed=installed, authority=authority):
+                self.install(installed)
+                self.sign(authority)
+                self.assertEqual(self.hint(self.run_hook()),
+                                 [f'⬆️  safari-browser v2.10.0 available (installed {installed}) — {how}'])
+        self.write_executable(self.shims / 'codesign', '#!/bin/sh\necho "Signature=adhoc" >&2\n')
+        self.assertEqual(len([line for line in self.hint(self.run_hook()) if MANUAL in line]), 1)
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / the program stays as it is
+    def test_the_program_is_only_asked_for_its_version(self):
+        self.release('v2.10.0')
+        self.install('v2.9.0')
+        before = self.binary.read_bytes()
+        self.assertIn(SELF_UPDATE, self.run_hook())
+        self.assertEqual((self.root / 'cli.log').read_text(), '--version\n')
+        self.assertEqual(self.binary.read_bytes(), before)
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / not older than the release
+    def test_no_newer_release(self):
+        self.release('v2.9.0')
+        for installed in ('v2.9.0', 'v2.9.0-dirty', 'v2.9.0-35-g5951ff4', 'v2.10.0', 'v3.0.0-1-g0123abc'):
+            with self.subTest(installed=installed):
+                self.install(installed)
+                self.assertEqual(self.run_hook().splitlines(), [f'✓ safari-browser installed: {self.binary} ({installed})'])
+        self.assertEqual(self.asked(), 1)
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / behind the checkout as well
+    def test_checkout_is_still_compared(self):
+        self.make_checkout(['code', 'code'])
+        self.install('v1.0.0')
+        self.release('v1.1.0')
+        out = self.run_hook()
+        self.assertIn('1 commit touching the compiled code', out)
+        self.assertEqual(len(self.hint(out)), 1)
+
+    # spectra-scenario: safari-browser-release-check / The hook asks once a day / second session
+    def test_once_a_day(self):
+        self.write_executable(self.shims / 'stat', '#!/bin/sh\nexit 1\n')      # GNU coreutils: -f is another option there
+        self.release('v2.8.0')
+        self.install('v2.7.0')
+        first = self.run_hook()
+        self.release('v2.9.0')
+        self.assertEqual(self.run_hook(), first)
+        self.assertEqual(self.network_calls(),
+                         'curl -sIL --max-time 3 https://github.com/PsychQuant/safari-browser/releases/latest\n')
+        hour = 3600
+        for age, asked, version in ((23 * hour, 1, 'v2.8.0'), (25 * hour, 2, 'v2.9.0'), (-hour, 3, 'v2.9.0')):    # -hour: from the future
+            with self.subTest(age=age):
+                stamp = time.time() - age
+                os.utime(self.cache, (stamp, stamp))
+                self.assertIn(f'safari-browser {version} available', self.run_hook())
+                self.assertEqual(self.asked(), asked)
+
+    # spectra-scenario: safari-browser-release-check / The question gets no answer / no usable answer
+    def test_no_usable_answer(self):
+        self.install('v2.7.0')
+        quiet = [f'✓ safari-browser installed: {self.binary} (v2.7.0)']
+        for answer in (None, '', 'HTTP/2 429 \r\n\r\n', '<html>Log in to this network</html>',
+                       'HTTP/2 302 \r\nlocation: https://login.example/portal\r\n\r\n',
+                       'HTTP/2 302 \r\nlocation: https://other.example/a/b/releases/tag/v9.9.9\r\n\r\n',
+                       'HTTP/2 302 \r\nlocation: https://github.com/PsychQuant/safari-browser/releases/tag/v3;id\r\n\r\n'):
+            with self.subTest(answer=answer):
+                shutil.rmtree(self.cache.parent, ignore_errors=True)
+                self.network_log.unlink(missing_ok=True)
+                self.answer.unlink(missing_ok=True) if answer is None else self.answer.write_text(answer)
+                self.assertEqual(self.run_hook().splitlines(), quiet)
+                self.assertEqual(self.stderr, '')
+                self.assertEqual(self.run_hook().splitlines(), quiet)
+                self.assertEqual(self.asked(), 1)           # a day without an answer is a day all the same
+
+    # spectra-scenario: safari-browser-release-check / The question gets no answer / an earlier answer
+    def test_earlier_answer_is_kept(self):
+        self.install('v2.7.0')
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text('2.8.0\n')
+        os.utime(self.cache, (T0, T0))
+        self.assertIn('safari-browser v2.8.0 available', self.run_hook())
+        self.assertEqual((self.asked(), self.cache.read_text()), (1, '2.8.0\n'))
+        self.cache.write_text('$(id)\n')                    # not a version
+        self.assertEqual(self.hint(self.run_hook()), [])
+
+    # spectra-scenario: safari-browser-release-check / The question gets no answer / a server that does not answer
+    def test_server_that_does_not_answer(self):
+        self.install('v2.7.0')
+        with socket.create_server(('127.0.0.1', 0)) as server:      # takes the connection and says nothing
+            address = 'http://127.0.0.1:%d/' % server.getsockname()[1]
+            self.write_executable(self.shims / 'curl', '#!/bin/bash\nexec /usr/bin/curl --noproxy "*" '
+                                  f'"${{@/https:\\/\\/github.com\\//{address}}}"\n')
+            self.assertEqual(self.hint(self.run_hook()), [])
+            server.settimeout(5)
+            server.accept()[0].close()                      # it was really asked
+        self.assertGreaterEqual(self.elapsed, 3)
+        self.assertLess(self.elapsed, BOUND)
+
+    # spectra-scenario: safari-browser-release-check / The version cannot be compared / no release number
+    def test_version_that_cannot_be_compared(self):
+        self.release('v2.9.0')
+        for installed in ('unsupported', 'unknown', '0123abc', 'v2.9', 'v2.7.0-beta'):
+            with self.subTest(installed=installed):
+                self.install(installed)
+                self.assertEqual(len(self.run_hook().splitlines()), 1)
+                self.assertEqual(self.asked(), 0)
+
+    # spectra-scenario: safari-browser-release-check / The hook asks once a day / no place for the note
+    def test_no_place_for_the_note(self):
+        self.release('v2.9.0')
+        self.install('v2.7.0')
+        (self.home / '.cache').write_text('a file\n')
+        self.assertEqual(self.run_hook().splitlines(), [f'✓ safari-browser installed: {self.binary} (v2.7.0)'])
+        self.assertEqual((self.asked(), self.stderr), (0, ''))
+
+
+class NothingReplaced(CheckCliTestCase):
+    def test_not_installed_asks_nothing(self):
         self.run_hook()
         self.assertEqual(self.network_calls(), '')
 
