@@ -297,7 +297,7 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` want the version in the `plugin.json` of their plugin. The other seven plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then install nothing.
+The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` want the version in the `plugin.json` of their plugin. The other seven plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
 The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
@@ -488,7 +488,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 
 ##### Example: unusual home directories
 
-- **GIVEN** empty home directories whose names contain Chinese characters and a space, a backslash, a quote, a dollar sign with a backtick and a semicolon, or a leading dash with an asterisk
+- **GIVEN** empty home directories whose names contain Chinese characters and a space, a backslash, a quote, a dollar sign with a backtick and a semicolon, or a leading dash with an asterisk, with `cacher` in `~/.local/bin` for the wrapper of `agent-cacher`
 - **WHEN** each of the ten wrappers starts
 - **THEN** it runs the new version as a checked download, and `~/bin` holds only the binary and its record
 
@@ -517,7 +517,7 @@ A wrapper SHALL give up a download that has no connection after 10 seconds or is
 
 ##### Example: requests of the wrappers are limited
 
-- **GIVEN** no release of the wanted version and no `.sha256` file
+- **GIVEN** no release of the wanted version and no `.sha256` file, with `cacher` in `~/.local/bin` for the wrapper of `agent-cacher`
 - **WHEN** each of the ten wrappers starts
 - **THEN** both downloads were made with limits of 10 seconds for the connection and 300 seconds in all, and the requests for the redirect, the `.sha256` file and the release page with a limit of 10 seconds each
 
@@ -644,6 +644,12 @@ The plugin `agent-cacher` has two programs in one release, the command `cacher` 
 - **GIVEN** version 1.0.0 of both programs installed, or neither, and a transfer that fails for one of the two only
 - **WHEN** the wrapper starts
 - **THEN** it installs and records the other one, names the reason for the one that failed and keeps its installed copy and record, and it starts the server that is installed then, or ends with status 1 when there is none
+
+##### Example: server installed elsewhere
+
+- **GIVEN** an empty `~/bin`, version 1.0.0 of `cacher-mcp` in `~/.local/bin` or in a source build, and a network or none
+- **WHEN** the wrapper starts
+- **THEN** it runs that copy of the server and sends no request for `cacher-mcp`, and it installs `cacher` when there is a network
 
 ##### Example: old session with two programs
 
