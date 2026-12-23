@@ -49,6 +49,19 @@ class ResponsibleProcess(unittest.TestCase):
         self.assertEqual(result.stdout, f'{own} {path_of(own)}: responsible for itself\n')
         self.assertEqual(result.returncode, 0)
 
+    # spectra-scenario: mcp-tcc-responsible-process / The script names the responsible process / a line break in the path
+    @unittest.skipUnless(shutil.which('cc'), 'needs a compiler')
+    def test_a_line_break_in_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp).resolve() / 'a\n1 b: responsible for itself\x1b[2J'
+            subprocess.run(['cc', '-x', 'c', '-', '-o', str(program)], input='#include <stdio.h>\nint main(){return getchar();}',
+                           text=True, check=True, capture_output=True, timeout=60)
+            with subprocess.Popen([program], stdin=subprocess.PIPE) as process:     # ends when its stdin closes
+                result = self.run_script(process.pid)
+        self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+        self.assertIn(r'/a\n1 b: responsible for itself\u{1B}[2J: responsible ', result.stdout)
+        self.assertEqual(result.returncode, 0)
+
     # spectra-scenario: mcp-tcc-responsible-process / The script cannot tell / no such process
     def test_no_such_process(self):
         result = self.run_script(NO_SUCH_PID, os.getpid())
@@ -110,13 +123,72 @@ class Evidence(unittest.TestCase):
                 self.assertRegex(text, r'Full Disk Access.*沒有人看過.*\[E52\]')
 
 
+class Advice(unittest.TestCase):
+    """Each piece of advice is one line of a skill. A test finds the line and reads its conditions there."""
+
+    def line(self, skill, *parts):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text()
+        lines = [line for line in text.splitlines() if all(part in line for part in parts)]
+        self.assertEqual(len(lines), 1, f'{skill}: {len(lines)} lines with {parts}')
+        return lines[0]
+
+    # spectra-scenario: mcp-tcc-responsible-process / Somebody follows the advice / each piece has its row
+    def test_each_piece_has_its_row(self):
+        for skill, *parts in (
+            ('tcc-instrument', '寫死的說法', '是錯的 [E45]'),
+            ('tcc-diagnose', '對話框只在**前景、互動**的環境彈出', '唯一看過的例外', '已經是自己的負責程序', 'EventKit', '[E54]'),
+            ('tcc-diagnose', '沒有 `.app` 外殼的執行檔', '手動加不進去 [E55]'),
+            ('tcc-diagnose', '量到的是終端機、編輯器這類 host 時', '其他程式也會有同樣的權限 [E48]'),
+        ):
+            with self.subTest(parts=parts):
+                self.line(skill, *parts)
+
+    # spectra-scenario: mcp-tcc-responsible-process / Somebody follows the advice / a request through setup
+    def test_a_request_through_setup(self):
+        line = self.line('tcc-diagnose', '手動加不進去 [E55]')
+        self.assertRegex(line, r'只有兩個條件都成立，才請使用者.*`--setup`：量到的就是 server 自己，而且.*會先 self-disclaim')
+        self.assertRegex(line, r'可不可行沒有紀錄 \[E55\]。少一個條件就不要跑.*不 self-disclaim 時授權會算在終端機上')
+
+    # spectra-scenario: mcp-tcc-responsible-process / Somebody follows the advice / a project without the steps for a key
+    def test_a_project_without_the_steps_for_a_key(self):
+        self.assertRegex(self.line('tcc-instrument', '**最低要求**'), r'用到 EventKit 或 Apple Events 的專案，另外要有 Step 2.*Step 3')
+        self.assertIn('只看 `codesign` 的 `runtime` 與 `TeamIdentifier`', self.line('tcc-instrument', '1. `otool`'))
+        text = (PLUGIN / 'skills/tcc-instrument/SKILL.md').read_text()
+        self.assertIn('Step 5 看它的「只需要 Accessibility 或 Full Disk Access 的專案」', self.line('tcc-instrument', '| `AXIsProcessTrusted`'))
+        signing = text.split('\n## Step 5', 1)[1].split('\n### 只需要 Accessibility 或 Full Disk Access 的專案\n', 1)[1].split('\n### ', 1)[0]
+        for part in ('需不需要 entitlement，沒有資料', '不帶 `--entitlements`', '不帶 `ENTITLEMENTS`', '略過 `otool`', '通過的條件只有 (a)'):
+            with self.subTest(part=part):
+                self.assertIn(part, signing)
+
+    # spectra-scenario: mcp-tcc-responsible-process / A server switches to its own permission / what the skill asks for
+    def test_what_a_server_that_switches_needs(self):
+        text = (PLUGIN / 'skills/tcc-instrument/SKILL.md').read_text()
+        part = text.split('\n### self-disclaim', 1)[1].split('\n## ', 1)[0]
+        for pattern in (
+            r'只在 host 沒有可用的授權時才換.*\[E51\]',
+            r'`--setup` 是例外：不看 host 的授權.*只有使用者關閉時不換.*\[E51\]',
+            r'必須經過 Step 5 的簽章\*\*（Developer ID 加 hardened runtime）',
+            r'\n1\. .*`dlsym`.*照原本的方式執行',
+            r'\n2\. .*標記「已經換過」',
+            r'\n3\. 已經是自己負責時不換.*`--version`.*不換',
+            r'\n4\. 給使用者關閉的方法',
+            r'\n5\. .*在 stderr 印一行原因',
+            r'要告訴使用者的代價.*任何以同一個使用者執行的程式',
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertRegex(part, pattern)
+
+
 class Permissions(unittest.TestCase):
     # spectra-scenario: mcp-tcc-responsible-process / The skill measures / one script without a question
     def test_swift_is_allowed_only_for_the_script(self):
         for path in PLUGIN.glob('skills/*/SKILL.md'):
             header, body = path.read_text().split('\n---\n', 1)
             allowed = re.findall(r'^  - Bash\((swift.*)\)$', header, re.M)
+            tools = re.findall(r'^  - (.*)$', header, re.M)
             with self.subTest(path=path.parent.name):
+                # every command is named: `Bash` or `Bash(*)` would allow all of them, `swift` included
+                self.assertEqual([x for x in tools if not re.fullmatch(r'Read|Grep|Bash\([\w./].* ?\S*\)', x)], [])
                 command = 'swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift"'
                 self.assertEqual(allowed, [f'{command} *'] if path.parent.name == 'tcc-diagnose' else [])
                 if allowed:

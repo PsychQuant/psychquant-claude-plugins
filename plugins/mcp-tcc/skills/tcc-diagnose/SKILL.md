@@ -83,7 +83,7 @@ swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" <pid> <pid>
 
 | 印出 | 該授權給誰 |
 |---|---|
-| `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code 都沒有用 |
+| `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code，對正在跑的這個 server 沒有用。例外：server 是啟動時自己換過去的（self-disclaim），host 的授權補齊、重新啟動之後，它就不換，改用 host 的 [E51] |
 | `responsible process <pid> <路徑>` | 那個路徑的程式，它不一定是父程序。路徑在 `.app` 裡就是那個 app。只授權這個 binary 不夠 [E48] |
 | `no answer` | 沒有量到：程序已經結束、pid 不對，或是不能查詢的系統程序（例如 pid 1）。重找 server 的 pid 再量 |
 | `cannot measure` | 這個 macOS 沒有這個函式。退回下面的父程序鏈，並說明這是推測 |
@@ -159,7 +159,7 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 
 | 發現 | 做什麼 |
 |---|---|
-| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。Accessibility 的窗格在 macOS 27 叫「覆蓋系統與 App 防護」[E55]。先說清楚三件事：(1) 量到的是終端機、編輯器這類 host 時，由它負責的其他程式也會有同樣的權限 [E48]；(2) 量到的是沒有 `.app` 外殼的執行檔時，Accessibility 的清單手動加不進去 [E55]，binary 有 `--setup` 就請使用者在前景的終端機執行它，讓 binary 自己提出請求，沒有就照實回報卡在這裡；(3) Full Disk Access 授權給 server 之後的結果沒有人看過 [E52]。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
+| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。Accessibility 的窗格在 macOS 27 叫「覆蓋系統與 App 防護」[E55]。先說清楚三件事：(1) 量到的是終端機、編輯器這類 host 時，由它負責的其他程式也會有同樣的權限 [E48]；(2) 量到的是沒有 `.app` 外殼的執行檔時，Accessibility 的清單手動加不進去 [E55]。只有兩個條件都成立，才請使用者在前景的終端機跑 `--setup`：量到的就是 server 自己，而且讀過它的原始碼，`--setup` 會先 self-disclaim 再請求 [E51]；並告訴他這樣可不可行沒有紀錄 [E55]。少一個條件就不要跑，照實回報卡在這裡：不 self-disclaim 時授權會算在終端機上（由 [E41]、[E48] 推得），量到的不是 server 時對那個程式沒有幫助；(3) Full Disk Access 授權給 server 之後的結果沒有人看過 [E52]。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
 | 不同 session 的負責程序不同，或負責程序是使用者無法授權、或會隨更新換路徑的程式（例如 Claude Code，路徑裡有版本號 [E9][E45]） | 逐一授權 host 補不完。長期的做法是讓 server 成為自己的負責程序（self-disclaim [E50]；Full Disk Access 的結果沒有人看過 [E52]）：交給 `tcc-instrument` 的 Step 4。這要改 MCP 的程式，由它的維護者決定 |
 | hardened runtime 缺 entitlement，或沒嵌 Info.plist | 交給 `tcc-instrument`：**先**用它的 Step 2–3 補好檔案，**再**用它的 Step 5 簽章，順序不可顛倒。補齊之前，不要請使用者移除任何授權條目，否則可能變成沒有條目、也沒有對話框 [E4] |
 | ad-hoc 簽章 | 交給 `tcc-instrument` 的 Step 1–5，同樣先 Step 3（entitlements）再 Step 5（簽章） |

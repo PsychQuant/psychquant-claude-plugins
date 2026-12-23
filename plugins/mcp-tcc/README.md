@@ -25,7 +25,7 @@ MCP 開發時的 macOS TCC 授權。出問題時一層一層查；開發時把�
 | `/mcp-tcc:tcc-diagnose` | 逐層診斷：哪個服務 → 哪個 binary、macOS 檢查的是哪個程序（直接量，不從父程序推）→ 簽章／entitlements／Info.plist → tccd 日誌 → 下一步。只讀取，不替使用者按授權或重置；frontmatter 只預先核准列出的幾個指令前綴（已盡量收緊），其餘照常跳權限提示 |
 | `/mcp-tcc:tcc-instrument` | 把授權做進 Swift MCP：嵌入 Info.plist、放對 entitlements、把 -1743 轉成可行動的錯誤訊息；`--setup`／`--print-tcc-path` 是建議項；需要時加上 self-disclaim，讓 server 用自己的授權。**準備跑 `mcp-sign-pipeline` 之前先看它的「先決警告」** |
 
-**最低要求**是 Info.plist、entitlements、可行動的錯誤訊息這三樣；`--setup`、`--print-tcc-path`、啟動橫幅是建議但非必要。
+用到 EventKit 或 Apple Events 的專案，**最低要求**是 Info.plist、entitlements、可行動的錯誤訊息這三樣；只需要 Accessibility 或 Full Disk Access 的，只有最後一樣。`--setup`、`--print-tcc-path`、啟動橫幅是建議但非必要。
 
 ## 使用
 

@@ -9,7 +9,14 @@ import Darwin
 
 func path(of pid: pid_t) -> String {
     var buffer = [CChar](repeating: 0, count: 4096)
-    return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : "(path unknown)"
+    guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return "(path unknown)" }
+    // One line for each process: a line break or a terminal escape in a path is printed as text.
+    return String(cString: buffer).unicodeScalars.map { scalar in
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator: return scalar.escaped(asASCII: true)
+        default: return String(scalar)
+        }
+    }.joined()
 }
 
 func fail(_ message: String, _ status: Int32) -> Never {

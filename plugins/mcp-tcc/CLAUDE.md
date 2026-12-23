@@ -57,6 +57,6 @@ MCP 開發時的 macOS TCC 授權：出問題時一層一層查，開發時把�
 - 每次改 skill，bump `plugin.json` 的 version，否則 `plugin update` 不會把新內容拉進 cache
 - description 保持精簡、觸發語在前（≤ ~500 字元），見 harness-devtools 的 `skill-description-budget` 規則
 - 改了 skill 清單或 description，同步 `README.md` 與 marketplace.json 的描述
-- 測試在 repo 的 `tests/mcp-tcc/`：量負責程序的 script，以及 skill 引用的每個 `[E#]` 都在證據表裡
+- 測試在 repo 的 `tests/mcp-tcc/`：量負責程序的 script，skill 引用的每個 `[E#]` 都在證據表裡，以及幾項建議有沒有寫出成立的條件
 - skill 內用 `${CLAUDE_PLUGIN_ROOT}/references/evidence.md` 讀證據表；官方文件說明在 plugin skill 內文會展開這個變數
 - skill 之間用「Step N」互相引用（`tcc-diagnose` ↔ `tcc-instrument`），改編號時兩邊一起改；`mcp-sign-pipeline` 的步驟在內文一律寫成「pipeline 的 Step N」以免混淆

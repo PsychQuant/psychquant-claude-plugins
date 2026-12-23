@@ -71,7 +71,7 @@ grep -rn --include='*.swift' 'tell application' Sources
 | `requestFullAccessToEvents`、`.event` | Calendar，放 Step 2、3 的 Calendar 那組 |
 | `requestFullAccessToReminders`、`.reminder` | Reminders，同上 |
 | `NSAppleScript`、`NSAppleEventDescriptor`、`AEDeterminePermissionToAutomateTarget` | Apple Events；目標 app 清單取自 `tell application "X"` 的 X |
-| `AXIsProcessTrusted`、`AXUIElement` | Accessibility：Step 2、3 沒有它的資料，跳過；Step 4 照做 |
+| `AXIsProcessTrusted`、`AXUIElement` | Accessibility：Step 2、3 沒有它的資料，跳過；Step 4 照做，Step 5 看它的「只需要 Accessibility 或 Full Disk Access 的專案」 |
 | 讀取 `~/Library` 底下受保護的資料（第二個 grep 只列出常見的寫法） | Full Disk Access：同上 |
 | 第三個 grep 有命中 | 該服務**未涵蓋**：明說沒有一手資料、不做類推，**只跳過那個服務**，涵蓋的服務照做 |
 | `osascript` 當子行程 | 這一部分停下來問使用者（TCC 歸屬未驗證），其他部分照做 |
@@ -175,7 +175,7 @@ Apple 文件明說：Apple Events 的 entitlement 在只傳給自己或同 team 
 
 ## Step 4：診斷入口與可行動的錯誤訊息
 
-**最低要求**：Step 2 的 Info.plist、Step 3 的 entitlements，加上下面的「可行動的錯誤訊息」。`--setup`、`--print-tcc-path`、啟動橫幅是建議但非必要，補救任務不要擴大成實作全部。
+**最低要求**：可行動的錯誤訊息（Apple Events 看「工具執行失敗時」，每一項都看「錯誤訊息要點名負責程序」）；用到 EventKit 或 Apple Events 的專案，另外要有 Step 2 的 Info.plist 與 Step 3 的 entitlements。`--setup`、`--print-tcc-path`、啟動橫幅是建議但非必要，補救任務不要擴大成實作全部。
 
 下面的 ical 檔案在 `mcps/che-ical-mcp/Sources/CheICalMCP/` 下，可以抄結構：
 
@@ -236,6 +236,17 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
 先看 Step 1 偵測到的結果。
 
+### 只需要 Accessibility 或 Full Disk Access 的專案
+
+這種專案沒有做 Step 2、3；這兩項授權需不需要 entitlement，沒有資料。要出貨的 binary 仍照下面的情況 A 或 B 簽章，**只有這六處不同，其餘照做**：
+
+- 情況 A：不必確認 sign 腳本讀的是哪個 `Entitlements.plist`。
+- 情況 B 的第 1 項：沒有 Step 2–3 的成果要 commit。專案若為了別的用途已經有 `Entitlements.plist`，仍要先 commit，pipeline 會蓋掉它 [E21]，跑完再照第 2 項的方式還原。
+- 情況 B 的第 2 項：原本沒有 `Entitlements.plist` 的，不用 `plutil` 檢查。pipeline 放的空檔 [E16] 留著，它的 sign 腳本找不到這個檔會報錯 [E21]。
+- 「簽章前先確認被簽的是新 binary」：沒有嵌 Info.plist，就略過 `otool` 那一項。
+- 共通步驟 4、6：專案沒有 `Entitlements.plist` 時，簽複本不帶 `--entitlements`，公證的指令不帶 `ENTITLEMENTS`。
+- 共通步驟 5：通過的條件只有 (a)，`flags` 含 `runtime`，而且有 `TeamIdentifier`。
+
 ### 情況 A：專案已經有簽章 pipeline
 
 **不要再跑 `mcp-sign-pipeline`。** 它的 Step 3.1、3.2 會無條件覆蓋 `Entitlements.plist` 與 `scripts/sign-and-notarize.sh`，「已安裝」的中止檢查在 Step 3.3，是蓋完才做 [E21]。專案自訂的 sign 腳本可能有模板沒有的檢查，例如 ical 在簽章後、公證前有 `[2.5/5]` 閘門，驗證簽好的 binary 兩個 key 皆為 `<true/>`，模板沒有 [E33]。
@@ -294,7 +305,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
 ## Step 6：驗證
 
-1. `otool`、`codesign`、`plutil` 都對（Step 2、5）。
+1. `otool`、`codesign`、`plutil` 都對（Step 2、5）。只需要 Accessibility 或 Full Disk Access 的專案，只看 `codesign` 的 `runtime` 與 `TeamIdentifier`。
 2. 請使用者觸發授權：binary 有 `--setup` 就在 **Terminal.app** 跑 `<Binary> --setup`，對話框按 Allow；沒有 `--setup` 就在實際 host 內呼叫一個讀取型工具，讓對話框出現。Full Disk Access 沒有對話框，請使用者自己加進清單 [E53]；Accessibility 見 Step 4 的「沒有驗證的部分」。
 3. 再從實際的 host（Claude Code 或 Claude Desktop）內，用**讀取型**工具呼叫一次。Terminal 授權的 responsible process 是 Terminal，不一定涵蓋 host（EventKit 已觀察到 [E9]）。
 4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。發生時轉介 `tcc-diagnose` 的 Step 4、5（受上面的往返上限限制）。
