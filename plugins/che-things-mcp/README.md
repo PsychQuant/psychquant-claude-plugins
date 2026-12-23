@@ -15,10 +15,15 @@ Claude Code plugin for Things 3 task management via AppleScript.
 ### Step 1: Install MCP Server (if not already installed)
 
 ```bash
-# Download the binary
+# Download to a new file and print its SHA-256
 mkdir -p ~/bin
-curl -L https://github.com/kiki830621/che-things-mcp/releases/latest/download/CheThingsMCP -o ~/bin/CheThingsMCP
-chmod +x ~/bin/CheThingsMCP
+curl -fL https://github.com/kiki830621/che-things-mcp/releases/latest/download/CheThingsMCP -o ~/bin/CheThingsMCP.new && shasum -a 256 ~/bin/CheThingsMCP.new
+```
+
+Compare the value with the `sha256:` value next to `CheThingsMCP` on the [latest release page](https://github.com/kiki830621/che-things-mcp/releases/latest). When they are equal, put the file in place:
+
+```bash
+chmod +x ~/bin/CheThingsMCP.new && mv -f ~/bin/CheThingsMCP.new ~/bin/CheThingsMCP
 ```
 
 Or download `.mcpb` from [Releases](https://github.com/kiki830621/che-things-mcp/releases) for one-click install.
@@ -29,7 +34,7 @@ Things 3 is controlled through Apple Events, so macOS asks for the **Automation*
 2. If that app has no entry: open Things 3 and run `~/bin/CheThingsMCP --setup` in the terminal app you use, and click Allow. That grants the terminal app only; an app that starts the server by itself still needs its own entry from step 1.
 3. `~/bin/CheThingsMCP --print-tcc-path` shows the current status without a dialog.
 
-To update an installed binary, remove it first (`rm -f ~/bin/CheThingsMCP`) and download again; overwriting a binary that a running process holds open can leave a stale code-signature cache and macOS then kills the new one.
+To update an installed binary, run the same steps again. Do not download straight onto `~/bin/CheThingsMCP`: when a server is running from that file, macOS kills every server started from it afterwards, and an interrupted download leaves you without a working version.
 
 ### Step 2: Install Plugin
 
