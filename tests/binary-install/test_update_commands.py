@@ -29,6 +29,7 @@ HOOKS = {
     'che-zotero-mcp': ('hooks/check-zotero.sh', 'CheZoteroMCP'),
     'gifthub': ('hooks/session-start.sh', 'gfh'),
 }
+LIMITED = ('che-apple-notes-mcp', 'che-duckdb-mcp', 'che-things-mcp')      # end a program that does not answer
 SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.exists(s[0])]
 
 FAKE_CURL = r'''#!/usr/bin/env python3
@@ -469,6 +470,32 @@ class OtherInstalls(Case):
         self.assertIn('not a program', said)
         self.assertEqual(list(self.installed('che-things-mcp').parent.iterdir()), [])
 
+    # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / registration succeeds or fails
+    def test_registration_succeeds_or_fails(self):
+        for script, shown in (('exit 0', '✅ Registered with Claude Code'),
+                              ('echo "Invalid scope: user" >&2; exit 1', 'Invalid scope: user'),
+                              ('echo "cannot write the settings"; exit 3', 'cannot write the settings'),
+                              ('exit 4', 'claude ended with status 4')):
+            with self.subTest(script=script):
+                shutil.rmtree(self.home / 'bin', ignore_errors=True)
+                self.tool('claude', '#!/bin/sh\n[ "$2" = add ] || exit 0\necho "$@" >"$HOME/asked"\n%s\n' % script)
+                rc, said = self.run_(['/bin/bash', str(self.plugin('che-things-mcp') / HOOKS['che-things-mcp'][0])])
+                self.assertEqual(rc, 0, said)
+                self.assertIn('✅ Installed', said)
+                self.assertIn(shown, said)
+                self.assertEqual((self.home / 'asked').read_text().strip(),
+                                 'mcp add --scope user che-things-mcp -- %s' % self.installed('che-things-mcp'))
+                failed = script != 'exit 0'
+                self.assertEqual('✅ Registered' in said, not failed, said)
+                self.assertEqual('not registered with Claude Code' in said, failed, said)
+                by_hand = [l for l in said.splitlines() if 'Register: ' in l]
+                self.assertEqual(len(by_hand), failed, said)
+                if failed:                      # the command it prints asks claude for the same
+                    (self.home / 'asked').unlink()
+                    self.run_(['/bin/zsh', '-f', '-c', by_hand[0].split('Register: ')[1]])
+                    self.assertEqual((self.home / 'asked').read_text().strip(),
+                                     'mcp add --scope user che-things-mcp -- %s' % self.installed('che-things-mcp'))
+
     # spectra-scenario: plugin-binary-install / Development install of gfh / development install replaces the inode
     def test_development_install_of_gfh(self):
         path = self.install_old('gifthub')
@@ -499,9 +526,11 @@ class OtherInstalls(Case):
 class Hooks(Case):
     # spectra-scenario: plugin-binary-install / One copy is changed alone / five identical copies
     def test_five_identical_copies(self):
-        for name in ('latest_version', 'is_newer', 'set_release_command'):
+        for name, plugins in (('latest_version', HOOKS), ('is_newer', HOOKS), ('set_release_command', HOOKS),
+                              ('version_answer', LIMITED)):
             copies = {}
-            for plugin, (hook, _) in HOOKS.items():
+            for plugin in plugins:
+                hook = HOOKS[plugin][0]
                 found = re.findall(r'^%s\(\) \{\n.*?^\}\n' % name, (PLUGINS / plugin / hook).read_text(), re.M | re.S)
                 self.assertEqual(len(found), 1, plugin)
                 copies[plugin] = found[0]
@@ -530,6 +559,43 @@ class Hooks(Case):
             with self.subTest(plugin=plugin):
                 self.install_old(plugin, b'#!/bin/sh\necho "program v1.9.9 (built with swift 6.2.1)"\n')
                 self.assertRegex(self.hook(plugin), r'1\.9\.9 → v2\.0\.0 available')
+
+    def without_timeout(self):
+        """The tools of this system without `timeout`, as on macOS 26 and before."""
+        (self.tools / 'timeout').unlink()
+        for system in ('/usr/bin', '/bin', '/usr/sbin', '/sbin'):
+            for path in os.listdir(system):
+                if path != 'timeout' and not (self.tools / path).exists():
+                    (self.tools / path).symlink_to(os.path.join(system, path))
+        self.environment = lambda: dict(Case.environment(self), PATH=str(self.tools))
+        self.assertNotEqual(self.run_(['/bin/bash', '-c', 'command -v timeout'])[0], 0)
+
+    # spectra-scenario: plugin-binary-install / The system has no timeout command / update without timeout
+    def test_update_without_timeout(self):
+        self.without_timeout()
+        for plugin in HOOKS:
+            with self.subTest(plugin=plugin):
+                path = self.install_old(plugin)
+                said = self.hook(plugin)
+                self.assertRegex(said, r'1\.0\.0 → v2\.0\.0 available')
+                self.assertEqual(self.run_(SHELLS[0] + [self.command(said)])[0], 0)
+                self.assertEqual(self.version_of(path), '2.0.0')
+
+    # spectra-scenario: plugin-binary-install / The system has no timeout command / program that does not end
+    def test_program_that_does_not_end(self):
+        for has_timeout in (True, False):
+            if has_timeout:
+                self.tool('timeout', '#!/bin/sh\nexec perl -e "alarm shift; exec @ARGV" "$@"\n')
+            else:
+                self.without_timeout()
+            for plugin in LIMITED:
+                with self.subTest(plugin=plugin, has_timeout=has_timeout):
+                    self.install_old(plugin, b'#!/bin/sh\nexec sleep 40\n')
+                    start = time.time()
+                    said = self.hook(plugin)
+                    self.assertLess(time.time() - start, 30)
+                    self.assertNotIn('curl', said)
+                    self.assertNotIn('Alarm clock', said)
 
     # spectra-scenario: plugin-binary-install / The installed program does not report a version / nothing on standard input
     def test_nothing_on_standard_input(self):
