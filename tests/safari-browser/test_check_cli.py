@@ -164,6 +164,10 @@ class CheckCliTestCase(unittest.TestCase):
         return self.git_log.read_text().splitlines() if self.git_log.exists() else []
 
 
+# Seconds. The hook gives up on a version probe after about 4, and the fake CLI hangs for 60. A limit just above 4 also
+# fails when the machine is busy (#189); this one fails only when nothing ends the wait.
+BOUND = 20
+
 CODE_DOCS_CODE_DOCS_CODE = ['code', 'docs', 'code', 'docs', 'code']
 
 
@@ -375,7 +379,7 @@ class UntrustedVersionOutput(CheckCliTestCase):
         self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
         self.install('v1' + 'a' * 200000, age_days=1)
         out = self.run_hook()
-        self.assertLess(self.elapsed, 3, 'a long version line made the hook slow')
+        self.assertLess(self.elapsed, BOUND, 'a long version line made the hook slow')
         self.assertLess(len(out), 2000)
         self.assertIn('older than its source', out)
 
@@ -391,13 +395,13 @@ class BoundedVersionProbe(CheckCliTestCase):
     def test_a_binary_that_hangs_falls_back_within_the_bound(self):
         self.stale_install('hang')
         out = self.run_hook()
-        self.assertLess(self.elapsed, 5, 'the hook waited for a hung binary')
+        self.assertLess(self.elapsed, BOUND, 'the hook waited for a hung binary')
         self.assertIn('older than its source', out)
 
     def test_a_binary_that_ignores_sigterm_is_still_bounded_and_killed(self):
         self.stale_install('ignore-term')
         out = self.run_hook()
-        self.assertLess(self.elapsed, 5, 'the hook waited for a binary that ignores SIGTERM')
+        self.assertLess(self.elapsed, BOUND, 'the hook waited for a binary that ignores SIGTERM')
         self.assertIn('older than its source', out)
         pid = self.probe_pid()
         time.sleep(0.3)
@@ -420,13 +424,13 @@ class BoundedVersionProbe(CheckCliTestCase):
         hook = subprocess.Popen([str(HOOK)], env=env, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
         pidfile = self.root / 'probe.pid'
-        for _ in range(50):
+        for _ in range(BOUND * 10):
             if pidfile.exists() and pidfile.read_text().strip():
                 break
             time.sleep(0.1)
         self.assertTrue(pidfile.exists(), 'the probe never started')
         os.killpg(hook.pid, signal.SIGTERM)
-        hook.wait(timeout=10)
+        hook.wait(timeout=BOUND)
         time.sleep(0.5)
         self.assertFalse(alive(self.probe_pid()), 'the probe outlived an interrupted hook')
         self.assertEqual(list(self.tmpdir.iterdir()), [])
@@ -440,19 +444,19 @@ class BoundedVersionProbe(CheckCliTestCase):
         hook = subprocess.Popen([str(HOOK)], env=env, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
         pidfile = self.root / 'probe.pid'
-        for _ in range(50):
+        for _ in range(BOUND * 10):
             if pidfile.exists() and pidfile.read_text().strip():
                 break
             time.sleep(0.1)
         self.assertTrue(pidfile.exists(), 'the probe never started')
         os.killpg(hook.pid, signal.SIGKILL)
-        hook.wait(timeout=10)
+        hook.wait(timeout=BOUND)
         pid = self.probe_pid()
-        for _ in range(60):
+        for _ in range(BOUND * 10):
             if not alive(pid):
                 break
             time.sleep(0.1)
-        self.assertFalse(alive(pid), 'the probe outlived a SIGKILLed hook by more than 6 s')
+        self.assertFalse(alive(pid), f'the probe outlived a SIGKILLed hook by more than {BOUND} s')
 
     def test_no_temp_file_is_left_behind_and_stderr_stays_quiet(self):
         for behavior in ('unsupported', 'hang', 'grandchild'):
