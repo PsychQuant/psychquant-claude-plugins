@@ -29,7 +29,6 @@ HOOKS = {
     'che-zotero-mcp': ('hooks/check-zotero.sh', 'CheZoteroMCP'),
     'gifthub': ('hooks/session-start.sh', 'gfh'),
 }
-LIMITED = ('che-apple-notes-mcp', 'che-duckdb-mcp', 'che-things-mcp')      # end a program that does not answer
 FIRST_INSTALL = ('che-apple-notes-mcp', 'che-things-mcp')      # print or run a first install, and have a wrapper
 SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.exists(s[0])]
 
@@ -141,7 +140,7 @@ class Case(unittest.TestCase):
         self.log = self.root / 'curl.log'
         self.log.touch()
         self.tool('curl', FAKE_CURL)
-        self.tool('timeout', '#!/bin/sh\nshift; exec "$@"\n')
+        self.tool('timeout', '#!/bin/sh\nshift 3; exec "$@"\n')      # timeout -s KILL 2 …
         self.tool('claude', '#!/bin/sh\nexit 1\n')
         self.tool('security', '#!/bin/sh\nexit 0\n')
         self.serve()
@@ -543,7 +542,7 @@ class Hooks(Case):
     # spectra-scenario: plugin-binary-install / One copy is changed alone / five identical copies
     def test_five_identical_copies(self):
         for name, plugins in (('latest_version', HOOKS), ('is_newer', HOOKS), ('set_release_command', HOOKS),
-                              ('version_answer', LIMITED), ('set_first_install_command', FIRST_INSTALL)):
+                              ('version_answer', HOOKS), ('set_first_install_command', FIRST_INSTALL)):
             copies = {}
             for plugin in plugins:
                 hook = HOOKS[plugin][0]
@@ -573,7 +572,9 @@ class Hooks(Case):
     def test_answer_with_two_versions(self):
         for plugin in HOOKS:
             with self.subTest(plugin=plugin):
-                self.install_old(plugin, b'#!/bin/sh\necho "program v1.9.9 (built with swift 6.2.1)"\n')
+                asked = 'version' if plugin == 'gifthub' else '--version'
+                self.install_old(plugin, ('#!/bin/sh\n[ "$*" = %s ] && echo "program v1.9.9 (built with swift 6.2.1)"\n'
+                                          % asked).encode())
                 self.assertRegex(self.hook(plugin), r'1\.9\.9 → v2\.0\.0 available')
 
     def without_timeout(self):
@@ -597,37 +598,47 @@ class Hooks(Case):
                 self.assertEqual(self.run_(SHELLS[0] + [self.command(said)])[0], 0)
                 self.assertEqual(self.version_of(path), '2.0.0')
 
-    # spectra-scenario: plugin-binary-install / The system has no timeout command / program that does not end
-    def test_program_that_does_not_end(self):
-        for has_timeout in (True, False):
-            if has_timeout:
-                self.tool('timeout', '#!/bin/sh\nexec perl -e "alarm shift; exec @ARGV" "$@"\n')
-            else:
-                self.without_timeout()
-            for plugin in LIMITED:
-                with self.subTest(plugin=plugin, has_timeout=has_timeout):
-                    self.install_old(plugin, b'#!/bin/sh\nexec sleep 40\n')
-                    start = time.time()
-                    said = self.hook(plugin)
-                    self.assertLess(time.time() - start, 30)
-                    self.assertNotIn('curl', said)
-                    self.assertNotIn('Alarm clock', said)
-                    self.assertNotIn('Killed', said)
-
-    # spectra-scenario: plugin-binary-install / The system has no timeout command / child process and ignored alarm
-    def test_child_process_and_ignored_alarm(self):
+    def with_and_without_timeout(self):
+        """Yields True with the real `timeout` of this system, when it has one, and then False without any."""
+        (self.tools / 'timeout').unlink()
+        real = shutil.which('timeout')
+        if real:
+            (self.tools / 'timeout').symlink_to(real)
+            yield True
+        else:
+            self.tool('timeout', '')
         self.without_timeout()
-        for plugin in LIMITED:
-            for ignored in (False, True):
-                with self.subTest(plugin=plugin, ignored=ignored):
-                    self.install_old(plugin, b'#!/bin/sh\nsleep 40 &\necho $! >"$HOME/child"\nwait\n')
-                    start = time.time()
-                    self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])], input='', preexec_fn=lambda:
-                              signal.signal(signal.SIGALRM, signal.SIG_IGN if ignored else signal.SIG_DFL))
-                    self.assertLess(time.time() - start, 30)
-                    child = int((self.home / 'child').read_text())
-                    self.assertNotEqual(subprocess.run(['/bin/ps', '-p', str(child)], stdout=subprocess.DEVNULL).returncode, 0,
-                                        'the child process still runs')
+        yield False
+
+    # spectra-scenario: plugin-binary-install / The installed program does not end / program that does not end
+    def test_program_that_does_not_end(self):
+        for has_timeout in self.with_and_without_timeout():
+            for plugin in HOOKS:
+                for ignored in ('', 'trap "" TERM\n'):
+                    with self.subTest(plugin=plugin, has_timeout=has_timeout, ignored=ignored):
+                        self.install_old(plugin, ('#!/bin/sh\n%sexec sleep 40\n' % ignored).encode())
+                        start = time.time()
+                        said = self.hook(plugin)
+                        self.assertLess(time.time() - start, 30)
+                        self.assertEqual('gfh may be broken' in said, plugin == 'gifthub', said)
+                        self.assertEqual('curl' in said, plugin == 'gifthub', said)
+                        for message in ('Alarm clock', 'Killed', 'Terminated'):
+                            self.assertNotIn(message, said)
+
+    # spectra-scenario: plugin-binary-install / The installed program does not end / child process and ignored signals
+    def test_child_process_and_ignored_signals(self):
+        for has_timeout in self.with_and_without_timeout():
+            for plugin in HOOKS:
+                for alarm, term in ((signal.SIG_DFL, ''), (signal.SIG_IGN, 'trap "" TERM; ')):
+                    with self.subTest(plugin=plugin, has_timeout=has_timeout, alarm=alarm, term=term):
+                        self.install_old(plugin, ('#!/bin/sh\n(%sexec sleep 40) &\necho $! >"$HOME/child"\nwait\n' % term).encode())
+                        start = time.time()
+                        self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])], input='',
+                                  preexec_fn=lambda: signal.signal(signal.SIGALRM, alarm))
+                        self.assertLess(time.time() - start, 30)
+                        child = int((self.home / 'child').read_text())
+                        self.assertNotEqual(subprocess.run(['/bin/ps', '-p', str(child)], stdout=subprocess.DEVNULL).returncode, 0,
+                                            'the child process still runs')
 
     # spectra-scenario: plugin-binary-install / The installed program does not report a version / nothing on standard input
     def test_nothing_on_standard_input(self):
