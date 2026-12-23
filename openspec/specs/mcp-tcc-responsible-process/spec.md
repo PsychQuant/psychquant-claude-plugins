@@ -8,9 +8,9 @@ How the plugin `mcp-tcc` finds the program whose permissions macOS checks, and h
 
 ### Requirement: The responsible process is measured
 
-The plugin `mcp-tcc` SHALL have a script that takes process numbers and prints, for each one, the process whose permissions macOS checks: itself, or the number and path of another one. The script SHALL only read, and SHALL work without root. It uses a function of macOS that is not documented; when that function is missing, the script SHALL say so instead of giving an answer.
+The plugin `mcp-tcc` SHALL have a script that takes process numbers and prints, for each one, the process whose permissions macOS checks: itself, or the number and path of another one. The script SHALL only read, and SHALL work without root. It uses a function of macOS that is not documented; when that function is missing, the script SHALL say so instead of giving an answer. Each process SHALL get one line: a control character in a path is printed as text.
 
-The skill `tcc-diagnose` SHALL use this script to find the program to authorize, and SHALL use the chain of parent processes only to find the right process number, or when nothing could be measured, and then call the result a guess. Of the commands that start with `swift`, the skills SHALL run only this script without asking for permission.
+The skill `tcc-diagnose` SHALL use this script to find the program to authorize, and SHALL use the chain of parent processes only to find the right process number, or when nothing could be measured, and then call the result a guess. Of the commands that start with `swift`, the skills SHALL run only this script without asking for permission, and no skill SHALL allow every command.
 
 #### Scenario: The script names the responsible process
 
@@ -29,6 +29,12 @@ The skill `tcc-diagnose` SHALL use this script to find the program to authorize,
 - **WHEN** the script gets its number
 - **THEN** the line says `responsible for itself`
 
+##### Example: a line break in the path
+
+- **GIVEN** a running program whose path has a line break, text that looks like an answer, and a terminal escape
+- **WHEN** the script gets its number
+- **THEN** it prints one line, with the line break and the escape written as `\n` and `\u{1B}`
+
 #### Scenario: The skill measures
 
 - **WHEN** `tcc-diagnose` looks for the program to authorize
@@ -38,7 +44,7 @@ The skill `tcc-diagnose` SHALL use this script to find the program to authorize,
 
 - **GIVEN** both skills
 - **WHEN** their lists of allowed tools are read
-- **THEN** `tcc-diagnose` allows `swift` only with the path of the script, as the skill runs it, and `tcc-instrument` does not allow it
+- **THEN** `tcc-diagnose` allows `swift` only with the path of the script, as the skill runs it, `tcc-instrument` does not allow it, and neither allows `Bash` or `Bash(*)`
 
 #### Scenario: The script cannot tell
 
@@ -100,10 +106,56 @@ The skills SHALL give this advice, each with its row of the table:
 
 - An error text of a server names the responsible process that it measured, or says that it could not measure, and does not name a fixed program such as a terminal.
 - A dialog appears only in the foreground. The one exception that somebody has seen is EventKit in a background session, for a server that is its own responsible process.
-- On macOS 27 an executable without an app bundle cannot be added by hand to the list for Accessibility.
+- On macOS 27 an executable without an app bundle cannot be added by hand to the list for Accessibility. The user is asked to run its `--setup` instead only when it is the server itself and its `--setup` switches to its own permission first, and is told that nobody has recorded whether this works.
 - A permission that is given to a host also serves the other programs that the host is responsible for.
-- At start, a server uses its own permission only when that of the host is not enough. For its command `--setup`, it uses its own whatever the host has, unless the user turned that off. It has a Developer ID signature with the hardened runtime before it does either.
 
-The skills SHALL NOT send Accessibility or Full Disk Access to the steps about Info.plist, entitlements, signatures and log lines.
+The skills SHALL NOT ask a project that needs only Accessibility or Full Disk Access for an Info.plist, for entitlements or for log lines: nobody has data about them for these two. When such a project ships a signed program, the skills SHALL say how to sign it without entitlements, and SHALL check only the hardened runtime and the team of the signature.
 
-No executable check: these are texts for a reader; whether they say the right thing is decided by reading them against the table.
+#### Scenario: Somebody follows the advice
+
+- **WHEN** a reader gets to a piece of advice in a skill
+- **THEN** its conditions and its row are in the same place
+
+##### Example: each piece has its row
+
+- **GIVEN** both skills
+- **WHEN** the line for the error text, the dialog, the bare executable and the host is read
+- **THEN** the lines name E45, E54, E55 and E48
+
+##### Example: a request through setup
+
+- **GIVEN** the line of `tcc-diagnose` about an executable without an app bundle
+- **WHEN** it is read
+- **THEN** it has both conditions for `--setup`, says that the result is not recorded, and says who gets the permission otherwise
+
+##### Example: a project without the steps for a key
+
+- **GIVEN** the skill `tcc-instrument`
+- **WHEN** a project needs only Accessibility or Full Disk Access
+- **THEN** the minimum asks only the projects with EventKit or Apple Events for an Info.plist and entitlements, and Step 5 has a part for this project that signs without entitlements and checks only the runtime and the team
+
+---
+### Requirement: A server switches to its own permission
+
+The skill `tcc-instrument` SHALL describe how a server becomes its own responsible process, with these conditions:
+
+- At start, the server switches only when the permission of the host is not enough. For its command `--setup`, it switches whatever the host has, unless the user turned that off.
+- A shipped program has a Developer ID signature with the hardened runtime before it uses its own permission.
+- It looks up the undocumented functions at run time, and goes on as before when one is missing or the switch fails.
+- It marks that it has switched, so it does not switch again and again.
+- It does not switch when it is already its own responsible process, or for a command that needs no permission, such as `--version`.
+- The user can turn the switch off.
+- A server that switches at start says why on stderr.
+
+The skill SHALL say what this costs: every program that runs as the same user can start the server and so use its permission.
+
+#### Scenario: A server switches to its own permission
+
+- **WHEN** a reader adds the switch to a server
+- **THEN** the skill gives every condition and the cost in one part
+
+##### Example: what the skill asks for
+
+- **GIVEN** the part of `tcc-instrument` about self-disclaim
+- **WHEN** it is read
+- **THEN** it has each condition above and the cost, with E51 for when to switch
