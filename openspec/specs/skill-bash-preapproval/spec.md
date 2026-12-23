@@ -64,9 +64,9 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 
 ##### Example: steps of the skills
 
-- **GIVEN** the commands in the four skills of `safari-browser`
+- **GIVEN** the commands in the four skills of `safari-browser`: each `safari-browser` followed by a word, in a code block or between backticks
 - **WHEN** the test compares them with the rules of the skill
-- **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses; commands inside a line count too
+- **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses
 
 ---
 ### Requirement: A skill writes the command that it pre-approves
