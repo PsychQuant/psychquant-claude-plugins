@@ -4,7 +4,6 @@
 BINARY_NAME="CheThingsMCP"
 INSTALL_PATH="$HOME/bin/$BINARY_NAME"
 GITHUB_REPO="kiki830621/che-things-mcp"
-RELEASE_URL="https://github.com/$GITHUB_REPO/releases/latest/download/$BINARY_NAME"
 
 # Possible installation locations
 LOCATIONS=(
@@ -28,20 +27,45 @@ done
 
 # Function to get latest version from GitHub
 get_latest_version() {
-    curl -sI "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
-        grep -i "^location:" | \
-        sed -E 's|.*/v?([0-9]+\.[0-9]+\.[0-9]+).*|\1|' | \
-        tr -d '\r\n'
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 5 "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
+# Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
+# It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
+# macOS then kills every server started from it while an older one runs (#171).
+# Plugins are installed one by one: keep this function identical in all hooks (tests/binary-install checks it).
+set_release_command() {
+    local url="https://github.com/$1/releases/latest/download/$2" sum="" check="" dir dest
+    [[ "$3" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && url="https://github.com/$1/releases/download/v$3/$2"
+    dir=$(printf '%q' "$(dirname "$4")")
+    dest=$(printf '%q' "$4")
+    # Not api.github.com: its limit for callers without a login is shared by everyone behind one address (#170)
+    sum=$(curl -fsSL --max-time 5 "$url.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
+    if [[ -z "$sum" && "$url" == */v"$3"/* ]]; then
+        sum=$(curl -fsSL --max-time 5 "https://github.com/$1/releases/expanded_assets/v$3" 2>/dev/null |
+            awk -v asset="/releases/download/v$3/$2\"" '
+                index($0, "/releases/download/") { found = index($0, asset) }
+                found && match($0, /sha256:[0-9a-f]+/) { print substr($0, RSTART + 7, RLENGTH - 7); exit }' |
+            grep -xE '[0-9a-f]{64}')
+    fi
+    RELEASE_NOTE=""
+    if [[ -n "$sum" ]]; then
+        check="shasum -a 256 -c - <<< \"$sum  \$f\" && "
+    else
+        RELEASE_NOTE=$'\n   No published SHA-256 was found for this file: the download is not checked.'
+    fi
+    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT && curl -fsSL $url -o \"\$f\" && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
 }
 
 # Function to install binary
 install_binary() {
     echo "📦 Installing $BINARY_NAME..."
-    mkdir -p "$HOME/bin"
+    set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$(get_latest_version)" "$INSTALL_PATH"
 
-    if curl -fsSL "$RELEASE_URL" -o "$INSTALL_PATH" 2>/dev/null; then
-        chmod +x "$INSTALL_PATH"
-        echo "✅ Installed $BINARY_NAME to $INSTALL_PATH"
+    if eval "$RELEASE_CMD" 2>&1; then
+        echo "✅ Installed $BINARY_NAME to $INSTALL_PATH$RELEASE_NOTE"
 
         # Register with Claude if not already
         if command -v claude &> /dev/null; then
@@ -52,8 +76,8 @@ install_binary() {
         fi
         return 0
     else
-        echo "❌ Failed to download $BINARY_NAME"
-        echo "   Manual install: $RELEASE_URL"
+        echo "❌ Failed to install $BINARY_NAME (the reason is above)"
+        echo "   Manual install: https://github.com/$GITHUB_REPO/releases/latest"
         return 1
     fi
 }
@@ -68,8 +92,8 @@ if [[ "$MCP_FOUND" == "true" ]]; then
     if [[ -n "$INSTALLED_VERSION" && -n "$LATEST_VERSION" ]]; then
         if [[ "$INSTALLED_VERSION" != "$LATEST_VERSION" ]]; then
             echo "⬆️  che-things-mcp v$INSTALLED_VERSION → v$LATEST_VERSION available"
-            # rm first: overwriting a binary a running process holds open leaves a stale code-signature cache
-            echo "   Update: rm -f $MCP_PATH && curl -fsSL $RELEASE_URL -o $MCP_PATH && chmod +x $MCP_PATH"
+            set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$LATEST_VERSION" "$MCP_PATH"
+            echo "   Update: $RELEASE_CMD$RELEASE_NOTE"
         else
             echo "✓ che-things-mcp v$INSTALLED_VERSION (latest)"
         fi

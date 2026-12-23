@@ -17,22 +17,51 @@ GFH_BIN="$HOME/bin/gfh"
 GFH_REPO="PsychQuant/GiftHub"
 UPDATE_MSG=""
 
+# Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
+# It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
+# macOS then kills every server started from it while an older one runs (#171).
+# Plugins are installed one by one: keep this function identical in all hooks (tests/binary-install checks it).
+set_release_command() {
+    local url="https://github.com/$1/releases/latest/download/$2" sum="" check="" dir dest
+    [[ "$3" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && url="https://github.com/$1/releases/download/v$3/$2"
+    dir=$(printf '%q' "$(dirname "$4")")
+    dest=$(printf '%q' "$4")
+    # Not api.github.com: its limit for callers without a login is shared by everyone behind one address (#170)
+    sum=$(curl -fsSL --max-time 5 "$url.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
+    if [[ -z "$sum" && "$url" == */v"$3"/* ]]; then
+        sum=$(curl -fsSL --max-time 5 "https://github.com/$1/releases/expanded_assets/v$3" 2>/dev/null |
+            awk -v asset="/releases/download/v$3/$2\"" '
+                index($0, "/releases/download/") { found = index($0, asset) }
+                found && match($0, /sha256:[0-9a-f]+/) { print substr($0, RSTART + 7, RLENGTH - 7); exit }' |
+            grep -xE '[0-9a-f]{64}')
+    fi
+    RELEASE_NOTE=""
+    if [[ -n "$sum" ]]; then
+        check="shasum -a 256 -c - <<< \"$sum  \$f\" && "
+    else
+        RELEASE_NOTE=$'\n   No published SHA-256 was found for this file: the download is not checked.'
+    fi
+    RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT && curl -fsSL $url -o \"\$f\" && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
+}
+
+# Look up the latest release (quick, non-blocking)
+LATEST_VERSION=$(curl -fsSL --max-time 3 "https://api.github.com/repos/$GFH_REPO/releases/latest" 2>/dev/null | grep '"tag_name"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+
 if [ -x "$GFH_BIN" ]; then
   LOCAL_VERSION=$("$GFH_BIN" version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "unknown")
 
-  # Check for updates (quick, non-blocking)
-  LATEST_VERSION=$(curl -fsSL --max-time 3 "https://api.github.com/repos/$GFH_REPO/releases/latest" 2>/dev/null | grep '"tag_name"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-
   if [ -n "$LATEST_VERSION" ] && [ "$LOCAL_VERSION" != "$LATEST_VERSION" ] && [ "$LOCAL_VERSION" != "unknown" ]; then
+    set_release_command "$GFH_REPO" gfh "$LATEST_VERSION" "$GFH_BIN"
     UPDATE_MSG="⬆️  gfh v${LOCAL_VERSION} → v${LATEST_VERSION} available
-   Update: curl -fsSL https://github.com/$GFH_REPO/releases/latest/download/gfh -o $GFH_BIN && chmod +x $GFH_BIN"
+   Update: $RELEASE_CMD$RELEASE_NOTE"
     GFH_STATUS="gfh v$LOCAL_VERSION (update available: v$LATEST_VERSION)"
   else
     GFH_STATUS="gfh v$LOCAL_VERSION"
   fi
 else
   GFH_STATUS="gfh NOT FOUND"
-  UPDATE_MSG="Install: curl -fsSL https://github.com/$GFH_REPO/releases/latest/download/gfh -o ~/bin/gfh && chmod +x ~/bin/gfh"
+  set_release_command "$GFH_REPO" gfh "$LATEST_VERSION" "$GFH_BIN"
+  UPDATE_MSG="Install: $RELEASE_CMD$RELEASE_NOTE"
 fi
 
 # Count pointer files
