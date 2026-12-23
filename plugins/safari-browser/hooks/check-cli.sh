@@ -25,6 +25,7 @@ INSTALL_PATH="$HOME/bin/$BINARY_NAME"
 # Where the source checkout is. A settings file does not expand a leading ~/ (#167).
 SOURCE_DIR="${SAFARI_BROWSER_SOURCE_DIR:-$HOME/Developer/safari-browser}"
 [[ "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME/${SOURCE_DIR#"~/"}"
+[[ "$SOURCE_DIR" == -* ]] && SOURCE_DIR="./$SOURCE_DIR"    # not an option of ls or git
 COMPILED_PATHS=(Sources Package.swift Package.resolved)
 
 # The version probe's temp file and process group, cleaned up however the probe ends.
@@ -149,18 +150,33 @@ report_by_file_times() {
     fi
 }
 
+# git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is
+# a directory to write in. When the hook cannot find out, the answer is no (#203).
+can_clone_into() {
+    local place="$1" inside
+    if [[ -d "$place" ]]; then
+        inside=$(ls -A "$place" 2>/dev/null) || return 1
+        [[ -z "$inside" ]] || return 1
+    fi
+    while [[ ! -e "$place" && ! -L "$place" ]]; do
+        [[ "$place" == */* ]] || { place=.; break; }
+        place="${place%/*}"
+        place="${place:-/}"
+    done
+    [[ -d "$place" && -w "$place" && -x "$place" ]]
+}
+
 if [[ ! -x "$INSTALL_PATH" ]]; then
     echo "⚠️  $BINARY_NAME not found at $INSTALL_PATH"
     if [[ -e "$SOURCE_DIR/.git" ]]; then
         print_install_hint
-    elif [[ -z "$(ls -A "$SOURCE_DIR" 2>/dev/null)" ]]; then
+    elif can_clone_into "$SOURCE_DIR"; then
         echo "   Clone first:"
         # Quoted for a shell, in the C locale because bash 3.2 breaks characters such as 王 in a UTF-8 one
         echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
         print_install_hint
     else
-        # git clones only into a directory that is empty or does not exist (#203)
-        echo "   There is no checkout in $SOURCE_DIR, and git cannot clone there because something else is in that place."
+        echo "   Found no checkout in $SOURCE_DIR, and git cannot clone there: something else is in that place, or it cannot be read or written."
         echo "   Choose another or an empty directory, set SAFARI_BROWSER_SOURCE_DIR to it, and clone:"
         echo "     git clone git@github.com:PsychQuant/safari-browser.git <directory>"
         print_install_hint "that directory"

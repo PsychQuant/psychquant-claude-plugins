@@ -592,6 +592,32 @@ class SourceDirectory(CheckCliTestCase):
                     self.assertEqual(occupied.read_text(), 'mine')
                     shutil.rmtree(place) if name else place.unlink()
 
+    # spectra-scenario: safari-browser-source-check / There is no checkout / place that git cannot use
+    def test_place_that_git_cannot_use(self):
+        self.make_checkout(['code'])
+        places = self.root / 'places'
+        for name, mode in (('locked', 0o000), ('unlisted', 0o300), ('unwritable', 0o500), ('above', 0o600)):
+            (places / name).mkdir(parents=True)
+            if mode < 0o500:
+                (places / name / 'Makefile').write_text('mine')
+            (places / name).chmod(mode)
+            self.addCleanup((places / name).chmod, 0o700)
+        (places / 'file').write_text('mine')
+        (places / 'link').symlink_to(places / 'nowhere')
+        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser'):
+            with self.subTest(place=place):
+                cloned = subprocess.run(['git', 'clone', '-q', str(self.checkout), f'{places}/{place}'],
+                                        env=self.environment(), capture_output=True, text=True)
+                self.assertNotEqual(cloned.returncode, 0)
+                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=f'{places}/{place}')
+                self.assertIn(f'no checkout in {places}/{place},', out)
+                self.assertEqual(out.count(f'{places}/{place}'), 1, out)    # no command names it
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / place that starts with a dash
+    def test_place_that_starts_with_a_dash(self):
+        out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR='-R')
+        self.assertIn('git clone git@github.com:PsychQuant/safari-browser.git ./-R', out)
+
     # spectra-scenario: safari-browser-source-check / There is no checkout / named place without a checkout
     def test_named_place_without_a_checkout(self):
         self.install('v1.0.0')
