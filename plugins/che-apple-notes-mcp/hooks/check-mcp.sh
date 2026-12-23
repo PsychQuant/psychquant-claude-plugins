@@ -36,6 +36,17 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
+# Prints what program $1 answers to --version, and ends the program after 2 seconds. macOS has a `timeout` of its own only
+# since version 27; without it the alarm that perl sets stays in force for the program that takes its place (#187).
+# Keep this function identical in the hooks that have it (tests/binary-install checks it).
+version_answer() {
+    if command -v timeout >/dev/null; then
+        timeout 2 "$1" --version
+    else
+        perl -e 'alarm 2; exec @ARGV' "$1" --version
+    fi 2>/dev/null
+}
+
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
 # It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
 # macOS then kills every server started from it while an older one runs (#171).
@@ -74,7 +85,7 @@ set_release_command() {
 }
 
 if [[ "$MCP_FOUND" == "true" ]]; then
-    INSTALLED_VERSION=$(timeout 2 "$MCP_PATH" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    INSTALLED_VERSION=$(version_answer "$MCP_PATH" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
     LATEST_VERSION=$(latest_version "$GITHUB_REPO")
 
     if [[ -n "$INSTALLED_VERSION" && -n "$LATEST_VERSION" ]]; then

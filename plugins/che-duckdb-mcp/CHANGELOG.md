@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The wrapper names the release of the binary it installs, v2.3.0. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
+- The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
+
 ## [2.3.1] - 2026-12-24
 
 ### Fixed
