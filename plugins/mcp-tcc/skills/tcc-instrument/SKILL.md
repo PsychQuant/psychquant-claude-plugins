@@ -218,7 +218,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 | 同類、使用者會一起給的（Calendar 與 Reminders） | host 全部可用就不換，`restricted` 也不換，其他情況換（che-ical-mcp） |
 | 用途不同的幾項（Full Disk Access、Accessibility、Automation） | 先讀兩邊的授權；換過去至少多一項、而且一項都不少，才換（che-apple-mail-mcp）。所以要請使用者把**每一項**都授權給 binary：host 有而 binary 沒有的，少一項就不換 |
 
-**`--setup` 是例外：一律先換再請求授權** [E51]。不換的話，從已經有授權的終端機執行時，看到的與取得的都是終端機的授權，binary 自己還是沒有。
+**`--setup` 是例外：不看 host 的授權，先換再請求授權；只有使用者關閉時不換** [E51]。不換的話，從已經有授權的終端機執行時，看到的與取得的都是終端機的授權，binary 自己還是沒有。
 
 實作時一定要有的五點，兩個參考實作都有：
 
