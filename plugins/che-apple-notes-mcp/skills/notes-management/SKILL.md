@@ -4,18 +4,12 @@ description: Guide for effective use of che-apple-notes-mcp for macOS Apple Note
 allowed-tools:
   - mcp__plugin_che-apple-notes-mcp_notes__list_folders
   - mcp__plugin_che-apple-notes-mcp_notes__create_folder
-  - mcp__plugin_che-apple-notes-mcp_notes__update_folder
   - mcp__plugin_che-apple-notes-mcp_notes__list_notes
   - mcp__plugin_che-apple-notes-mcp_notes__list_notes_quick
   - mcp__plugin_che-apple-notes-mcp_notes__get_note
   - mcp__plugin_che-apple-notes-mcp_notes__create_note
-  - mcp__plugin_che-apple-notes-mcp_notes__update_note
-  - mcp__plugin_che-apple-notes-mcp_notes__move_note
   - mcp__plugin_che-apple-notes-mcp_notes__search_notes
   - mcp__plugin_che-apple-notes-mcp_notes__create_notes_batch
-  - mcp__plugin_che-apple-notes-mcp_notes__move_notes_batch
-  - mcp__plugin_che-apple-notes-mcp_notes__undo
-  - mcp__plugin_che-apple-notes-mcp_notes__redo
   - mcp__plugin_che-apple-notes-mcp_notes__undo_history
 ---
 

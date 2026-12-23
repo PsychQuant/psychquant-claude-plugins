@@ -37,7 +37,7 @@ When a task requires both vector and raster operations, chain them:
 ### Raster → SVG Overlay Pipeline
 1. Process photo with `mcp__plugin_che-pixel-mcp_pixel__*`
 2. Save processed photo: `mcp__plugin_che-pixel-mcp_pixel__save_document`
-3. Create SVG overlay: `mcp__plugin_che-svg-mcp_svg__create_document`
+3. Create SVG overlay: `mcp__plugin_che-svg-mcp_svg__create_svg`
 4. Add vector elements: `mcp__plugin_che-svg-mcp_svg__add_text`, `mcp__plugin_che-svg-mcp_svg__add_rect`, etc.
 5. Export SVG overlay: `mcp__plugin_che-svg-mcp_svg__export_png`
 6. Composite: `mcp__plugin_che-pixel-mcp_pixel__composite`
