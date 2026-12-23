@@ -19,10 +19,10 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 | batch-ocr | nothing: the arguments of its script can end a process, connect to a host and write outside the folder |
 | che-apple-dev | the list of devices (`device-manage`, `build-deploy`); the list of teams and of signing identities (`apple-oauth-setup`); nothing in the other two |
 | che-creative-suite | `mkdir`, `ls` |
-| che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build folders there for Dropbox |
+| che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build output there for Dropbox |
 | claude-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
 | gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
-| safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them |
+| safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them, and no other |
 | tool-finder | `ls` in both skills; also `echo`, `tr`, `head`, `wc` and `cut` in `which` |
 
 The two guides for authors, `docs/plugin-file-schemas.md` and `CONTRIBUTING-PLAYBOOKS.md` of `safari-browser`, SHALL describe rules of this kind and name the test.
@@ -66,12 +66,12 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 
 - **GIVEN** the commands in the four skills of `safari-browser`
 - **WHEN** the test compares them with the rules of the skill
-- **THEN** each rule is for one subcommand that the table allows, and each other subcommand in a command is one that the table leaves out
+- **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses; commands inside a line count too
 
 ---
 ### Requirement: A skill writes the command that it pre-approves
 
-Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in quotation marks, because the program reads only its first argument.
+Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in single quotation marks: the program reads only its first argument, and the shell changes nothing between them.
 
 #### Scenario: A skill pre-approves a program of its plugin
 
