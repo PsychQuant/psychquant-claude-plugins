@@ -3,10 +3,11 @@
 `allowed-tools` lets Claude run a command without a permission prompt. A rule that is too wide (`Bash`, `Bash(npm *)`)
 lets it run any program. So every Bash rule under plugins/ must be in REVIEWED. Before you add one, check that no
 argument of the command can run another program, or write a file to a place of the caller's choice. If one can, leave
-the rule out: Claude Code then asks the user.
+the rule out: Claude Code then asks the user. The same goes for a program of the plugin.
 
 Run: python3 tests/repo/test_allowed_tools.py
 """
+import itertools
 import os
 import re
 import subprocess
@@ -17,7 +18,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 READS = 'only reads and prints; Claude Code checks a redirection to a file on its own'
 IN_SAFARI = 'acts in Safari, as the user who asked for it; writes no file and runs no program on this Mac'
-OWN = 'a program of the plugin'
 FIXED = 'one fixed command that only prints'
 REVIEWED = {
     **dict.fromkeys(('cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'tr *', 'wc *'), READS),
@@ -27,9 +27,7 @@ REVIEWED = {
         'dialog list', 'documents', 'downloads', 'drag', 'errors', 'fill', 'find', 'focus', 'forward', 'get',
         'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
         'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
-    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': OWN,
-    '"${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" *': OWN,
-    '"${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" --resume *': OWN,
+    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build folders there for Dropbox',
     'defaults read com.apple.dt.Xcode IDEProvisioningTeams': FIXED,
     'security find-identity -v -p codesigning': FIXED,
     'xcrun xctrace list devices': FIXED,
@@ -44,7 +42,8 @@ MCP_TCC = {'/usr/bin/log show *', 'codesign -d --entitlements *', 'codesign -dv 
 def bash_rules(text):
     """The Bash rules in the front matter of one file, whatever way of writing a list it uses. '' is plain `Bash`."""
     front = re.match(r'\ufeff?---[ \t]*\n(.*?)\n---[ \t]*(\n|$)', text.replace('\r\n', '\n'), re.S)
-    field = re.search(r'^["\']?allowed-tools["\']?[ \t]*:(.*(?:\n(?:[ \t#-].*)?$)*)', front[1] if front else '', re.M)
+    field = re.search(r'^["\']?allowed-tools["\']?[ \t]*:((?:(?!^["\']?[\w-]+["\']?[ \t]*:).*\n?)*)',     # up to the next key
+                      front[1] if front else '', re.M)
     value = re.sub(r'(^|\s)#.*', '', field[1]) if field else ''
     rules = [rule or '' for rule in re.findall(r'(?<![\w-])Bash(?![\w-])(?:\(([^)]*)\))?', value)]
     return [re.sub(r':\*$', ' *', rule) for rule in rules]          # at the end, `:*` means the same as ` *`
@@ -68,13 +67,14 @@ class AllowedToolsTestCase(unittest.TestCase):
 
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a Bash command / rules that fail
     def test_a_rule_that_is_not_reviewed_is_found(self):
-        for value in ('Bash', 'Bash(*)', 'Bash(:*)', 'Read, Bash', '[Read, Bash]', '"Bash"', '\n  - Read\n  - Bash',
-                      '\n- Bash(npm:*)', '\n  # Bash runs\n  - "Bash(npm *)"\n  - Read', '>\n  Read,\n  Bash(sed:*)',
-                      '\n\n  - Bash(sed *)', 'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(safari-browser *)', 'Bash(git *)',
-                      'Bash(codesign -dv *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)'):
-            for end in ('\n', '\r\n'):
-                with self.subTest(value=value, end=end), tempfile.TemporaryDirectory() as tmp:
-                    text = f'---\nname: x\nallowed-tools: {value}\nmodel: haiku\n---\nBody\n'
+        rules = ('Bash', 'Bash(*)', 'Bash(:*)', 'Bash(npm:*)', 'Bash(sed *)', 'Bash(git *)', 'Bash(safari-browser *)',
+                 'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(codesign -dv *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)')
+        forms = ('%s', 'Read, %s', 'Read %s', '"%s"', "'Read, %s'", '[Read, %s]', '[Read,\n"%s"]', '\n  - Read\n  - %s',
+                 '\n- %s', '\n  - "%s"\n  - Read', '\n\n  - %s', '\n  # Bash\n  - %s', '>\n  Read,\n  %s')
+        with tempfile.TemporaryDirectory() as tmp:
+            for rule, form, end in itertools.product(rules, forms, ('\n', '\r\n')):
+                with self.subTest(rule=rule, form=form, end=end):
+                    text = f'---\nname: x\nallowed-tools: {form % rule}\nmodel: haiku\n---\nBody\n'
                     (Path(tmp) / 'x.md').write_bytes(text.replace('\n', end).encode())
                     self.assertEqual(len(not_reviewed(Path(tmp), ['x.md'])), 1)
 

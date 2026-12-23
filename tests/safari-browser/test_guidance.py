@@ -87,18 +87,22 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(entry['description'], plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
 
-    def test_no_skill_grants_a_subcommand_that_writes_a_file_or_runs_a_script(self):
-        asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache', 'pdf-cache get', 'self-update',
-                'setup', 'daemon', 'mcp'}
+    # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
+    def test_each_subcommand_has_a_rule_or_is_asked_for(self):
+        asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
+                'daemon', 'mcp'}
+        name = r'(?:dialog|pdf-cache) [a-z]+|[a-z-]+'
         for path in sorted(PLUGIN.glob('skills/*/SKILL.md')):
             with self.subTest(skill=path.parent.name):
                 front, body = path.read_text().split('---', 2)[1:]
-                rules = re.findall(r'^  - (.*)$', front, re.M)
-                granted = [re.fullmatch(r'Bash\(safari-browser ([a-z-]+(?: [a-z]+)?) \*\)', rule)[1] for rule in rules]
-                self.assertFalse(asks & set(granted))
-                used = set(re.findall(r'^\s*safari-browser ([a-z-]+)', '\n'.join(code_blocks(body)), re.M))
+                granted = set()
+                for rule in re.findall(r'^  - (.*)$', front, re.M):
+                    self.assertRegex(rule, rf'^Bash\(safari-browser (?:{name}) \*\)$')
+                    granted.add(rule[len('Bash(safari-browser '):-len(' *)')])
+                self.assertEqual(granted & (asks | {'pdf-cache'}), set())
+                used = set(re.findall(rf'^\s*safari-browser ({name})', '\n'.join(code_blocks(body)), re.M))
                 self.assertTrue(used)
-                self.assertEqual(used - asks - set(granted), set())
+                self.assertEqual({one for one in used - asks if not {one, one.split()[0]} & granted}, set())
 
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'

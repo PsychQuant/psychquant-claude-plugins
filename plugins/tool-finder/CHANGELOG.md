@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `which` and `which-better` no longer pre-approve `claude`, `Rscript`, package managers, `command`, `sed` and `sort`. Claude Code asks before it runs them. (#147)
+
 ## [1.0.0] - (date unknown — please fill in)
 
 ### Changed

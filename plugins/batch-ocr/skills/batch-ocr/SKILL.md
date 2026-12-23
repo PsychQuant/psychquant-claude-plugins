@@ -6,7 +6,7 @@ description: |
   resume from interruption. Trigger when user says "batch OCR", "OCR all the PDFs in
   this folder", "do OCR on 50+ PDFs", "transcript exam OCR", or invokes /batch-ocr.
 argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr]
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" *), Read, Write, Edit, Grep, Glob, TaskCreate, TaskUpdate, TaskList
+allowed-tools: Read, Write, Edit, Grep, Glob, TaskCreate, TaskUpdate, TaskList
 ---
 
 # batch-ocr — Folder-level OCR pipeline
@@ -152,13 +152,7 @@ ensure_tunnel() {
 
 ## Skill 自身的 entry point
 
-User invokes `/batch-ocr <dir>` → command 呼叫 `scripts/batch-ocr.sh`,後者引用本 SKILL.md 的 logic。由本 skill 執行時也呼叫同一支 script,上面三個 phase 都在裡面:
-
-```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" <directory-of-pdfs>
-```
-
-這個寫法不會跳出權限詢問;把上面各 phase 的指令拆開自己跑,每一個都會問。
+User invokes `/batch-ocr <dir>` → command 呼叫 `scripts/batch-ocr.sh`,後者引用本 SKILL.md 的 logic。
 
 ## Distinct from macdoc skill
 

@@ -342,7 +342,7 @@ model: haiku
 
 ### `allowed-tools` 的 `Bash` 規則
 
-- 只預先放行 plugin 自己的 script，或查得出不會執行任意程式、也不會把檔案寫到任意位置的指令。不寫 `Bash`、`Bash(*)`、直譯器與套件管理器（`python3 *`、`npm *`）、`sed *`、`sort *`、`cp *`、`ln *`。
+- 只預先放行查得出不會執行任意程式、也不會把檔案寫到任意位置的指令。plugin 自己的 script 也一樣看它的參數：能結束別的程式、連到指定的主機或寫到別處的，就不預先放行。不寫 `Bash`、`Bash(*)`、直譯器與套件管理器（`python3 *`、`npm *`）、`sed *`、`sort *`、`cp *`、`ln *`。
 - 一條規則只寫一個指令。`Bash(ls:*, cat:*)` 比對不到任何指令。
 - 規則要與 skill 寫的指令逐字相符，引號也算：指令是 `"${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" …`，規則就寫 `Bash("${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" *)`。
 - `*` 放在子指令後面：`Bash(git status *)`，不是 `Bash(git *)`。

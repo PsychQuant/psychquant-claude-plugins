@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `setup` and `switch` no longer pre-approve `ln`, `cp` and `export`. Claude Code asks before it runs them. (#147)
+
 ## [1.0.0] - (date unknown — please fill in)
 
 ### Changed
