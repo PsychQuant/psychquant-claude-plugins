@@ -248,7 +248,7 @@ The functions that read the latest version, compare two versions, ask an install
 ---
 ### Requirement: The version lookup follows a transferred repository
 
-Each of the five SessionStart hooks SHALL read the newest version from the redirect of `releases/latest` on `github.com`, SHALL follow every redirect, and SHALL accept only a tag of the form `v<version>` as the latest version; with any other tag it has no latest version. The hooks SHALL NOT send a request to `api.github.com`, whose allowance for callers without a login is shared by everyone behind one address. The lookup, and each request for a checksum, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When a hook finds an installed binary that reports its version, but no latest version, it SHALL print no update command; the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` SHALL then report the installed version, and those of `che-duckdb-mcp` and `che-zotero-mcp` SHALL say nothing about versions.
+Each of the five SessionStart hooks SHALL read the newest version from the redirect of `releases/latest` on `github.com`, SHALL follow every redirect, and SHALL accept only an address of the form `https://github.com/<owner>/<repository>/releases/tag/v<version>` as the answer; with a tag of another form, or an address on another site, it has no latest version. Any owner and any repository name SHALL count, because GitHub answers with the present ones after a rename or a transfer. The hooks SHALL NOT send a request to `api.github.com`, whose allowance for callers without a login is shared by everyone behind one address. The lookup, and each request for a checksum, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When a hook finds an installed binary that reports its version, but no latest version, it SHALL print no update command; the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` SHALL then report the installed version, and those of `che-duckdb-mcp` and `che-zotero-mcp` SHALL say nothing about versions.
 
 #### Scenario: The repository was renamed or transferred
 
@@ -300,12 +300,23 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 - **WHEN** each of the five hooks runs
 - **THEN** the output contains no command, and the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` report version 1.0.0
 
+#### Scenario: The redirect leads to another site
+
+- **WHEN** the final redirect leads to an address that only ends like a release on github.com
+- **THEN** the hook has no latest version
+
+##### Example: redirect to a tag on another site
+
+- **GIVEN** version 1.0.0 installed, and a final redirect to `/New/repo/releases/tag/v2.0.0` on `https://login.example`, on `https://github.com.login.example` or on `http://github.com`, or to `https://login.example/?from=https://github.com/New/repo/releases/tag/v2.0.0`
+- **WHEN** each of the five hooks runs
+- **THEN** the output contains no command, and the hooks of `che-apple-notes-mcp`, `che-things-mcp` and `gifthub` report version 1.0.0
+
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
 The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
-The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404 SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
+The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404 SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to the address of a tag `v<version>` on `https://github.com`, under any owner and repository name; without such an address it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
 After an install the wrapper SHALL record the wanted version, also when it installed the latest release instead, so that it does not download the same file at every start. It SHALL name the release it installed. All messages of a wrapper SHALL go to standard error, because standard output carries the MCP protocol.
 
@@ -335,7 +346,7 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 #### Scenario: The latest tag cannot be read
 
-- **WHEN** the wanted version has no such file and the redirect names no tag of the form `v<version>`
+- **WHEN** the wanted version has no such file and the redirect names no tag of the form `v<version>` on `https://github.com`
 - **THEN** the wrapper installs from `releases/latest/download` without a comparison
 
 ##### Example: latest release without a readable tag
@@ -343,6 +354,12 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 - **GIVEN** no release of the wanted version, and a latest release tagged `2.0.0-hotfix`
 - **WHEN** each of the ten wrappers starts
 - **THEN** it runs the asset of `releases/latest/download`, and the output contains `the latest release` and `not checked`
+
+##### Example: latest release on another site
+
+- **GIVEN** version 1.0.0 installed, no release of the wanted version, and a redirect of `releases/latest` to the tag `v99.0.0` at each of the four addresses of the Example "redirect to a tag on another site"
+- **WHEN** each of the ten wrappers starts
+- **THEN** it runs the asset of `releases/latest/download`, the output contains `the latest release` and `not checked`, and it does not name `99.0.0`
 
 #### Scenario: The plugin and its binary have different version numbers
 

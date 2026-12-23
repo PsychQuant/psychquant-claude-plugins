@@ -32,7 +32,8 @@ if [ ! -f "$OFFSET_FILE" ]; then
 fi
 
 if [[ "$OSTYPE" == "darwin"* ]]; then
-  LAST_MOD=$(stat -f %m "$OFFSET_FILE" 2>/dev/null || echo 0)
+  # 不從 PATH 找：GNU coreutils 的 stat 的 -f 是另一個意思（#208）
+  LAST_MOD=$(/usr/bin/stat -f %m "$OFFSET_FILE" 2>/dev/null || echo 0)
 else
   LAST_MOD=$(stat -c %Y "$OFFSET_FILE" 2>/dev/null || echo 0)
 fi

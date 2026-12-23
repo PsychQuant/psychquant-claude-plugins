@@ -141,11 +141,12 @@ report_by_file_times() {
     # Last commit touching what the compiler reads (not docs/openspec/tests).
     src_line=$(git -C "$SOURCE_DIR" log -1 --format='%ct %h %s' -- "${COMPILED_PATHS[@]}" 2>/dev/null)
     src_ts="${src_line%% *}"
-    bin_ts=$(stat -f %m "$INSTALL_PATH" 2>/dev/null)
+    # Not from PATH: GNU coreutils has another -f and another -r (#208)
+    bin_ts=$(/usr/bin/stat -f %m "$INSTALL_PATH" 2>/dev/null)
 
     if [[ "$src_ts" =~ ^[0-9]+$ && "$bin_ts" =~ ^[0-9]+$ && "$src_ts" -gt "$bin_ts" ]]; then
-        bin_date=$(date -r "$bin_ts" '+%Y-%m-%d %H:%M')
-        src_date=$(date -r "$src_ts" '+%Y-%m-%d %H:%M')
+        bin_date=$(/bin/date -r "$bin_ts" '+%Y-%m-%d %H:%M')
+        src_date=$(/bin/date -r "$src_ts" '+%Y-%m-%d %H:%M')
         echo "⬆️  $BINARY_NAME binary is older than its source (binary $bin_date, source $src_date)"
         echo "   Last code change: ${src_line#* }"
         echo "   Fixes merged since the build are not in the installed binary."

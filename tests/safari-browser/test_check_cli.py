@@ -184,6 +184,12 @@ class CheckCliTestCase(unittest.TestCase):
         git(self.checkout, 'checkout', '-q', 'main')
         return side
 
+    def gnu_tools_first(self):
+        """GNU coreutils before the tools of the system on PATH: `stat -f` and `date -r` mean something else there."""
+        self.write_executable(self.shims / 'stat', '#!/bin/sh\necho "  File: \\"$3\\""; exit 1\n')
+        self.write_executable(self.shims / 'date', '#!/bin/sh\n[ "$1" != -r ] || { echo "date: $2: No such file" >&2; exit 1; }\n'
+                              'exec /bin/date "$@"\n')
+
     # --- running the hook -----------------------------------------------------------
     def environment(self, **extra):
         return {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
@@ -513,6 +519,13 @@ class FallbackToFileTimes(CheckCliTestCase):
         self.assertIn('⬆️', out)
         self.assertIn('older than its source', out)
 
+    # spectra-scenario: safari-browser-source-check / The program cannot say which commit it was built from / GNU tools first on PATH
+    def test_gnu_tools_first_on_path(self):
+        self.gnu_tools_first()
+        self.stale_install('unknown')
+        self.assertIn('older than its source (binary 2026-01-02 08:00, source 2026-01-05 08:00)', self.run_hook(TZ='Asia/Taipei'))
+        self.assertEqual(self.stderr, '')
+
     def test_a_binary_newer_than_the_source_is_silent(self):
         self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
         self.install('unsupported', age_days=30)
@@ -761,7 +774,7 @@ class LatestRelease(CheckCliTestCase):
 
     # spectra-scenario: safari-browser-release-check / The hook asks once a day / second session
     def test_once_a_day(self):
-        self.write_executable(self.shims / 'stat', '#!/bin/sh\nexit 1\n')      # GNU coreutils: -f is another option there
+        self.gnu_tools_first()
         self.release('v2.8.0')
         self.install('v2.7.0')
         first = self.run_hook()
