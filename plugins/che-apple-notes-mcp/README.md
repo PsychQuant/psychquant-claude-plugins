@@ -92,6 +92,7 @@ This:
 
 See [CHANGELOG.md](https://github.com/PsychQuant/che-apple-notes-mcp/blob/main/CHANGELOG.md) on the upstream repo.
 
+- **v0.5.0** (2026-12-24) — A list or an object for an argument that has to be text, and a date filter that cannot be read, are errors. `delete_note` leaves a note that has just gone to Recently Deleted there and answers `deleted: false`; `undo` no longer makes a note twice when the history has two deletes of it. A session that was open during an update no longer puts the old binary back
 - **v0.4.0** (2026-12-23) — `update_note` with a body alone keeps the title; to change it, give `title`. `list_folders`, and `list_notes` with `folder`, work on macOS 27.4; a folder that does not exist and a failed read are errors. `undo` and `redo` stop at a change whose outcome is not known. The plugin installs an update as a new file and checks its SHA-256
 - **v0.3.0** (2026-12-23) — `undo` and `redo` restore notes and no longer delete one permanently that is in Recently Deleted; the batch tools take their items one at a time and say what they did when they stop. The binary is signed with a Developer ID and notarized, so macOS can ask for the permissions again
 - **v0.2.1** (2026-04-22) — Plugin wrapper now version-aware (re-downloads `~/bin/CheAppleNotesMCP` when binary lags upstream release)

@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-24
+
+### Fixed
+- The update command that the session start shows replaces the binary with a new file, after a check of its SHA-256. It wrote into the old file, and macOS then ended servers that were started from it while an older one was still running. (#171)
+- The wrapper checks the SHA-256 of a download, says why a download failed, and does not use the GitHub API, whose limit is shared by everyone behind one address. A new installation failed when that limit was reached. (#170)
+- A session that was open while the plugin was updated no longer puts the old binary back. This works for sessions that start with this version or a later one. (#181)
+- The wrapper no longer installs a page that a network sends in place of the download, such as a login page. (#179)
+- The session start offers an update only when the release is newer. For some minutes after a release it could offer the older version. (#180)
+- The install command that the session start shows works with settings such as `fail-with-body` and `no-clobber` in `~/.curlrc`. (#175)
+- The binary is still CheThingsMCP 1.7.1. The wrapper asks for a release 1.7.2 first, which does not exist, and then installs the latest one.
+
 ## [1.7.1] - 2026-10-19
 
 ### Changed
