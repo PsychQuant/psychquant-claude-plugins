@@ -6,11 +6,13 @@ downloaded and the real ~/bin is never read or written.
 
 Run: python3 tests/binary-install/test_wrappers.py
 """
+import http.server
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import unittest
 
@@ -146,15 +148,6 @@ class Installs(Case):
                              [base_url % wanted(plugin), base_url % '99.0.0'])
         self.each(check)
 
-    # spectra-scenario: plugin-binary-install / The wanted version has no such file / curl is configured to fail
-    def test_curl_is_configured_to_fail(self):
-        self.serve(tag='v99.0.0', curlrc_fail=True)
-        def check(plugin, installed):
-            rc, out = self.start(plugin)
-            self.assertEqual(rc, 0, out)
-            self.assertIn('installed the latest release, v99.0.0', out)
-        self.each(check)
-
     # spectra-scenario: plugin-binary-install / The latest tag cannot be read / latest release without a readable tag
     def test_latest_release_without_a_readable_tag(self):
         self.serve(tag='2.0.0-hotfix')
@@ -255,8 +248,9 @@ class Installs(Case):
 class Failures(Case):
     # spectra-scenario: plugin-binary-install / A wrapper cannot download / each reason is shown
     def test_each_reason_is_shown(self):
-        for mode, text in (('403', 'GitHub refused the request (HTTP 403)'), ('429', 'too many requests'),
-                           ('404', 'HTTP 404'), ('500', 'HTTP 500'), ('offline', 'curl: (6)'), ('cut', 'curl: (18)'),
+        for mode, text in (('403', 'GitHub refused the request (HTTP 403)'),
+                           ('429', 'GitHub refused the request (HTTP 429)'), ('404', 'HTTP 404'), ('500', 'HTTP 500'),
+                           ('offline', 'curl: (6)'), ('cut', 'curl: (18)'),
                            ('untrusted', 'curl: (60)')):
             def check(plugin, installed):
                 self.serve(mode=mode, tag='v' + wanted(plugin))
@@ -310,6 +304,93 @@ class Failures(Case):
             self.assertEqual(self.start(plugin)[0], 0)
             self.assertEqual((old.exists(), new.exists()), (False, True))
         self.each(check)
+
+
+class Curlrc(Case):
+    """The real curl, and a server on this machine in place of github.com. One wrapper stands for all: `Copies` checks
+    that the functions are the same."""
+    PLUGIN = 'che-svg-mcp'
+    SETTINGS = ('', 'fail', 'fail-with-body', 'no-clobber', 'verbose', 'remote-time',
+                'fail-with-body\nno-clobber\nverbose\nremote-time')
+
+    def setUp(self):
+        super().setUp()
+        self.curl, shasum = shutil.which('curl'), shutil.which('shasum')
+        test = self
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asset = '/releases/download/v99.0.0/' + WRAPPERS[test.PLUGIN]
+                body, status = b'an error page', 404
+                if self.path.endswith('/releases/latest'):
+                    self.send_response(302)
+                    self.send_header('Location', self.path.replace('/latest', '/tag/v99.0.0'))
+                    self.send_header('Content-Length', '0')
+                    return self.end_headers()
+                if self.path.endswith(asset):
+                    body, status = test.release.read_bytes(), 200
+                elif self.path.endswith(asset + '.sha256'):
+                    body, status = test.published.encode(), 200
+                self.send_response(status)
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+                self.end_headers()
+                if self.command == 'GET':
+                    self.wfile.write(body)
+            do_HEAD = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Server)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        self.address = 'http://127.0.0.1:%d' % self.server.server_port
+        self.age = self.root / 'age'
+        self.tool('shasum', '#!/usr/bin/env python3\nimport os, sys, time\n'
+                            'open(%r, "w").write(str(time.time() - os.fstat(0).st_mtime))\n'
+                            'os.execv(%r, [%r] + sys.argv[1:])\n' % (str(self.age), shasum, shasum))
+
+    def environment(self):
+        kept = {k: v for k, v in super().environment().items()
+                if k not in ('CURL_HOME', 'XDG_CONFIG_HOME') and not k.lower().endswith('_proxy')}
+        return dict(kept, no_proxy='*')
+
+    def configure(self, setting, address):
+        """Skips a setting that this curl does not know."""
+        for option in setting.split():
+            if subprocess.run([self.curl, '-q', '--' + option, '--version'], capture_output=True).returncode:
+                self.skipTest('this curl has no --' + option)
+        (self.home / '.curlrc').write_text(setting + '\n')
+        self.tool('curl', '#!/usr/bin/env python3\nimport os, sys\n'
+                          'os.execv(%r, [%r] + [a.replace("https://github.com", %r) for a in sys.argv[1:]])\n'
+                          % (self.curl, self.curl, address))
+        self.prepare(self.PLUGIN, False)
+
+    # spectra-scenario: plugin-binary-install / The user has settings for curl / settings in curlrc
+    def test_settings_in_curlrc(self):
+        both = [self.path(self.PLUGIN).name, self.sidecar(self.PLUGIN).name]
+        for setting in self.SETTINGS:
+            with self.subTest(setting=setting):
+                self.published = self.sha
+                self.configure(setting, self.address)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertRegex(out, r'installed the latest release, v99\.0\.0 \(v\S+ does not have the file\)\n')
+                self.assertEqual(self.files(self.PLUGIN), sorted(both))
+                self.assertLess(float(self.age.read_text()), 600)
+
+                self.published = '0' * 64
+                self.configure(setting, self.address)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
+                self.assertRegex(out, 'does not match its published SHA-256 .*got ' + self.sha)
+
+                self.configure(setting, 'http://127.0.0.1:1')
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
+                self.assertRegex(out, r'ERROR — the download failed: curl: \(7\)')
 
 
 class Copies(Case):

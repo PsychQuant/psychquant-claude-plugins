@@ -54,7 +54,7 @@ def send(data, status=200):
     else: sys.stdout.buffer.write(data)
     if '-w' in args: print('\n%d' % status)
 def refuse(status):
-    if 'f' in flags or c['curlrc_fail'] and '--no-fail' not in args:
+    if 'f' in flags:
         fail(22, 'curl: (22) The requested URL returned error: %d' % status)
     send(b'an error page', status)
 if c['mode'] == 'offline': fail(6, 'curl: (6) Could not resolve host: github.com')
@@ -133,13 +133,13 @@ class Case(unittest.TestCase):
         path.chmod(0o755)
 
     def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0',
-              curlrc_fail=False, other_session=None):
+              other_session=None):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
             'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
-            'lookup': lookup, 'curlrc_fail': curlrc_fail, 'other_session': other_session}))
+            'lookup': lookup, 'other_session': other_session}))
 
     def limits(self):
         """One line for each request: --max-time, URL, --connect-timeout."""

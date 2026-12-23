@@ -79,8 +79,8 @@ latest_version() {
 # Prints the SHA-256 published for asset $2 of release v$3 of repository $1, or nothing.
 published_sha256() {
     local base="https://github.com/$1/releases" sum
-    sum=$(curl -fsSL --max-time 10 "$base/download/v$3/$2.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
-    [[ -n "$sum" ]] || sum=$(curl -fsSL --max-time 10 "$base/expanded_assets/v$3" 2>/dev/null |
+    sum=$(curl -sL --max-time 10 "$base/download/v$3/$2.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
+    [[ -n "$sum" ]] || sum=$(curl -sL --max-time 10 "$base/expanded_assets/v$3" 2>/dev/null |
         awk -v asset="/releases/download/v$3/$2\"" '
             index($0, "/releases/download/") { found = index($0, asset) }
             found && match($0, /sha256:[0-9a-f]+/) { print substr($0, RSTART + 7, RLENGTH - 7); exit }' |
@@ -91,9 +91,15 @@ published_sha256() {
 # Downloads $1 to $2. Otherwise it sets INSTALL_ERROR and returns 2 when the server has no such file, else 1.
 download() {
     local out status
-    # --no-fail: with "fail" in ~/.curlrc a 404 would look like any other error
-    if ! out=$(curl -sSL --no-fail --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1); then
-        INSTALL_ERROR="the download failed: ${out%%$'\n'*}"
+    # ~/.curlrc stays in use, because it can hold a proxy. Its "no-clobber" would write beside an existing file, its
+    # "remote-time" would make the file look old, and with its "fail" or "fail-with-body" curl ends with 22 after a 404,
+    # but prints the status all the same.
+    rm -f "$2"
+    out=$(curl -sSL --no-remote-time --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1)
+    status=$?
+    if [[ $status -ne 0 && $status -ne 22 ]]; then
+        status=$(sed -n '/^curl: (/{p;q;}' <<< "$out")      # "verbose" prints other lines before the error
+        INSTALL_ERROR="the download failed: ${status:-${out%%$'\n'*}}"
         return 1
     fi
     status="${out##*$'\n'}"
