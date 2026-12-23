@@ -11,6 +11,7 @@ macOS only (the hook uses BSD `stat -f` and `date -r`, as it always has).
 """
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -114,7 +115,43 @@ class CheckCliTestCase(unittest.TestCase):
             os.utime(self.binary, (stamp, stamp))
 
     def probe_pid(self):
-        return int((self.root / 'probe.pid').read_text().strip())
+        """The process number that the fake CLI wrote, or None when it has not come that far."""
+        pidfile = self.root / 'probe.pid'
+        text = pidfile.read_text().strip() if pidfile.exists() else ''
+        return int(text) if text else None
+
+    # The hook stops asking after GIVES_UP seconds. On a very busy machine the fake CLI can need longer than that to start
+    # (#198); then the hook did what it should, and there is nothing to look at. So these two try again, and in the end
+    # skip the test: it says nothing about the hook. A hook that stops asking earlier is a failure.
+    def assert_waited(self, seconds):
+        self.assertGreaterEqual(seconds, GIVES_UP, 'the hook gave up too early')
+
+    def run_hook_until_the_probe_ran(self):
+        for _ in range(ATTEMPTS):
+            out = self.run_hook()
+            self.assert_waited(self.elapsed)
+            if self.probe_pid():
+                return out
+        self.skipTest('not tested: the fake CLI did not start before the hook gave up, %d times' % ATTEMPTS)
+
+    def hook_during_the_probe(self):
+        """A running hook, in a process group of its own, whose probe has started and will go on for a while."""
+        for _ in range(ATTEMPTS):
+            started = time.monotonic()
+            hook = subprocess.Popen([str(HOOK)], env=self.environment(), stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, start_new_session=True)
+            while hook.poll() is None:
+                waited = time.monotonic() - started
+                if self.probe_pid() and waited < GIVES_UP - 1:
+                    return hook
+                if waited > BOUND:
+                    os.killpg(hook.pid, signal.SIGKILL)
+                    hook.wait()
+                    self.fail(f'the hook did not finish within {BOUND} s')
+                time.sleep(0.05)
+            self.assert_waited(time.monotonic() - started)
+            (self.root / 'probe.pid').unlink(missing_ok=True)
+        self.skipTest('not tested: the fake CLI started too late, %d times' % ATTEMPTS)
 
     # --- the fake checkout ---------------------------------------------------------
     def make_checkout(self, history):
@@ -144,12 +181,14 @@ class CheckCliTestCase(unittest.TestCase):
         return side
 
     # --- running the hook -----------------------------------------------------------
-    def run_hook(self):
-        env = {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
-               'LANG': 'C', 'TMPDIR': str(self.tmpdir), **GIT_ENV}
+    def environment(self, **extra):
+        return {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
+                'LANG': 'C', 'TMPDIR': str(self.tmpdir), **GIT_ENV, **extra}
+
+    def run_hook(self, **extra):
         started = time.monotonic()
         try:
-            result = subprocess.run([str(HOOK)], env=env, capture_output=True, text=True, timeout=30)
+            result = subprocess.run([str(HOOK)], env=self.environment(**extra), capture_output=True, text=True, timeout=30)
         except subprocess.TimeoutExpired:
             self.fail('the hook did not finish within 30 s: a session start would hang')
         self.elapsed = time.monotonic() - started
@@ -164,9 +203,11 @@ class CheckCliTestCase(unittest.TestCase):
         return self.git_log.read_text().splitlines() if self.git_log.exists() else []
 
 
-# Seconds. The hook gives up on a version probe after about 4, and the fake CLI hangs for 60. A limit just above 4 also
-# fails when the machine is busy (#189); this one fails only when nothing ends the wait.
+# Seconds. The hook gives up on a version probe after 3 to 4, and the fake CLI hangs for 60. A limit just above 4 also
+# fails when the machine is busy (#189). This one fails when the hook has not finished after 20 s, whatever the reason.
 BOUND = 20
+GIVES_UP = 3    # the earliest moment at which the hook may stop asking
+ATTEMPTS = 3
 
 CODE_DOCS_CODE_DOCS_CODE = ['code', 'docs', 'code', 'docs', 'code']
 
@@ -400,7 +441,7 @@ class BoundedVersionProbe(CheckCliTestCase):
 
     def test_a_binary_that_ignores_sigterm_is_still_bounded_and_killed(self):
         self.stale_install('ignore-term')
-        out = self.run_hook()
+        out = self.run_hook_until_the_probe_ran()
         self.assertLess(self.elapsed, BOUND, 'the hook waited for a binary that ignores SIGTERM')
         self.assertIn('older than its source', out)
         pid = self.probe_pid()
@@ -409,7 +450,7 @@ class BoundedVersionProbe(CheckCliTestCase):
 
     def test_a_child_of_the_probe_is_killed_too(self):
         self.stale_install('grandchild')
-        self.run_hook()
+        self.run_hook_until_the_probe_ran()
         pid = self.probe_pid()
         time.sleep(0.3)
         self.assertFalse(alive(pid), "the probe's own child outlived the hook")
@@ -417,18 +458,8 @@ class BoundedVersionProbe(CheckCliTestCase):
     def test_a_hook_interrupted_during_the_probe_leaves_nothing_behind(self):
         # what a session-start timeout does: TERM to the hook's process group while the
         # probe is still running
-        import signal
         self.stale_install('hang-pid')
-        env = {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
-               'LANG': 'C', 'TMPDIR': str(self.tmpdir), **GIT_ENV}
-        hook = subprocess.Popen([str(HOOK)], env=env, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
-        pidfile = self.root / 'probe.pid'
-        for _ in range(BOUND * 10):
-            if pidfile.exists() and pidfile.read_text().strip():
-                break
-            time.sleep(0.1)
-        self.assertTrue(pidfile.exists(), 'the probe never started')
+        hook = self.hook_during_the_probe()
         os.killpg(hook.pid, signal.SIGTERM)
         hook.wait(timeout=BOUND)
         time.sleep(0.5)
@@ -437,18 +468,8 @@ class BoundedVersionProbe(CheckCliTestCase):
 
     def test_the_probe_dies_on_its_own_when_the_hook_is_killed_outright(self):
         # SIGKILL leaves no trap to run; the probe must still not outlive its own deadline
-        import signal
         self.stale_install('hang-pid')
-        env = {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
-               'LANG': 'C', 'TMPDIR': str(self.tmpdir), **GIT_ENV}
-        hook = subprocess.Popen([str(HOOK)], env=env, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
-        pidfile = self.root / 'probe.pid'
-        for _ in range(BOUND * 10):
-            if pidfile.exists() and pidfile.read_text().strip():
-                break
-            time.sleep(0.1)
-        self.assertTrue(pidfile.exists(), 'the probe never started')
+        hook = self.hook_during_the_probe()
         os.killpg(hook.pid, signal.SIGKILL)
         hook.wait(timeout=BOUND)
         pid = self.probe_pid()
@@ -492,6 +513,75 @@ class FallbackToFileTimes(CheckCliTestCase):
         self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
         self.install('unsupported', age_days=30)
         self.assertNotIn('⬆️', self.run_hook())
+
+
+class SourceDirectory(CheckCliTestCase):
+    """SAFARI_BROWSER_SOURCE_DIR names the checkout (#167)."""
+    TWO = '2 commits touching the compiled code'
+
+    def checkout_elsewhere(self):
+        self.checkout = self.home / 'my projects/browser'
+        self.checkout.parent.mkdir()
+        hashes = self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
+        self.install(f'v1.0.0-0-g{hashes[0][:7]}')
+
+    # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / checkout in another place
+    def test_checkout_in_another_place(self):
+        self.checkout_elsewhere()
+        for named in (str(self.checkout), '~/my projects/browser'):
+            with self.subTest(named=named):
+                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=named)
+                self.assertIn(self.TWO, out)
+                self.assertIn(f'in {self.checkout}:', out)
+
+    # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / the variable wins over the default place
+    def test_the_variable_wins_over_the_default_place(self):
+        hashes = self.make_checkout(['code', 'code'])
+        self.checkout_elsewhere()                       # its first commit is the same one: same content, date and author
+        self.assertEqual(git(self.checkout, 'rev-list', '--max-parents=0', 'HEAD'), hashes[0])
+        self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(self.checkout)))
+        self.assertIn('1 commit touching the compiled code', self.run_hook(SAFARI_BROWSER_SOURCE_DIR=''))
+
+    # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / linked worktree
+    def test_linked_worktree(self):
+        self.checkout_elsewhere()
+        linked = self.home / 'linked'
+        git(self.checkout, 'worktree', 'add', '-q', '--detach', str(linked))
+        self.assertTrue((linked / '.git').is_file())
+        self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(linked)))
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / clone command
+    def test_clone_command(self):
+        home = self.root / 'h $HOME 王'
+        for exists in (False, True):
+            for place, extra in ((home / 'Developer/safari-browser', {}),
+                                 (home / 'my projects/browser', {'SAFARI_BROWSER_SOURCE_DIR': '~/my projects/browser'})):
+                with self.subTest(place=place, exists=exists):
+                    if exists:
+                        place.mkdir(parents=True)
+                    out = self.run_hook(HOME=str(home), LANG='en_US.UTF-8', **extra)
+                    command, = [line for line in out.splitlines() if 'git clone' in line]
+                    for shell in ('/bin/bash', '/bin/zsh'):
+                        told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command],
+                                              capture_output=True, text=True)
+                        self.assertEqual(told.stdout.splitlines()[-1], str(place), command)
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / named place without a checkout
+    def test_named_place_without_a_checkout(self):
+        self.install('v1.0.0')
+        (self.home / 'empty').mkdir()
+        for place in (self.home / 'missing', self.home / 'empty'):
+            with self.subTest(place=place):
+                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(place))
+                self.assertIn(f'SAFARI_BROWSER_SOURCE_DIR is {place}', out)
+                self.assertIn('did not compare', out)
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / default place without a checkout
+    def test_default_place_without_a_checkout(self):
+        self.install('v1.0.0')
+        for extra in ({}, {'SAFARI_BROWSER_SOURCE_DIR': ''}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_hook(**extra).splitlines(), [f'✓ safari-browser installed: {self.binary} (v1.0.0)'])
 
 
 class Offline(CheckCliTestCase):
