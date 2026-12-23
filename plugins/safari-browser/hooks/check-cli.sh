@@ -151,7 +151,7 @@ report_by_file_times() {
 
 if [[ ! -x "$INSTALL_PATH" ]]; then
     echo "⚠️  $BINARY_NAME not found at $INSTALL_PATH"
-    if [[ ! -d "$SOURCE_DIR" ]]; then
+    if [[ ! -e "$SOURCE_DIR/.git" ]]; then
         echo "   Clone first:"
         # Quoted for a shell, in the C locale because bash 3.2 breaks characters such as 王 in a UTF-8 one
         echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"

@@ -536,11 +536,11 @@ class SourceDirectory(CheckCliTestCase):
 
     # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / the variable wins over the default place
     def test_the_variable_wins_over_the_default_place(self):
-        hashes = self.make_checkout(['code'])
+        hashes = self.make_checkout(['code', 'code'])
         self.checkout_elsewhere()                       # its first commit is the same one: same content, date and author
         self.assertEqual(git(self.checkout, 'rev-list', '--max-parents=0', 'HEAD'), hashes[0])
         self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(self.checkout)))
-        self.assertEqual(len(self.run_hook(SAFARI_BROWSER_SOURCE_DIR='').splitlines()), 1)
+        self.assertIn('1 commit touching the compiled code', self.run_hook(SAFARI_BROWSER_SOURCE_DIR=''))
 
     # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / linked worktree
     def test_linked_worktree(self):
@@ -550,14 +550,21 @@ class SourceDirectory(CheckCliTestCase):
         self.assertTrue((linked / '.git').is_file())
         self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(linked)))
 
-    # spectra-scenario: safari-browser-source-check / The checkout is not in the default place / clone command for a named place
-    def test_clone_command_for_a_named_place(self):
-        place = str(self.home / 'my $HOME projects/browser')
-        out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=place)
-        command, = [line for line in out.splitlines() if 'git clone' in line]
-        for shell in ('/bin/bash', '/bin/zsh'):
-            told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command], capture_output=True, text=True)
-            self.assertEqual(told.stdout.splitlines()[-1], place, command)
+    # spectra-scenario: safari-browser-source-check / There is no checkout / clone command
+    def test_clone_command(self):
+        home = self.root / 'h $HOME 王'
+        for exists in (False, True):
+            for place, extra in ((home / 'Developer/safari-browser', {}),
+                                 (home / 'my projects/browser', {'SAFARI_BROWSER_SOURCE_DIR': '~/my projects/browser'})):
+                with self.subTest(place=place, exists=exists):
+                    if exists:
+                        place.mkdir(parents=True)
+                    out = self.run_hook(HOME=str(home), LANG='en_US.UTF-8', **extra)
+                    command, = [line for line in out.splitlines() if 'git clone' in line]
+                    for shell in ('/bin/bash', '/bin/zsh'):
+                        told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command],
+                                              capture_output=True, text=True)
+                        self.assertEqual(told.stdout.splitlines()[-1], str(place), command)
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / named place without a checkout
     def test_named_place_without_a_checkout(self):
