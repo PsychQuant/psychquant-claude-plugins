@@ -53,8 +53,8 @@ allowed-tools:
 | Accessibility 未授權：`AXIsProcessTrusted()` 是 false，或操作別的 app 得到 `kAXErrorAPIDisabled` | Accessibility [E49]；直接 Step 2 |
 | 讀受保護的檔案被拒，工具說需要 Full Disk Access | Full Disk Access。它沒有對話框，只能手動加 [E53]；直接 Step 2 |
 | 前景終端機能用，背景或 resume 的 session 不能用 | 負責程序可能不同 [E46]；直接 Step 2 |
-| 授權對話框從頭到尾不彈出（Full Disk Access 除外） | 確認服務之後直接 Step 3、4 |
-| 換簽章或升級之後突然失效 | Step 3、4。EventKit 已觀察到 [E4]。Apple Events 的 host 層授權在換簽章後**仍有效**（已實測 [E42]），binary 層沒有證據 [E31]：Apple Events 換版後失效，先查是不是換了 host，而不是換了簽章 |
+| 授權對話框從頭到尾不彈出 | EventKit 與 Apple Events：先做 Step 2（背景 session 看 [E54]），再做 Step 3、4。Accessibility 與 Full Disk Access：只做 Step 2，再到 Step 5 |
+| 換簽章或升級之後突然失效 | Accessibility 與 Full Disk Access 沒有資料：只做 Step 2，看負責程序有沒有變。其他：Step 3、4。EventKit 已觀察到 [E4]。Apple Events 的 host 層授權在換簽章後**仍有效**（已實測 [E42]），binary 層沒有證據 [E31]：Apple Events 換版後失效，先查是不是換了 host，而不是換了簽章 |
 | status 或 `--print-tcc-path` 顯示已授權，工具卻被拒 | EventKit 已觀察到，且**取決於讀取時的 context** [E10]；Apple Events 有沒有同樣盲點未驗證 [E27]；到 Step 4 |
 
 Automation 的 TCC 服務鍵一般稱 `kTCCServiceAppleEvents`，但本機沒有看到過，未驗證 [E32]；`tccutil` 的短名 `AppleEvents` 是否有效也沒驗證 [E19]，所以本 skill 不使用它。
@@ -85,10 +85,10 @@ swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" <pid> <pid>
 |---|---|
 | `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code 都沒有用 |
 | `responsible process <pid> <路徑>` | 那個路徑的程式，它不一定是父程序。路徑在 `.app` 裡就是那個 app。只授權這個 binary 不夠 [E48] |
-| `no answer` | 沒有量到：程序已經結束，或 pid 不對。重找 pid 再量 |
+| `no answer` | 沒有量到：程序已經結束、pid 不對，或是不能查詢的系統程序（例如 pid 1）。重找 server 的 pid 再量 |
 | `cannot measure` | 這個 macOS 沒有這個函式。退回下面的父程序鏈，並說明這是推測 |
 
-Full Disk Access 是否也這樣判定是類推 [E52]；回報時照實寫。
+Full Disk Access 是否也這樣判定是類推，把它授權給 server 之後的結果也沒有人看過 [E52]；回報時照實寫。
 
 **同一種 server 在不同 session 可能有不同的負責程序** [E46]。這時一個一個授權 host 補不完，到 Step 5 的 self-disclaim 那一列。
 
@@ -159,15 +159,15 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 
 | 發現 | 做什麼 |
 |---|---|
-| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
-| 不同 session 的負責程序不同，或負責程序是使用者無法授權、或會隨更新換路徑的程式（例如 Claude Code，路徑裡有版本號 [E9][E45]） | 逐一授權 host 補不完。長期解法是讓 server 成為自己的負責程序（self-disclaim [E50]）：交給 `tcc-instrument` 的 Step 4。這要改 MCP 的程式，由它的維護者決定 |
+| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。Accessibility 的窗格在 macOS 27 叫「覆蓋系統與 App 防護」[E55]。先說清楚三件事：(1) 量到的是終端機、編輯器這類 host 時，由它負責的其他程式也會有同樣的權限 [E48]；(2) 量到的是沒有 `.app` 外殼的執行檔時，Accessibility 的清單手動加不進去 [E55]，binary 有 `--setup` 就請使用者在前景的終端機執行它，讓 binary 自己提出請求，沒有就照實回報卡在這裡；(3) Full Disk Access 授權給 server 之後的結果沒有人看過 [E52]。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
+| 不同 session 的負責程序不同，或負責程序是使用者無法授權、或會隨更新換路徑的程式（例如 Claude Code，路徑裡有版本號 [E9][E45]） | 逐一授權 host 補不完。長期的做法是讓 server 成為自己的負責程序（self-disclaim [E50]；Full Disk Access 的結果沒有人看過 [E52]）：交給 `tcc-instrument` 的 Step 4。這要改 MCP 的程式，由它的維護者決定 |
 | hardened runtime 缺 entitlement，或沒嵌 Info.plist | 交給 `tcc-instrument`：**先**用它的 Step 2–3 補好檔案，**再**用它的 Step 5 簽章，順序不可顛倒。補齊之前，不要請使用者移除任何授權條目，否則可能變成沒有條目、也沒有對話框 [E4] |
 | ad-hoc 簽章 | 交給 `tcc-instrument` 的 Step 1–5，同樣先 Step 3（entitlements）再 Step 5（簽章） |
 | 簽章、entitlements、Info.plist 都到位，但日誌是 `Failed to match existing code requirement` | 既有 row 綁在舊簽章。**這條路沒有實證**：先告訴使用者可能卡住的風險。請使用者到 System Settings → 隱私權與安全性 → 對應服務窗格處理那個舊條目；這些窗格能不能單獨移除條目沒有資料（證據表「還沒有證據」一節），能移除就移除，不能就關閉再開啟，並照實回報結果。然後觸發重新授權：binary 有 `--setup` 就在 Terminal.app 跑（Terminal 授權不一定涵蓋 host [E9]）；沒有就在實際 host 內呼叫一個讀取型工具。不先處理舊條目就單獨跑 `--setup`，EventKit 已觀察到會 no-op [E24]。entitlement 到位時預期會重新彈窗，但未驗證 [E13]；Apple Events 的舊 row 是否也會失效同樣沒證據 [E31]。**仍不彈窗就停止，回報日誌，不要建議 `tccutil`** |
 | 一切到位、日誌也沒有拒絕訊息 | 回 Step 2，**最多一次**。仍定位不出就停止，依「不是 TCC 的情況」回報目前證據 |
 | 其他 | 照實回報，不猜 |
 
-對話框要在有圖形介面的登入 session 裡才彈得出來，最穩的是在前景的終端機直接跑 `--setup`；SSH 不會彈。背景 session 也有彈出過的紀錄（ical#343），所以沒彈出不能只歸因於背景。
+對話框只在**前景、互動**的環境彈出（Terminal.app 直接跑 `--setup`）；SSH 或非互動 shell 不會彈。唯一看過的例外：server 已經是自己的負責程序時，EventKit 的對話框從背景 session 也彈得出來 [E54]。
 
 ## Step 6：驗證
 

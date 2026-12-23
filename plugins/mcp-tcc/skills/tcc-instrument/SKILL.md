@@ -199,20 +199,26 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
   不要丟出原始的 `Not authorized to send Apple events to Things3.`，che-things-mcp#1 的使用者看到的就是那一句。
 
+最終判準是實際送一個無害的事件：選該 MCP **現有的讀取型工具**（list／get），不要自己發明新的探測事件。
+
 ### 錯誤訊息要點名負責程序
 
 「請授權給你的終端機」這種寫死的說法，在 server 自己就是負責程序時是錯的 [E45][E46]。server 自己查得到：用 `dlsym` 找 `responsibility_get_pid_responsible_for_pid`，把查到的路徑印在授權錯誤訊息與 `--print-tcc-path` 裡；查不到時說「查不到」，再列出可能的 host [E44]。寫法可以抄本 plugin 的 `scripts/responsible-process.swift`。
 
 ### self-disclaim：讓 server 用自己的授權
 
-負責程序取決於 session 怎麼啟動 [E46]，所以授權 host 補不完。server 可以在啟動時重新執行自己，成為自己的負責程序 [E50]；使用者只要授權給這個 binary 一次。參考實作是 che-ical-mcp 的 `Sources/CheICalMCP/SelfDisclaim.swift` 與 che-apple-mail-mcp 的 `Sources/CheAppleMailMCP/OwnGrants.swift`。
+**先完成 Step 5 的簽章**（Developer ID 加 hardened runtime）才做這一段。授權會記在這個 binary 上，hardened runtime 的 library validation [E56] 讓別人不能把自己的程式庫放進去借用授權；不要用 entitlement 放寬它。
 
-**只在 host 沒有可用的授權時才做，不要無條件換** [E51]。server 自己的授權可能是空的，無條件換會讓現在能用的 session 壞掉 [E47]。先決定條件：
+負責程序取決於 session 怎麼啟動 [E46]，所以授權 host 補不完。server 可以在啟動時重新執行自己，成為自己的負責程序 [E50]；使用者授權給這個 binary，就不必逐一授權 host。參考實作是 che-ical-mcp 的 `Sources/CheICalMCP/SelfDisclaim.swift` 與 che-apple-mail-mcp 的 `Sources/CheAppleMailMCP/OwnGrants.swift`。
+
+**啟動 server 時，只在 host 沒有可用的授權時才換，不要無條件換** [E51]。server 自己的授權可能是空的，無條件換會讓現在能用的 session 壞掉 [E47]。先決定條件：
 
 | MCP 需要的授權 | 條件 |
 |---|---|
 | 同類、使用者會一起給的（Calendar 與 Reminders） | host 全部可用就不換，`restricted` 也不換，其他情況換（che-ical-mcp） |
-| 用途不同的幾項（Full Disk Access、Accessibility、Automation） | 先讀兩邊的授權；換過去至少多一項、而且一項都不少，才換（che-apple-mail-mcp） |
+| 用途不同的幾項（Full Disk Access、Accessibility、Automation） | 先讀兩邊的授權；換過去至少多一項、而且一項都不少，才換（che-apple-mail-mcp）。所以要請使用者把**每一項**都授權給 binary：host 有而 binary 沒有的，少一項就不換 |
+
+**`--setup` 是例外：一律先換再請求授權** [E51]。不換的話，從已經有授權的終端機執行時，看到的與取得的都是終端機的授權，binary 自己還是沒有。
 
 實作時一定要有的五點，兩個參考實作都有：
 
@@ -220,13 +226,11 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 2. 用環境變數標記「已經換過」，避免無限重新執行。
 3. 已經是自己負責時不換（Claude Desktop 的 `.mcpb` 就是這樣 [E9]）；`--version` 這類不碰授權的模式也不換。
 4. 給使用者關閉的方法（`CHE_ICAL_MCP_NO_DISCLAIM`、`CHE_MAIL_OWN_GRANTS=never`）。
-5. 換的時候在 stderr 印一行原因。stdout 是 MCP 的協定通道，不能寫。
+5. 啟動 server 時若換了，在 stderr 印一行原因。stdout 是 MCP 的協定通道，不能寫。
 
 **要告訴使用者的代價**：授權記在 binary 上之後，任何以同一個使用者執行的程式，都能啟動這個 binary 來使用那份授權。
 
-**沒有驗證的部分**：Full Disk Access 授權給 binary 之後，背景 session 讀不讀得到檔案 [E52]。做完要在真的背景 session 裡試一次，不要假設它有效。
-
-最終判準是實際送一個無害的事件：選該 MCP **現有的讀取型工具**（list／get），不要自己發明新的探測事件。
+**沒有驗證的部分**：Full Disk Access 授權給 binary 之後，背景 session 讀不讀得到檔案，沒有人看過 [E52]。沒有 `.app` 外殼的 binary 手動加不進 Accessibility 的清單，由 binary 自己請求是否可行也沒有紀錄 [E55]。做完要在真的背景 session 裡試一次，不要假設它有效。
 
 ## Step 5：簽章與公證
 
@@ -291,7 +295,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 ## Step 6：驗證
 
 1. `otool`、`codesign`、`plutil` 都對（Step 2、5）。
-2. 請使用者觸發授權：binary 有 `--setup` 就在 **Terminal.app** 跑 `<Binary> --setup`，對話框按 Allow；沒有 `--setup` 就在實際 host 內呼叫一個讀取型工具，讓對話框出現。
+2. 請使用者觸發授權：binary 有 `--setup` 就在 **Terminal.app** 跑 `<Binary> --setup`，對話框按 Allow；沒有 `--setup` 就在實際 host 內呼叫一個讀取型工具，讓對話框出現。Full Disk Access 沒有對話框，請使用者自己加進清單 [E53]；Accessibility 見 Step 4 的「沒有驗證的部分」。
 3. 再從實際的 host（Claude Code 或 Claude Desktop）內，用**讀取型**工具呼叫一次。Terminal 授權的 responsible process 是 Terminal，不一定涵蓋 host（EventKit 已觀察到 [E9]）。
 4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。發生時轉介 `tcc-diagnose` 的 Step 4、5（受上面的往返上限限制）。
 5. 若觀察到新證據，例如 Apple Events 的 tccd 日誌或 healing 結果，把原文貼給使用者，請他在 `psychquant-claude-plugins/plugins/mcp-tcc/references/evidence.md` 回填 E5 或 E13。**不要改 plugin cache 內的檔案**，也不要自己升級證據狀態。

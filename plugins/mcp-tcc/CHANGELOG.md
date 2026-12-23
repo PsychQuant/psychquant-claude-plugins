@@ -7,7 +7,7 @@
 ### Added
 
 - `scripts/responsible-process.swift`：印出每個程序的負責程序。只讀取，不需要 root。
-- **E44–E53**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
+- **E44–E56**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件、背景 session 的對話框、裸執行檔加不進 Accessibility 的清單。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
 - `tcc-instrument` Step 4：錯誤訊息點名負責程序；self-disclaim 的條件、實作要點、代價與沒有驗證的部分。
 
 ### Changed

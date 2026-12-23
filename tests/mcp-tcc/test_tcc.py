@@ -21,6 +21,12 @@ def ask_the_system(pid):
     return ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid(pid)
 
 
+def path_of(pid):
+    buffer = ctypes.create_string_buffer(4096)
+    ctypes.CDLL(None).proc_pidpath(pid, buffer, len(buffer))
+    return buffer.value.decode()
+
+
 @unittest.skipUnless(shutil.which('swift'), 'needs the command line tools')
 class ResponsibleProcess(unittest.TestCase):
     def run_script(self, *args, script=SCRIPT):
@@ -33,14 +39,14 @@ class ResponsibleProcess(unittest.TestCase):
         if responsible == me:
             self.skipTest('not tested: this process is responsible for itself here')
         result = self.run_script(me)
-        self.assertRegex(result.stdout, rf'^{me} /.+: responsible process {responsible} /.+\n$')
+        self.assertEqual(result.stdout, f'{me} {path_of(me)}: responsible process {responsible} {path_of(responsible)}\n')
         self.assertEqual((result.returncode, result.stderr), (0, ''))
 
     # spectra-scenario: mcp-tcc-responsible-process / The script names the responsible process / a process that is its own
     def test_a_process_that_is_its_own(self):
         own = ask_the_system(os.getpid())       # the responsible process of something is responsible for itself
         result = self.run_script(own)
-        self.assertRegex(result.stdout, rf'^{own} /.+: responsible for itself\n$')
+        self.assertEqual(result.stdout, f'{own} {path_of(own)}: responsible for itself\n')
         self.assertEqual(result.returncode, 0)
 
     # spectra-scenario: mcp-tcc-responsible-process / The script cannot tell / no such process
@@ -64,7 +70,7 @@ class ResponsibleProcess(unittest.TestCase):
 
     # spectra-scenario: mcp-tcc-responsible-process / The script cannot tell / wrong arguments
     def test_wrong_arguments(self):
-        for args in ((), ('12x',), (os.getpid(), '0'), ('--', '-5')):
+        for args in ((), ('12x',), (os.getpid(), '0'), ('-5',)):
             with self.subTest(args=args):
                 result = self.run_script(*args)
                 self.assertTrue(result.stderr.startswith('usage: '), result.stderr)
@@ -94,6 +100,27 @@ class Evidence(unittest.TestCase):
             with self.subTest(number=number):
                 self.assertEqual(len(cells), 3)
                 self.assertIn(cells[1], ('已驗證', '他人實測', '類推', '未驗證'))
+
+    # spectra-scenario: mcp-tcc-responsible-process / A claim is looked up / what nobody has seen
+    def test_what_nobody_has_seen(self):
+        self.assertEqual([row.split(' | ')[1] for number, row in self.rows if number == 'E52'], ['類推'])
+        for skill in ('tcc-diagnose', 'tcc-instrument'):
+            with self.subTest(skill=skill):
+                text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text()
+                self.assertRegex(text, r'Full Disk Access.*沒有人看過.*\[E52\]')
+
+
+class Permissions(unittest.TestCase):
+    # spectra-scenario: mcp-tcc-responsible-process / The skill measures / one script without a question
+    def test_swift_is_allowed_only_for_the_script(self):
+        for path in PLUGIN.glob('skills/*/SKILL.md'):
+            header, body = path.read_text().split('\n---\n', 1)
+            allowed = re.findall(r'^  - Bash\((swift.*)\)$', header, re.M)
+            with self.subTest(path=path.parent.name):
+                command = 'swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift"'
+                self.assertEqual(allowed, [f'{command} *'] if path.parent.name == 'tcc-diagnose' else [])
+                if allowed:
+                    self.assertIn(f'\n{command} <pid>', body)      # what the skill runs is what the header allows
 
 
 if __name__ == '__main__':
