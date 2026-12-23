@@ -532,6 +532,10 @@ class FallbackToFileTimes(CheckCliTestCase):
         self.assertNotIn('⬆️', self.run_hook())
 
 
+OCCUPIED = 'something else is in that place, or it cannot be read or written'
+DETOUR = 'the path has . or .. after a directory that does not exist'
+
+
 class SourceDirectory(CheckCliTestCase):
     """SAFARI_BROWSER_SOURCE_DIR names the checkout (#167)."""
     TWO = '2 commits touching the compiled code'
@@ -567,6 +571,12 @@ class SourceDirectory(CheckCliTestCase):
         self.assertTrue((linked / '.git').is_file())
         self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(linked)))
 
+    def last_arguments(self, command):
+        """The last argument of the printed command as bash and as zsh read it, without the settings of whoever runs the test."""
+        told = [subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command], env=self.environment(),
+                               capture_output=True, text=True) for shell in ('/bin/bash', '/bin/zsh')]
+        return [run.stdout.splitlines()[-1] if run.stdout else run.stderr for run in told]
+
     # spectra-scenario: safari-browser-source-check / There is no checkout / clone command
     def test_clone_command(self):
         self.make_checkout(['code'])                    # git clones this instead of the address on GitHub
@@ -581,10 +591,7 @@ class SourceDirectory(CheckCliTestCase):
                         place.mkdir(parents=True)
                     out = self.run_hook(HOME=str(home), LANG='en_US.UTF-8', **extra)
                     command, = [line for line in out.splitlines() if 'git clone' in line]
-                    for shell in ('/bin/bash', '/bin/zsh'):
-                        told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command],
-                                              capture_output=True, text=True)
-                        self.assertEqual(told.stdout.splitlines()[-1], str(place), command)
+                    self.assertEqual(self.last_arguments(command), [str(place)] * 2, command)
                     cloned = subprocess.run(['/bin/bash', '-c', command], env=self.environment(**clones), capture_output=True, text=True)
                     self.assertEqual(cloned.returncode, 0, cloned.stderr)
                     self.assertTrue((place / '.git').is_dir())
@@ -600,7 +607,7 @@ class SourceDirectory(CheckCliTestCase):
                     occupied.parent.mkdir(parents=True, exist_ok=True)
                     occupied.write_text('mine')
                     out = self.run_hook(**extra)
-                    self.assertIn(f'no checkout in {place}', out)
+                    self.assertIn(f'no checkout in {place}, and this is no place to clone into: {OCCUPIED}.\n', out)
                     self.assertIn('set SAFARI_BROWSER_SOURCE_DIR to it', out)
                     self.assertIn('make install-signed', out)
                     # no command names it
@@ -621,27 +628,30 @@ class SourceDirectory(CheckCliTestCase):
             self.addCleanup((places / name).chmod, 0o700)
         (places / 'file').write_text('mine')
         (places / 'link').symlink_to(places / 'nowhere')
-        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser'):
+        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser',
+                      'file/..', 'link/..', 'unwritable/new/..', 'above/new/..'):
             with self.subTest(place=place):
                 self.assert_git_refuses(f'{places}/{place}')
-                self.assert_asks_for_another_place(f'{places}/{place}')
+                self.assert_asks_for_another_place(f'{places}/{place}', OCCUPIED)
 
     def assert_git_refuses(self, place):
         cloned = subprocess.run(['git', 'clone', '-q', str(self.checkout), place], env=self.environment(), capture_output=True, text=True)
         self.assertNotEqual(cloned.returncode, 0)
 
-    def assert_asks_for_another_place(self, place):
+    def assert_asks_for_another_place(self, place, why):
         out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=place)
-        self.assertIn(f'no checkout in {place},', out)
+        self.assertIn(f'no checkout in {place}, and this is no place to clone into: {why}.\n', out)
         self.assertEqual(out.count(place), 1, out)          # no command names it
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / way back out of a missing directory
     def test_way_back_out_of_a_missing_directory(self):
         self.make_checkout(['code'])
-        for end, git_refuses in (('/..', True), ('/.', True), ('/../', True), ('//..', True), ('/deeper/..', True), ('/../browser', False)):
+        (self.root / 'full/something').mkdir(parents=True)
+        for end, git_refuses in (('/..', True), ('/.', True), ('/../', True), ('//..', True), ('/deeper/..', True),
+                                 ('/./browser', False), ('/../browser', False), ('/../full', False)):
             with self.subTest(end=end):
                 place = f'{self.root}/new{end}'
-                self.assert_asks_for_another_place(place)
+                self.assert_asks_for_another_place(place, DETOUR)
                 if git_refuses:
                     self.assert_git_refuses(place)
                     shutil.rmtree(self.root / 'new')        # git left it
@@ -659,9 +669,7 @@ class SourceDirectory(CheckCliTestCase):
             with self.subTest(named=named):
                 out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=named)
                 command, = [line for line in out.splitlines() if 'git clone' in line]
-                for shell in ('/bin/bash', '/bin/zsh'):
-                    told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command], capture_output=True, text=True)
-                    self.assertEqual(told.stdout.splitlines()[-1:], [f'./{named}'], told.stderr)
+                self.assertEqual(self.last_arguments(command), [f'./{named}'] * 2, command)
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / the home directory as the place
     def test_the_home_directory_as_the_place(self):
@@ -743,7 +751,7 @@ class LatestRelease(CheckCliTestCase):
                 shutil.rmtree(self.cache.parent, ignore_errors=True)
                 self.release('v2.10.0', repository, first='HTTP/2 301 \r\nlocation: '
                              f'https://github.com/{repository}/releases/latest\r\n\r\n')
-                self.assertEqual(len(self.hint(self.run_hook())), 1)
+                self.assertEqual(self.hint(self.run_hook()), [f'⬆️  safari-browser v2.10.0 available (installed v2.9.0) — {SELF_UPDATE}'])
 
     # spectra-scenario: safari-browser-release-check / There is a newer release / the program stays as it is
     def test_the_program_is_only_asked_for_its_version(self):

@@ -194,21 +194,27 @@ report_newer_release() {
 }
 
 # git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is
-# a directory to write in. When the hook cannot find out, the answer is no (#203).
+# a directory to write in. When the hook cannot find out, the answer is no (#203), and WHY_NOT says why.
+WHY_NOT=""
 can_clone_into() {
-    local place="$1" inside
+    local place="$1" inside detour=""
+    WHY_NOT="something else is in that place, or it cannot be read or written"
     if [[ -d "$place" ]]; then
         inside=$(ls -A "$place" 2>/dev/null) || return 1
         [[ -z "$inside" ]] || return 1
     fi
     while [[ ! -e "$place" && ! -L "$place" ]]; do
-        # new/.. is not there, but git makes new first, and then finds new/.. in its way (#205)
-        [[ "${place##*/}" != . && "${place##*/}" != .. ]] || return 1
+        [[ "${place##*/}" != . && "${place##*/}" != .. ]] || detour=yes
         [[ "$place" == */* ]] || { place=.; break; }
         place="${place%/*}"
         place="${place:-/}"
     done
-    [[ -d "$place" && -w "$place" && -x "$place" ]]
+    [[ -d "$place" && -w "$place" && -x "$place" ]] || return 1
+    # git refuses new/.. and new/. because it makes new first and then finds them in its way. It can clone into the
+    # others, but new/../browser leaves an empty new behind: the hook asks for a place without the detour (#205, #212).
+    [[ -n "$detour" ]] || return 0
+    WHY_NOT="the path has . or .. after a directory that does not exist"
+    return 1
 }
 
 if [[ ! -x "$INSTALL_PATH" ]]; then
@@ -221,7 +227,7 @@ if [[ ! -x "$INSTALL_PATH" ]]; then
         echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
         print_install_hint
     else
-        echo "   Found no checkout in $SOURCE_DIR, and git cannot clone there: something else is in that place, or it cannot be read or written."
+        echo "   Found no checkout in $SOURCE_DIR, and this is no place to clone into: $WHY_NOT."
         echo "   Choose another or an empty directory, set SAFARI_BROWSER_SOURCE_DIR to it, and clone:"
         echo "     git clone git@github.com:PsychQuant/safari-browser.git <directory>"
         print_install_hint "that directory"

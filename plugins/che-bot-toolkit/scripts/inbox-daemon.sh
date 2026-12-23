@@ -25,9 +25,9 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# 從 config 讀取設定
+# 從 config 讀取設定：檔名、鍵與預設值都是參數，不寫進程式碼；-I 不從目前的資料夾載入模組，-X utf8 不看語系（#215）
 read_config() {
-  python3 -c "import json; c=json.load(open('$CONFIG_FILE')); print(c.get('$1','$2'))" 2>/dev/null || echo "$2"
+  python3 -I -X utf8 -c 'import json, sys; print(json.load(open(sys.argv[1], "rb")).get(sys.argv[2], sys.argv[3]))' "$CONFIG_FILE" "$1" "$2" 2>/dev/null || echo "$2"
 }
 
 TELEGRAM_GROUP_ID=$(read_config "telegram_group_id" "")
@@ -38,7 +38,7 @@ PENDING_FILE=$(read_config "pending_file" ".bot-inbox-pending.json")
 LOG_FILE=$(read_config "log_file" ".bot-inbox-daemon.log")
 
 # 成員列表（JSON 字串）
-MEMBERS_JSON=$(python3 -c "import json; print(json.dumps(json.load(open('$CONFIG_FILE')).get('members',[])))" 2>/dev/null || echo "[]")
+MEMBERS_JSON=$(python3 -I -X utf8 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1], "rb")).get("members", [])))' "$CONFIG_FILE" 2>/dev/null || echo "[]")
 
 if [ -z "$TELEGRAM_GROUP_ID" ] || [ -z "$GITHUB_REPO" ]; then
   echo "錯誤：config 缺少 telegram_group_id 或 github_repo"
@@ -78,11 +78,18 @@ fi
 # 讀取 offset
 OFFSET=0
 if [ -f "$OFFSET_FILE" ]; then
-  OFFSET=$(cat "$OFFSET_FILE")
+  OFFSET=$(cat -- "$OFFSET_FILE")
+  # bash 的算式會執行內容裡的 $(…)，所以只接受整數；10# 讓開頭的 0 不被當成八進位（#215）
+  if [[ "$OFFSET" =~ ^[0-9]{1,18}$ ]]; then
+    OFFSET=$((10#$OFFSET))
+  else
+    echo "$(date): $OFFSET_FILE 的內容不是整數，從 0 開始" >> "$LOG_FILE"
+    OFFSET=0
+  fi
 fi
 
-# 用 claude -p 非互動模式執行
-RESULT=$(claude -p "$(cat <<PROMPT
+# 用 claude -p 非互動模式執行；BOT_INBOX_DAEMON 讓這個 session 的 SessionStart hook 不說話（#213）
+RESULT=$(BOT_INBOX_DAEMON=1 claude -p "$(cat <<PROMPT
 你是 bot-inbox daemon。檢查 Telegram 群組的新訊息。
 
 設定：
@@ -141,13 +148,13 @@ if [ -z "$JSON" ]; then
   exit 1
 fi
 
-STATUS=$(echo "$JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status','unknown'))" 2>/dev/null || echo "unknown")
+STATUS=$(echo "$JSON" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('status','unknown'))" 2>/dev/null || echo "unknown")
 
 echo "$(date): 狀態=$STATUS" >> "$LOG_FILE"
 
 case "$STATUS" in
   "no_new_messages"|"no_actionable_messages")
-    NEW_OFFSET=$(echo "$JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('last_update_id',''))" 2>/dev/null || echo "")
+    NEW_OFFSET=$(echo "$JSON" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('last_update_id',''))" 2>/dev/null || echo "")
     if [ -n "$NEW_OFFSET" ] && [ "$NEW_OFFSET" != "" ]; then
       echo "$NEW_OFFSET" > "$OFFSET_FILE"
     fi
@@ -156,12 +163,13 @@ case "$STATUS" in
 
   "pending_review")
     echo "$JSON" > "$PENDING_FILE"
-    ITEM_COUNT=$(echo "$JSON" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('items',[])))" 2>/dev/null || echo "?")
+    ITEM_COUNT=$(echo "$JSON" | python3 -I -c "import sys,json; print(len(json.load(sys.stdin).get('items',[])))" 2>/dev/null || echo "?")
     echo "$(date): 有 $ITEM_COUNT 個待審核項目" >> "$LOG_FILE"
 
     # macOS 通知
     PROJECT_NAME=$(basename "$PROJECT_DIR")
-    osascript -e "display notification \"有 $ITEM_COUNT 個來自 Telegram 的待審核項目\" with title \"Bot Inbox\" subtitle \"$PROJECT_NAME — 開啟 Claude Code 審核\"" 2>/dev/null || true
+    osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Bot Inbox" subtitle (item 2 of argv)' -e 'end run' \
+      "有 $ITEM_COUNT 個來自 Telegram 的待審核項目" "$PROJECT_NAME — 開啟 Claude Code 審核" 2>/dev/null || true
     ;;
 
   *)
@@ -172,5 +180,5 @@ esac
 
 # 保持 log 不要太大
 if [ -f "$LOG_FILE" ]; then
-  tail -200 "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
+  tail -n 200 -- "$LOG_FILE" > "${LOG_FILE}.tmp" && mv -- "${LOG_FILE}.tmp" "$LOG_FILE"
 fi
