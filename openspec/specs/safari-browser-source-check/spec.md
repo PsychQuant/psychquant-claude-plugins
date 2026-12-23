@@ -8,13 +8,13 @@ What the SessionStart hook of the plugin `safari-browser` says about the install
 
 ### Requirement: The user can name the place of the source checkout
 
-The SessionStart hook of the plugin `safari-browser` SHALL compare the installed program with the source checkout in the directory that the environment variable `SAFARI_BROWSER_SOURCE_DIR` names, and in `~/Developer/safari-browser` when the variable is not set or empty. A `~/` at the start of the variable SHALL mean the home directory, because a settings file does not expand it, and a value that starts with `-` SHALL be a relative path, not an option. A directory is a checkout when it holds `.git`, as a directory or as a file.
+The SessionStart hook of the plugin `safari-browser` SHALL compare the installed program with the source checkout in the directory that the environment variable `SAFARI_BROWSER_SOURCE_DIR` names, and in `~/Developer/safari-browser` when the variable is not set or empty. The value `~`, and a `~/` at its start, SHALL mean the home directory, because a settings file does not expand them. Every other value that starts with neither `/` nor `.` SHALL be a relative path, and the hook SHALL write it with `./` in front: it is not an option, and a shell does not expand it. A directory is a checkout when it holds `.git`, as a directory or as a file.
 
 When the program is installed, the variable is set and its directory holds no checkout, the hook SHALL say so, name the variable and the directory, and say that it did not compare. When the variable is not set, a missing checkout SHALL stay unmentioned for an installed program, because most users have none.
 
 When the program is not installed and git can clone into the place, the hook SHALL print the command that clones the source into that directory, for the default place as for a named one. A shell SHALL read the directory in that command as one argument.
 
-git can clone into a place that is an empty directory, or that does not exist while the nearest thing that exists above it is a directory; the user must be able to list the empty directory and to write in either one. When the program is not installed, the place holds no checkout and git cannot clone into it, or the hook cannot find out, the hook SHALL say that it found no checkout, name the place, and ask for another or an empty directory that `SAFARI_BROWSER_SOURCE_DIR` names. It SHALL NOT print a command that clones into that place or builds there.
+git can clone into a place that is an empty directory, or that does not exist while the nearest thing that exists above it is a directory; the user must be able to list the empty directory, and to enter and write in either one. A place whose path goes from a directory that does not exist to `.` or `..` SHALL count as one that git cannot clone into, because git makes the directory first. When the program is not installed, the place holds no checkout and git cannot clone into it, or the hook cannot find out, the hook SHALL say that it found no checkout, name the place, and ask for another or an empty directory that `SAFARI_BROWSER_SOURCE_DIR` names. It SHALL NOT print a command that clones into that place or builds there.
 
 #### Scenario: The checkout is not in the default place
 
@@ -79,3 +79,21 @@ git can clone into a place that is an empty directory, or that does not exist wh
 - **GIVEN** no installed program, and the variable set to `-R`, which does not exist
 - **WHEN** the hook runs
 - **THEN** the `git clone` command that it prints ends with `./-R`
+
+##### Example: relative place that a shell would expand
+
+- **GIVEN** no installed program, and the variable set to `~root`, `~nobody-has-this-name`, `~+`, `=ls`, `a=~` or `plain`, none of which exists in the current directory
+- **WHEN** the hook runs, and bash and zsh read the `git clone` command that it prints
+- **THEN** the last argument of the command is the value with `./` in front
+
+##### Example: the home directory as the place
+
+- **GIVEN** the variable set to `~`
+- **WHEN** the hook runs without an installed program, and with one while the home directory is a checkout with one later code commit
+- **THEN** it names the home directory as the place without a checkout and prints no command with it, and then it reports the one commit
+
+##### Example: way back out of a missing directory
+
+- **GIVEN** no installed program, a directory `new` that does not exist, and the variable set to the path of `new/..`, `new/.`, `new/../`, `new//..`, `new/deeper/..` or `new/../browser`
+- **WHEN** the hook runs
+- **THEN** the output names the place once, says that it found no checkout there, and has no command with that place in it; for `../browser` after a directory that exists, it prints the `git clone` command
