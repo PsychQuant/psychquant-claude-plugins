@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-155-latest-release'. Update Purpose after archive.
+What the SessionStart hook of the plugin `safari-browser` says about the latest release of the program, and how often it asks GitHub.
 
 ## Requirements
 
