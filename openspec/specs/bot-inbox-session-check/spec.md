@@ -2,13 +2,13 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-208-system-file-tools'. Update Purpose after archive.
+What the hook `inbox-check.sh` of the plugin `che-bot-toolkit` says about the last check of the Telegram inbox when a session starts.
 
 ## Requirements
 
 ### Requirement: The hook tells how long ago the inbox was checked
 
-In a project with a `.bot-inbox-config.json`, the hook `inbox-check.sh` of the plugin `che-bot-toolkit` SHALL take the time of the offset file as the time of the last check, and SHALL name the whole hours since then when they are at least one. On macOS it SHALL read that time with `/usr/bin/stat`, not with the `stat` that PATH finds first: in GNU coreutils its option `-f` means something else.
+In a project with a `.bot-inbox-config.json`, the hook `inbox-check.sh` of the plugin `che-bot-toolkit` SHALL take the time of the offset file as the time of the last check, and SHALL name the whole hours since then when more than one hour has passed. On macOS it SHALL read that time with `/usr/bin/stat`, not with the `stat` that PATH finds first: in GNU coreutils its option `-f` means something else.
 
 #### Scenario: The last check was some time ago
 
