@@ -34,16 +34,18 @@ SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.
 FAKE_CURL = r'''#!/usr/bin/env python3
 import json, os, re, sys, time
 c = json.load(open(os.environ['FAKE_CURL_CONFIG']))
-args, url, out, limit, connect = sys.argv[1:], '', None, 0, 0
+args, urls, out, limit, connect = sys.argv[1:], [], None, 0, 0
 flags = ''.join(a[1:] for a in args if re.fullmatch(r'-[A-Za-z]+', a))
 i = 0
 while i < len(args):
     if args[i] == '-o': out = args[i + 1]; i += 1
     elif args[i] == '--max-time': limit = float(args[i + 1]); i += 1
     elif args[i] == '--connect-timeout': connect = float(args[i + 1]); i += 1
-    elif args[i].startswith('https://'): url = args[i]
+    elif args[i] == '-w': i += 1
+    elif not args[i].startswith('-'): urls.append(args[i])     # every address, whatever its protocol
     i += 1
-open(c['log'], 'a').write(url + '\n')
+url = urls[0] if urls else ''
+open(c['log'], 'a').write(''.join(u + '\n' for u in urls))
 open(c['log'] + '.limits', 'a').write('%g %s %g\n' % (limit, url, connect))
 def fail(code, text):
     if 'S' in flags or 's' not in flags: sys.stderr.write(text + '\n')
@@ -57,6 +59,10 @@ def refuse(status):
     if 'f' in flags:
         fail(22, 'curl: (22) The requested URL returned error: %d' % status)
     send(b'an error page', status)
+if c['mode'] == 'page':                       # a network that answers every request itself
+    if 'I' in flags: print('HTTP/2 200\r\ncontent-type: text/html\r\n\r')
+    else: send(c['page'].encode())
+    sys.exit()
 if c['mode'] == 'offline': fail(6, 'curl: (6) Could not resolve host: github.com')
 if c['mode'] == 'untrusted': fail(60, 'curl: (60) SSL certificate problem\nMore details here: https://curl.se/docs/\n\nTo learn more')
 tag = c['tag']
@@ -67,6 +73,7 @@ if 'I' in flags and url.endswith('/releases/latest'):
     hops = ['https://github.com/New/repo/releases/latest'] if c['transferred'] else []
     hops.append('https://github.com/New/repo/releases/tag/' + tag)
     for h in hops if 'L' in flags else hops[:1]: print('HTTP/2 301\r\nlocation: ' + h + '\r\n\r')
+elif 'L' not in flags: send(b'', 302)          # GitHub answers with a redirect before the file
 elif url.endswith('.sha256'):
     if c['sha_file'] is None: fail(22, 'curl: (22) The requested URL returned error: 404')
     send((c['sha_file'] + '\n').encode())
@@ -149,6 +156,18 @@ class Case(unittest.TestCase):
         return {'HOME': str(self.home), 'PATH': '%s:/usr/bin:/bin:/usr/sbin:/sbin' % self.tools,
                 'FAKE_CURL_CONFIG': str(self.root / 'curl.json'), 'LC_ALL': 'en_US.UTF-8', 'TMPDIR': str(self.root)}
 
+    def plugin(self, name):
+        """A copy of the scripts of a plugin that looks into an empty directory instead of the /usr/local/bin of this
+        machine."""
+        root = self.root / 'plugins' / name
+        if not root.exists():
+            for part in ('.claude-plugin', 'bin', 'hooks'):
+                if (PLUGINS / name / part).is_dir():
+                    shutil.copytree(PLUGINS / name / part, root / part)
+            for script in root.rglob('*.sh'):
+                script.write_text(script.read_text().replace('/usr/local/bin', str(self.root / 'usr-local-bin')))
+        return root
+
     def run_(self, argv, **kw):
         # errors='replace': whoever reads the output as text sees invalid UTF-8 this way
         p = subprocess.run(argv, cwd=self.cwd, env=self.environment(), stdout=subprocess.PIPE,
@@ -156,7 +175,7 @@ class Case(unittest.TestCase):
         return p.returncode, p.stdout
 
     def hook(self, plugin):
-        return self.run_(['/bin/bash', str(PLUGINS / plugin / HOOKS[plugin][0])])[1]
+        return self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])])[1]
 
     def installed(self, plugin):
         return self.home / 'bin' / HOOKS[plugin][1]
@@ -168,11 +187,6 @@ class Case(unittest.TestCase):
         path.write_bytes(program('1.0.0'))
         path.chmod(0o755)
         return path
-
-    def skip_if_found_elsewhere(self, plugin):
-        for name in (HOOKS[plugin][1], plugin):
-            if os.path.exists('/usr/local/bin/' + name):
-                self.skipTest('/usr/local/bin/%s is installed on this machine' % name)
 
     def command(self, output):
         lines = [l for l in output.splitlines() if 'curl -fsSL' in l]
@@ -219,7 +233,6 @@ class PrintedCommands(Case):
         for plugin in ('che-apple-notes-mcp', 'gifthub'):
             for shell in SHELLS:
                 with self.subTest(plugin=plugin, shell=shell[0]):
-                    self.skip_if_found_elsewhere(plugin)
                     shutil.rmtree(self.home / 'bin', ignore_errors=True)
                     rc, out = self.run_(shell + [self.command(self.hook(plugin))])
                     self.assertEqual(rc, 0, out)
@@ -227,7 +240,6 @@ class PrintedCommands(Case):
 
     # spectra-scenario: plugin-binary-install / The binary was found outside the directory of the wrapper / duckdb found in a second directory
     def test_duckdb_found_in_a_second_directory(self):
-        self.skip_if_found_elsewhere('che-duckdb-mcp')
         path = self.install_old('che-duckdb-mcp')
         (self.home / '.local').mkdir()
         path.parent.rename(self.home / '.local' / 'bin')
@@ -330,7 +342,6 @@ class PrintedCommands(Case):
         self.serve(lookup='error')
         for plugin in ('che-apple-notes-mcp', 'gifthub'):
             with self.subTest(plugin=plugin):
-                self.skip_if_found_elsewhere(plugin)
                 shutil.rmtree(self.home / 'bin', ignore_errors=True)
                 said = self.hook(plugin)
                 self.assertIn('/releases/latest/download/', self.command(said))
@@ -375,10 +386,9 @@ class PrintedCommands(Case):
 class OtherInstalls(Case):
     # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / automatic install succeeds and fails visibly
     def test_automatic_install_of_things(self):
-        self.skip_if_found_elsewhere('che-things-mcp')
         path = self.installed('che-things-mcp')
         self.serve(mode='404')
-        hook = ['/bin/bash', str(PLUGINS / 'che-things-mcp' / HOOKS['che-things-mcp'][0])]
+        hook = ['/bin/bash', str(self.plugin('che-things-mcp') / HOOKS['che-things-mcp'][0])]
         p = subprocess.run(hook, cwd=self.cwd, env=self.environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            encoding='utf-8')
         # Claude Code passes on what a SessionStart hook prints on stdout, and only when it ends with status 0

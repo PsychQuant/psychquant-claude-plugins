@@ -35,6 +35,7 @@ MAJOR.MINOR.PATCH
 - [ ] 更新 `description` 如果功能有變化（兩個檔案都要）
 - [ ] 更新 `keywords` 如果有新功能
 - [ ] Commit message 包含版本號（如 `v2.0.0`）
+- [ ] `che-latex-mcp`、`che-pixel-mcp`、`che-svg-mcp`、`che-xcode-mcp`、`che-zotero-mcp` 要換 binary 時，也更新 wrapper 裡的 `DESIRED_VERSION`：這五個 plugin 與 binary 各自編號，wrapper 只裝這裡寫的 release
 
 ### 新增/刪除/重命名 Plugin 時
 

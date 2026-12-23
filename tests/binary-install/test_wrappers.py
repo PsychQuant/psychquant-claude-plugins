@@ -30,6 +30,8 @@ WRAPPERS = {
     'che-xcode-mcp': 'CheXcodeMCP',
     'che-zotero-mcp': 'CheZoteroMCP',
 }
+# the version of their binary is written in the wrapper, because the plugin has numbers of its own (#176)
+NUMBERED_APART = ('che-latex-mcp', 'che-pixel-mcp', 'che-svg-mcp', 'che-xcode-mcp', 'che-zotero-mcp')
 BLOCK = re.compile(r'^# --- Install from a GitHub release ---\n.*?^# --- End of: install from a GitHub release ---\n',
                    re.M | re.S)
 
@@ -40,7 +42,7 @@ def wrapper(plugin):
 
 def wanted(plugin):
     """The version the wrapper asks for."""
-    if plugin == 'che-latex-mcp':
+    if plugin in NUMBERED_APART:
         return re.search(r'^DESIRED_VERSION="(.*)"$', wrapper(plugin).read_text(), re.M).group(1)
     return json.loads((base.PLUGINS / plugin / '.claude-plugin/plugin.json').read_text())['version']
 
@@ -73,7 +75,7 @@ class Case(base.Case):
 
     def start(self, plugin, script=None):
         """Exit status and all output. The messages of a wrapper are on stderr: stdout belongs to the MCP protocol."""
-        p = subprocess.run(['/bin/bash', str(script or wrapper(plugin))], cwd=self.cwd, env=self.environment(),
+        p = subprocess.run(['/bin/bash', str(script or self.plugin(plugin) / 'bin' / wrapper(plugin).name)], cwd=self.cwd, env=self.environment(),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', timeout=60)
         self.assertIn(p.stdout, ('', '1.0.0\n', '2.0.0\n'))
         return p.returncode, p.stderr + p.stdout
@@ -82,7 +84,7 @@ class Case(base.Case):
         return self.log.read_text().split()
 
     def assert_no_api_request(self):
-        self.assertEqual({urlsplit(u).hostname for u in self.urls()}, {'github.com'})
+        self.assertEqual({urlsplit(u)[:2] for u in self.urls()}, {('https', 'github.com')})
 
     def files(self, plugin):
         return sorted(p.name for p in self.path(plugin).parent.iterdir())
@@ -189,13 +191,57 @@ class Installs(Case):
                     self.assert_failure(plugin, installed, 'does not match its published SHA-256')
         self.each(check)
 
+    # spectra-scenario: plugin-binary-install / The plugin and its binary have different version numbers / plugin version 9.9.9
+    def test_plugin_version_9_9_9(self):
+        def check(plugin, installed):
+            (self.plugin(plugin) / '.claude-plugin/plugin.json').write_text('{"version": "9.9.9"}')
+            version = wanted(plugin) if plugin in NUMBERED_APART else '9.9.9'
+            self.serve(tag='v' + version)
+            rc, out = self.start(plugin)
+            self.assertEqual(rc, 0, out)
+            self.assertIn('installed v%s\n' % version, out)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), version)
+        self.each(check)
+
+    # spectra-scenario: plugin-binary-install / A session is older than the installed plugin / old session after an update or a rollback
+    def test_old_session_after_an_update_or_a_rollback(self):
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            marker = self.plugin(plugin) / '.orphaned_at'
+            for version in ('99.0.0', '0.0.1'):
+                self.prepare(plugin, installed)
+                self.sidecar(plugin).write_text(version + '\n')
+                marker.write_text('1766500000000')
+                inode = self.path(plugin).stat().st_ino
+                rc, out = self.start(plugin)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '1.0.0'), out)
+                self.assertIn('(v%s, this session\'s plugin wants v%s)' % (version, wanted(plugin)), out)
+                self.assertEqual(self.urls(), [])
+                self.assertEqual(self.path(plugin).stat().st_ino, inode)
+                self.assertEqual(self.sidecar(plugin).read_text(), version + '\n')
+                # Claude Code removes the mark when the user goes back to this version of the plugin
+                marker.unlink()
+                rc, out = self.start(plugin)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+        self.each(check, installed=(True,))
+
+    # spectra-scenario: plugin-binary-install / A session is older than the installed plugin / old session without a binary
+    def test_old_session_without_a_binary(self):
+        def check(plugin, installed):
+            self.serve(tag='v' + wanted(plugin))
+            (self.plugin(plugin) / '.orphaned_at').write_text('1766500000000')
+            rc, out = self.start(plugin)
+            self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+            self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+        self.each(check, installed=(False,))
 
     # spectra-scenario: plugin-binary-install / The wrapper cannot read which version it needs / unreadable plugin version
     def test_unreadable_plugin_version(self):
         self.serve(tag='v99.0.0')
         def check(plugin, installed):
-            if plugin == 'che-latex-mcp':
-                return                      # its version is written in the wrapper
+            if plugin in NUMBERED_APART:
+                return
             script = self.root / plugin / 'bin' / 'wrapper.sh'
             script.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(wrapper(plugin), script)
@@ -210,8 +256,6 @@ class Installs(Case):
 
     # spectra-scenario: plugin-binary-install / The latex binary is installed elsewhere / latex copy in a second directory
     def test_latex_copy_in_a_second_directory(self):
-        if os.path.exists('/usr/local/bin/che-latex-mcp'):
-            self.skipTest('/usr/local/bin/che-latex-mcp is installed on this machine')
         self.prepare('che-latex-mcp', True)
         (self.home / '.local').mkdir()
         (self.home / 'bin').rename(self.home / '.local' / 'bin')
@@ -271,6 +315,17 @@ class Failures(Case):
             self.assert_failure(plugin, installed, 'does not match its published SHA-256')
         self.each(check)
 
+    # spectra-scenario: plugin-binary-install / The network answers with a page of its own / page in place of the binary
+    def test_page_in_place_of_the_binary(self):
+        for page in ('<!DOCTYPE html>\n<html>log in</html>\n', '\n <html>', '{"message": "blocked"}', '#', ''):
+            def check(plugin, installed):
+                self.serve(mode='page', page=page)
+                self.assert_failure(plugin, installed, 'not a program')
+                self.serve(tag='v' + wanted(plugin))
+                self.assertEqual(self.start(plugin)[1].splitlines()[-1], '2.0.0')
+            with self.subTest(page=page):
+                self.each(check)
+
     # spectra-scenario: plugin-binary-install / A wrapper cannot compute a checksum / shasum does not run
     def test_shasum_does_not_run(self):
         self.tool('shasum', '#!/bin/sh\nexit 2\n')
@@ -327,14 +382,17 @@ class Curlrc(Case):
                 asset = '/releases/download/v99.0.0/' + WRAPPERS[test.PLUGIN]
                 body, status = b'an error page', 404
                 if self.path.endswith('/releases/latest'):
-                    self.send_response(302)
-                    self.send_header('Location', '/releases/tag/v99.0.0')
-                    self.send_header('Content-Length', '0')
-                    return self.end_headers()
-                if self.path.endswith(asset):
-                    body, status = test.release.read_bytes(), 200
-                elif self.path.endswith(asset + '.sha256'):
-                    body, status = test.published.encode(), 200
+                    return self.redirect('/releases/tag/v99.0.0')
+                # GitHub answers with a redirect before it sends the file, and so does this server
+                if self.path.endswith((asset, asset + '.sha256', '/releases/expanded_assets/v99.0.0')):
+                    if not self.path.startswith('/moved/'):
+                        return self.redirect('/moved' + self.path)
+                    if self.path.endswith(asset):
+                        body, status = test.release.read_bytes(), 200
+                    elif self.path.endswith('.sha256') and test.sha_file:
+                        body, status = test.published.encode(), 200
+                    elif '/expanded_assets/' in self.path and not test.sha_file:
+                        body, status = base.page([(WRAPPERS[test.PLUGIN], test.published)], 'v99.0.0').encode(), 200
                 self.send_response(status)
                 self.send_header('Content-Length', str(len(body)))
                 self.send_header('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
@@ -342,6 +400,12 @@ class Curlrc(Case):
                 if self.command == 'GET':
                     self.wfile.write(body)
             do_HEAD = do_GET
+
+            def redirect(self, to):
+                self.send_response(302)
+                self.send_header('Location', to)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
 
             def log_message(self, *args):
                 pass
@@ -352,6 +416,7 @@ class Curlrc(Case):
         self.addCleanup(self.server.shutdown)
         self.address = 'http://127.0.0.1:%d' % self.server.server_port
         self.age = self.root / 'age'
+        self.sha_file = True
         self.tool('shasum', '#!/usr/bin/env python3\nimport os, sys, time\n'
                             'open(%r, "w").write(str(time.time() - os.fstat(0).st_mtime))\n'
                             'os.execv(%r, [%r] + sys.argv[1:])\n' % (str(self.age), shasum, shasum))
@@ -395,6 +460,20 @@ class Curlrc(Case):
                 rc, out = self.start(self.PLUGIN)
                 self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
                 self.assertRegex(out, r'ERROR — the download failed: curl: \(7\)')
+
+    # spectra-scenario: plugin-binary-install / The files of a release are behind a redirect / real curl follows each redirect
+    def test_real_curl_follows_each_redirect(self):
+        for self.sha_file in (True, False):
+            for self.published in (self.sha, '0' * 64):
+                with self.subTest(sha_file=self.sha_file, published=self.published):
+                    self.configure('', self.address)
+                    rc, out = self.start(self.PLUGIN)
+                    if self.published == self.sha:
+                        self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                        self.assertNotIn('not checked', out)
+                    else:
+                        self.assertEqual(rc, 1, out)
+                        self.assertIn('does not match its published SHA-256', out)
 
 
 class Copies(Case):
