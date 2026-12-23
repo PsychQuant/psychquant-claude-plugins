@@ -34,7 +34,7 @@ code:
 ---
 ### Requirement: Text of the project is data
 
-The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.sh` SHALL use file names, settings and the content of the files of the project as data only. No part of them SHALL run as code in Python, AppleScript or bash, and Python SHALL load no module from the project. A file name that starts with a dash SHALL not count as an option. JSON files SHALL be read in UTF-8, UTF-16 and UTF-32, with or without a byte order mark, whatever the locale is. Settings that cannot be read SHALL count as not set.
+The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.sh` SHALL use file names, settings and the content of the files of the project as data only. No part of them SHALL run as code in Python, AppleScript or bash, and Python SHALL load no module from the project. A file name that starts with a dash SHALL not count as an option. JSON files SHALL be read in UTF-8, UTF-16 and UTF-32, with or without a byte order mark. In every locale, a file name in the settings SHALL be the UTF-8 name of the file. Settings that cannot be read SHALL count as not set.
 
 `inbox-daemon.sh` SHALL ask for the messages after the number in the offset file. When the file holds anything else than one whole number of at most 18 digits, the script SHALL start from 0 and say so in its log.
 
@@ -58,7 +58,7 @@ The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.s
 ##### Example: encoding of the files
 
 - **GIVEN** a settings file and the pending file that it names, with Chinese characters in the name and in one of two items, both in UTF-8, in UTF-8 with a byte order mark, in UTF-16, or in UTF-32
-- **WHEN** the hook runs, and `inbox-install.sh` shows the status, in the locale `C`
+- **WHEN** the hook runs, and `inbox-install.sh` shows the status, in the locale `C`, and for UTF-8 also in ISO 8859-1 and Big5
 - **THEN** both name two items
 
 ##### Example: settings that cannot be read
@@ -74,15 +74,15 @@ The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.s
 
 ##### Example: settings reach the background check
 
-- **GIVEN** settings with a numeric group, a repository, a numeric bot user and a member with an apostrophe in the name, in a project that holds a file `json.py`
+- **GIVEN** settings with a numeric group, a repository with a Chinese character in the name, a numeric bot user and a member with an apostrophe in the name, in UTF-8 with the locale ISO 8859-1 or in UTF-16 with the locale `C`, in a project that holds a file `json.py`
 - **WHEN** the background check runs
 - **THEN** the request names all four, and `json.py` does not run
 
 ##### Example: names that start with a dash
 
 - **GIVEN** the settings name `-my offset`, which holds 41, and `-my log`
-- **WHEN** the background check runs
-- **THEN** it asks for the messages from 42, and writes to that log
+- **WHEN** the hook runs 2.5 hours after the last check, and then the background check
+- **THEN** the hook names 2 hours, and the background check asks for the messages from 42 and writes to that log
 
 ##### Example: what the offset file holds
 
