@@ -43,6 +43,7 @@ while i < len(args):
     elif args[i].startswith('https://'): url = args[i]
     i += 1
 open(c['log'], 'a').write(url + '\n')
+open(c['log'] + '.limits', 'a').write('%g %s\n' % (limit, url))
 def fail(code, text):
     if 'S' in flags or 's' not in flags: sys.stderr.write(text + '\n')
     sys.exit(code)
@@ -207,6 +208,17 @@ class PrintedCommands(Case):
                     self.assertEqual(rc, 0, out)
                     self.assertEqual(self.version_of(self.installed(plugin)), '2.0.0')
 
+    # spectra-scenario: plugin-binary-install / The binary was found outside the directory of the wrapper / duckdb found in a second directory
+    def test_duckdb_found_in_a_second_directory(self):
+        self.skip_if_found_elsewhere('che-duckdb-mcp')
+        path = self.install_old('che-duckdb-mcp')
+        (self.home / '.local').mkdir()
+        path.parent.rename(self.home / '.local' / 'bin')
+        rc, out = self.run_(SHELLS[0] + ['umask 077; ' + self.command(self.hook('che-duckdb-mcp'))])
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.version_of(path), '2.0.0')
+        self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+
     # spectra-scenario: plugin-binary-install / The checksum does not match / wrong content is refused
     def test_wrong_content_is_refused(self):
         self.serve(sha_file='0' * 64 + '  asset')
@@ -311,6 +323,12 @@ class PrintedCommands(Case):
                 self.assertEqual(rc, 0, out)
                 self.assertEqual(self.version_of(self.installed(plugin)), '2.0.0')
 
+    @staticmethod
+    def default_signals():
+        # a child inherits ignored signals: SIGINT from a background job, SIGHUP from nohup
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.SIG_DFL)
+
     # spectra-scenario: plugin-binary-install / The user interrupts the download / signal during the download
     def test_signal_during_the_download(self):
         self.serve(mode='stall')
@@ -323,13 +341,17 @@ class PrintedCommands(Case):
                     inode = path.stat().st_ino
                     # a process group of its own: the signal reaches this command and its curl, nothing else
                     p = subprocess.Popen(shell + [command], cwd=self.cwd, env=self.environment(),
-                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                         preexec_fn=self.default_signals)
                     end = time.time() + 20
                     while time.time() < end and not any(f != path and f.stat().st_size for f in path.parent.iterdir()):
                         time.sleep(0.05)
                     self.assertEqual(len(list(path.parent.iterdir())), 2, 'the download did not start')
                     os.killpg(p.pid, sig)
                     self.assertNotEqual(p.wait(timeout=20), 0)
+                    # the outer shell can end before its subshell has removed the file
+                    while time.time() < end and len(list(path.parent.iterdir())) > 1:
+                        time.sleep(0.05)
                     self.assert_untouched(path, inode)
 
     def test_the_checksum_lookup_does_not_use_the_api(self):
@@ -348,13 +370,18 @@ class OtherInstalls(Case):
         self.skip_if_found_elsewhere('che-things-mcp')
         path = self.installed('che-things-mcp')
         self.serve(mode='404')
-        said = self.hook('che-things-mcp')
-        self.assertIn('curl: (22)', said)
-        self.assertIn('❌', said)
+        hook = ['/bin/bash', str(PLUGINS / 'che-things-mcp' / HOOKS['che-things-mcp'][0])]
+        p = subprocess.run(hook, cwd=self.cwd, env=self.environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           encoding='utf-8')
+        # Claude Code passes on what a SessionStart hook prints on stdout, and only when it ends with status 0
+        self.assertEqual((p.returncode, p.stderr), (0, ''))
+        self.assertIn('curl: (22)', p.stdout)
+        self.assertIn('❌', p.stdout)
         self.assertEqual(list(path.parent.iterdir()), [])
         self.serve()
         said = self.hook('che-things-mcp')
         self.assertIn('✅ Installed', said)
+        self.assertNotIn('OK', said)
         self.assertEqual(self.version_of(path), '2.0.0')
         self.assert_only_file(path)
 
@@ -412,6 +439,19 @@ class Hooks(Case):
                 said = self.hook(plugin)
                 self.assertIn('v1.0.0 installed', said)
                 self.assertNotIn('Update:', said)
+
+    # spectra-scenario: plugin-binary-install / The server is slow / checksum requests are limited
+    def test_checksum_requests_are_limited(self):
+        self.serve(sha_file=None)
+        for plugin in HOOKS:
+            with self.subTest(plugin=plugin):
+                self.install_old(plugin)
+                limits = Path(str(self.log) + '.limits')
+                limits.write_text('')
+                self.hook(plugin)
+                asked = [l.split() for l in limits.read_text().splitlines()]
+                asked = [limit for limit, url in asked if url.endswith('.sha256') or '/expanded_assets/' in url]
+                self.assertEqual(asked, ['5', '5'])
 
 
 if __name__ == '__main__':

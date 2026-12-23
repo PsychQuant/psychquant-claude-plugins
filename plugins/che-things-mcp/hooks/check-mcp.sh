@@ -67,7 +67,8 @@ install_binary() {
     echo "📦 Installing $BINARY_NAME..."
     set_release_command "$GITHUB_REPO" "$BINARY_NAME" "$(get_latest_version)" "$INSTALL_PATH"
 
-    if eval "$RELEASE_CMD" 2>&1; then
+    local said
+    if said=$(eval "$RELEASE_CMD" 2>&1); then
         echo "✅ Installed $BINARY_NAME to $INSTALL_PATH$RELEASE_NOTE"
 
         # Register with Claude if not already
@@ -77,12 +78,12 @@ install_binary() {
                 echo "✅ Registered with Claude Code"
             fi
         fi
-        return 0
     else
-        echo "❌ Failed to install $BINARY_NAME (the reason is above)"
+        echo "❌ Failed to install $BINARY_NAME: $said"
         echo "   Manual install: https://github.com/$GITHUB_REPO/releases/latest"
-        return 1
     fi
+    # Claude Code passes on what this hook printed only when it ends with status 0
+    return 0
 }
 
 if [[ "$MCP_FOUND" == "true" ]]; then
