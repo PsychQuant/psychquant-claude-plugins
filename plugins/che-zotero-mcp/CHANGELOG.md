@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The SessionStart hook waits at most 2 seconds for the server to answer the question for its version. The start of the session waited as long as a server that did not end (#200).
+- The SessionStart hook ends a server that is still running 2 seconds after it was asked for its version. The start of the session waited until such a server ended (#200).
 
 ## [1.0.3] - 2026-12-24
 

@@ -8,6 +8,7 @@ then executed, because the defect was in what they do and not in how they look.
 Run: python3 tests/binary-install/test_update_commands.py
 """
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -599,13 +600,15 @@ class Hooks(Case):
                 self.assertEqual(self.version_of(path), '2.0.0')
 
     def with_and_without_timeout(self):
-        """Yields True with the real `timeout` of this system, when it has one, and then False without any."""
+        """Yields True with the real `timeout` of this system, that of macOS first, and then False without any."""
         (self.tools / 'timeout').unlink()
-        real = shutil.which('timeout')
+        real = shutil.which('timeout', path='/usr/bin:/bin:' + os.environ['PATH'])
         if real:
             (self.tools / 'timeout').symlink_to(real)
             yield True
         else:
+            with self.subTest(has_timeout=True):
+                self.skipTest('not tested: this system has no timeout command')
             self.tool('timeout', '')
         self.without_timeout()
         yield False
@@ -629,7 +632,7 @@ class Hooks(Case):
     def test_child_process_and_ignored_signals(self):
         for has_timeout in self.with_and_without_timeout():
             for plugin in HOOKS:
-                for alarm, term in ((signal.SIG_DFL, ''), (signal.SIG_IGN, 'trap "" TERM; ')):
+                for alarm, term in itertools.product((signal.SIG_DFL, signal.SIG_IGN), ('', 'trap "" TERM; ')):
                     with self.subTest(plugin=plugin, has_timeout=has_timeout, alarm=alarm, term=term):
                         self.install_old(plugin, ('#!/bin/sh\n(%sexec sleep 40) &\necho $! >"$HOME/child"\nwait\n' % term).encode())
                         start = time.time()
