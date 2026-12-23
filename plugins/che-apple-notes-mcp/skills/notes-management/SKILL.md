@@ -2,24 +2,21 @@
 name: notes-management
 description: Guide for effective use of che-apple-notes-mcp for macOS Apple Notes management. Use when user asks about Apple Notes, 備忘錄, note taking on Mac, creating/searching/organizing notes.
 allowed-tools:
-  - mcp__che-apple-notes-mcp__list_folders
-  - mcp__che-apple-notes-mcp__create_folder
-  - mcp__che-apple-notes-mcp__update_folder
-  - mcp__che-apple-notes-mcp__delete_folder
-  - mcp__che-apple-notes-mcp__list_notes
-  - mcp__che-apple-notes-mcp__list_notes_quick
-  - mcp__che-apple-notes-mcp__get_note
-  - mcp__che-apple-notes-mcp__create_note
-  - mcp__che-apple-notes-mcp__update_note
-  - mcp__che-apple-notes-mcp__delete_note
-  - mcp__che-apple-notes-mcp__move_note
-  - mcp__che-apple-notes-mcp__search_notes
-  - mcp__che-apple-notes-mcp__create_notes_batch
-  - mcp__che-apple-notes-mcp__move_notes_batch
-  - mcp__che-apple-notes-mcp__delete_notes_batch
-  - mcp__che-apple-notes-mcp__undo
-  - mcp__che-apple-notes-mcp__redo
-  - mcp__che-apple-notes-mcp__undo_history
+  - mcp__plugin_che-apple-notes-mcp_notes__list_folders
+  - mcp__plugin_che-apple-notes-mcp_notes__create_folder
+  - mcp__plugin_che-apple-notes-mcp_notes__update_folder
+  - mcp__plugin_che-apple-notes-mcp_notes__list_notes
+  - mcp__plugin_che-apple-notes-mcp_notes__list_notes_quick
+  - mcp__plugin_che-apple-notes-mcp_notes__get_note
+  - mcp__plugin_che-apple-notes-mcp_notes__create_note
+  - mcp__plugin_che-apple-notes-mcp_notes__update_note
+  - mcp__plugin_che-apple-notes-mcp_notes__move_note
+  - mcp__plugin_che-apple-notes-mcp_notes__search_notes
+  - mcp__plugin_che-apple-notes-mcp_notes__create_notes_batch
+  - mcp__plugin_che-apple-notes-mcp_notes__move_notes_batch
+  - mcp__plugin_che-apple-notes-mcp_notes__undo
+  - mcp__plugin_che-apple-notes-mcp_notes__redo
+  - mcp__plugin_che-apple-notes-mcp_notes__undo_history
 ---
 
 # macOS Apple Notes Management

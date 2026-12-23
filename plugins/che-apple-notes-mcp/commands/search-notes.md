@@ -2,8 +2,8 @@
 name: search-notes
 description: Search Apple Notes by keyword and show matching titles + snippets
 allowed-tools:
-  - mcp__che-apple-notes-mcp__search_notes
-  - mcp__che-apple-notes-mcp__get_note
+  - mcp__plugin_che-apple-notes-mcp_notes__search_notes
+  - mcp__plugin_che-apple-notes-mcp_notes__get_note
 ---
 
 # Search Notes

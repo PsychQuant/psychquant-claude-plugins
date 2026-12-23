@@ -2,7 +2,7 @@
 name: upcoming
 description: Show upcoming scheduled tasks from Things 3
 allowed-tools:
-  - mcp__che-things-mcp__get_upcoming
+  - mcp__plugin_che-things-mcp_things__get_upcoming
 ---
 
 # Upcoming Tasks

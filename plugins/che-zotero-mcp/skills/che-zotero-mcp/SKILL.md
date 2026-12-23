@@ -2,7 +2,51 @@
 name: che-zotero-mcp
 description: Guide for using Zotero MCP tools to manage references, search academic papers, generate citations, and build knowledge graphs. Use when user asks about Zotero, citations, bibliography, literature review, academic search, or knowledge graph.
 allowed-tools:
-  - mcp__che-zotero-mcp__*
+  - mcp__plugin_che-zotero-mcp_zotero__academic_compare_papers
+  - mcp__plugin_che-zotero-mcp_zotero__academic_get_citations
+  - mcp__plugin_che-zotero-mcp_zotero__academic_get_references
+  - mcp__plugin_che-zotero-mcp_zotero__academic_lookup_doi
+  - mcp__plugin_che-zotero-mcp_zotero__academic_search
+  - mcp__plugin_che-zotero-mcp_zotero__academic_search_author
+  - mcp__plugin_che-zotero-mcp_zotero__graph_add_edge
+  - mcp__plugin_che-zotero-mcp_zotero__graph_add_node
+  - mcp__plugin_che-zotero-mcp_zotero__graph_citation_network
+  - mcp__plugin_che-zotero-mcp_zotero__graph_co_author_stats
+  - mcp__plugin_che-zotero-mcp_zotero__graph_community
+  - mcp__plugin_che-zotero-mcp_zotero__graph_import_from_zotero
+  - mcp__plugin_che-zotero-mcp_zotero__graph_neighbors
+  - mcp__plugin_che-zotero-mcp_zotero__graph_query
+  - mcp__plugin_che-zotero-mcp_zotero__graph_save
+  - mcp__plugin_che-zotero-mcp_zotero__graph_shortest_path
+  - mcp__plugin_che-zotero-mcp_zotero__graph_stats
+  - mcp__plugin_che-zotero-mcp_zotero__import_publications_to_zotero
+  - mcp__plugin_che-zotero-mcp_zotero__orcid_get_publications
+  - mcp__plugin_che-zotero-mcp_zotero__resolve_references
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_add_attachment
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_add_item_by_doi
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_add_to_collection
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_build_index
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_create_collection
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_create_item
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_find_duplicates
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_annotations
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_attachments
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_collections
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_config
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_items_in_collection
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_metadata
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_my_publications
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_notes
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_recent
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_tags
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_list_groups
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_normalize_titles
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search_by_doi
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_semantic_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_set_in_my_publications
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_to_apa
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_to_biblatex_apa
 ---
 
 # Zotero MCP — Academic Reference Management

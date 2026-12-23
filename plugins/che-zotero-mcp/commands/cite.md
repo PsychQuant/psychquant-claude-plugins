@@ -3,11 +3,11 @@ name: cite
 description: Generate APA or BibLaTeX citation from Zotero items
 argument-hint: [search term or DOI]
 allowed-tools:
-  - mcp__che-zotero-mcp__zotero_search
-  - mcp__che-zotero-mcp__zotero_search_by_doi
-  - mcp__che-zotero-mcp__zotero_to_apa
-  - mcp__che-zotero-mcp__zotero_to_biblatex_apa
-  - mcp__che-zotero-mcp__zotero_get_metadata
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search_by_doi
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_to_apa
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_to_biblatex_apa
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_metadata
 ---
 
 # Generate Citation
