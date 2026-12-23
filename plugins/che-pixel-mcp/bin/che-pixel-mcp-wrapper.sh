@@ -143,7 +143,7 @@ elif [[ -n "$DESIRED_VERSION" ]] && [[ "$INSTALLED_VERSION" != "$DESIRED_VERSION
     # Claude Code marks the directory of a plugin version that an update or a rollback has replaced. A session from
     # before keeps running this wrapper from there: the binary belongs to the version that is installed now (#181).
     if [[ -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
-        echo "$BINARY_NAME: another version of the plugin was installed after this session started — starting the binary as it is (v${INSTALLED_VERSION:-unknown}, this session's plugin wants v$DESIRED_VERSION)" >&2
+        echo "$BINARY_NAME: this session runs a copy of the plugin that is no longer the installed one — starting the binary as it is (v${INSTALLED_VERSION:-unknown}, this session's plugin wants v$DESIRED_VERSION)" >&2
     else
         NEED_DOWNLOAD=true
         REASON="plugin wants v${DESIRED_VERSION}, installed is v${INSTALLED_VERSION:-unknown}"

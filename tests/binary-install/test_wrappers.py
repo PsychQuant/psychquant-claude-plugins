@@ -6,6 +6,7 @@ downloaded and the real ~/bin is never read or written.
 
 Run: python3 tests/binary-install/test_wrappers.py
 """
+import hashlib
 import http.server
 import json
 import os
@@ -215,6 +216,7 @@ class Installs(Case):
                 inode = self.path(plugin).stat().st_ino
                 rc, out = self.start(plugin)
                 self.assertEqual((rc, out.splitlines()[-1]), (0, '1.0.0'), out)
+                self.assertIn('no longer the installed one', out)
                 self.assertIn('(v%s, this session\'s plugin wants v%s)' % (version, wanted(plugin)), out)
                 self.assertEqual(self.urls(), [])
                 self.assertEqual(self.path(plugin).stat().st_ino, inode)
@@ -326,6 +328,21 @@ class Failures(Case):
             with self.subTest(page=page):
                 self.each(check)
 
+    # spectra-scenario: plugin-binary-install / The release is a Mach-O file / both kinds of Mach-O file are installed
+    def test_both_kinds_of_mach_o_file_are_installed(self):
+        for magic in ('cafebabe', 'cffaedfe'):              # for several processors, and for one
+            data = bytes.fromhex(magic) + bytes(60)         # enough for the check, but it does not run
+            self.release.write_bytes(data)
+            self.sha = hashlib.sha256(data).hexdigest()
+            def check(plugin, installed):
+                self.serve(tag='v' + wanted(plugin))
+                out = self.start(plugin)[1]
+                self.assertIn('installed v%s\n' % wanted(plugin), out)
+                self.assertEqual(self.path(plugin).read_bytes(), data)
+                self.assertEqual(self.sidecar(plugin).read_text().strip(), wanted(plugin))
+            with self.subTest(magic=magic):
+                self.each(check)
+
     # spectra-scenario: plugin-binary-install / A wrapper cannot compute a checksum / shasum does not run
     def test_shasum_does_not_run(self):
         self.tool('shasum', '#!/bin/sh\nexit 2\n')
@@ -381,12 +398,16 @@ class Curlrc(Case):
             def do_GET(self):
                 asset = '/releases/download/v99.0.0/' + WRAPPERS[test.PLUGIN]
                 body, status = b'an error page', 404
-                if self.path.endswith('/releases/latest'):
+                if test.login_page:                 # a network that answers every request itself
+                    body, status = b'<!DOCTYPE html>\n<html>log in</html>\n', 200
+                elif self.path.endswith('/releases/latest'):
                     return self.redirect('/releases/tag/v99.0.0')
                 # GitHub answers with a redirect before it sends the file, and so does this server
-                if self.path.endswith((asset, asset + '.sha256', '/releases/expanded_assets/v99.0.0')):
+                for known in (asset, asset + '.sha256', '/releases/expanded_assets/v99.0.0'):
+                    if test.login_page or not self.path.endswith(known):
+                        continue
                     if not self.path.startswith('/moved/'):
-                        return self.redirect('/moved' + self.path)
+                        return self.redirect('/moved' + known)
                     if self.path.endswith(asset):
                         body, status = test.release.read_bytes(), 200
                     elif self.path.endswith('.sha256') and test.sha_file:
@@ -417,6 +438,7 @@ class Curlrc(Case):
         self.address = 'http://127.0.0.1:%d' % self.server.server_port
         self.age = self.root / 'age'
         self.sha_file = True
+        self.login_page = False
         self.tool('shasum', '#!/usr/bin/env python3\nimport os, sys, time\n'
                             'open(%r, "w").write(str(time.time() - os.fstat(0).st_mtime))\n'
                             'os.execv(%r, [%r] + sys.argv[1:])\n' % (str(self.age), shasum, shasum))
@@ -474,6 +496,18 @@ class Curlrc(Case):
                     else:
                         self.assertEqual(rc, 1, out)
                         self.assertIn('does not match its published SHA-256', out)
+
+
+    # spectra-scenario: plugin-binary-install / The network answers with a page of its own / page for the real curl
+    def test_page_for_the_real_curl(self):
+        for everywhere in (True, False):            # or only in place of the file of the latest release
+            with self.subTest(everywhere=everywhere):
+                self.login_page, self.sha_file, self.published = everywhere, True, ''
+                self.release.write_bytes(b'<!DOCTYPE html>\n<html>log in</html>\n')
+                self.configure('', self.address)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
+                self.assertIn('not a program', out)
 
 
 class Copies(Case):
