@@ -398,13 +398,30 @@ class TwoPrograms(Case):
     """agent-cacher installs the command cacher and the server cacher-mcp, and starts the server."""
     PLUGIN, NAMES = 'agent-cacher', ('cacher', 'cacher-mcp')
 
+    def setUp(self):
+        super().setUp()
+        self.ran = self.root / 'ran'
+        self.release.write_bytes(self.program('2.0.0'))
+        self.sha = hashlib.sha256(self.program('2.0.0')).hexdigest()
+        self.serve()
+
+    def program(self, version):
+        """Like base.program, and writes down under which name it ran."""
+        return base.program(version) + ('echo "${0##*/}" >>"%s"\n' % self.ran).encode()
+
+    def start(self, plugin, script=None):
+        self.ran.write_text('')
+        rc, out = super().start(plugin, script)
+        self.assertEqual(self.ran.read_text(), 'cacher-mcp\n' if rc == 0 else '', out)      # the server, never the command
+        return rc, out
+
     def put(self, *names):
         """Version 1.0.0 of these, recorded as 0.0.1, and nothing else in ~/bin. Returns their inodes."""
         shutil.rmtree(self.home / 'bin', ignore_errors=True)
         (self.home / 'bin').mkdir()
         self.log.write_text('')
         for name in names:
-            (self.home / 'bin' / name).write_bytes(base.program('1.0.0'))
+            (self.home / 'bin' / name).write_bytes(self.program('1.0.0'))
             (self.home / 'bin' / name).chmod(0o755)
             (self.home / 'bin' / ('.%s.version' % name)).write_text('0.0.1\n')
         return self.inodes()
@@ -454,6 +471,28 @@ class TwoPrograms(Case):
                     self.assertEqual(self.state(), {n: ('1.0.0', '0.0.1') for n in names})
                     self.assertEqual(len(self.everything()), 2 * len(names))
 
+    # spectra-scenario: plugin-binary-install / A plugin has two programs / one program cannot be downloaded
+    def test_one_program_cannot_be_downloaded(self):
+        want = wanted(self.PLUGIN)
+        self.serve(tag='v' + want)
+        self.tool('other-curl', base.FAKE_CURL)
+        for failing in self.NAMES:
+            self.tool('curl', '#!/bin/sh\ncase "$*" in */%s-arm64-macos*) echo "curl: (18) cut" >&2; exit 18;; esac\n'
+                              'exec other-curl "$@"\n' % failing)
+            for names in ((), self.NAMES):
+                with self.subTest(failing=failing, installed=names):
+                    before = self.put(*names)
+                    rc, out = self.start(self.PLUGIN)
+                    state = {n: ('2.0.0', want) for n in self.NAMES if n != failing}
+                    if names:
+                        state[failing] = ('1.0.0', '0.0.1')
+                        self.assertEqual(self.inodes()[failing], before[failing])
+                    self.assertEqual(self.state(), state)
+                    self.assertEqual(rc, 0 if 'cacher-mcp' in state else 1, out)
+                    if rc == 0:
+                        self.assertEqual(out.splitlines()[-1], state['cacher-mcp'][0], out)
+                    self.assertRegex(out, r'(?m)^%s: (WARNING|ERROR) — .*curl: \(18\)' % failing)
+
     # spectra-scenario: plugin-binary-install / A plugin has two programs / old session with two programs
     def test_old_session_with_two_programs(self):
         self.serve(tag='v' + wanted(self.PLUGIN))
@@ -462,6 +501,10 @@ class TwoPrograms(Case):
         rc, out = self.start(self.PLUGIN)
         self.assertEqual((rc, out.splitlines()[-1], self.urls(), self.inodes()), (0, '1.0.0', [], before), out)
         self.assertEqual(out.count('no longer the installed one'), 2)
+        self.put()                          # what is missing is installed in an old session too
+        rc, out = self.start(self.PLUGIN)
+        self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+        self.assertEqual(self.state(), {n: ('2.0.0', wanted(self.PLUGIN)) for n in self.NAMES})
 
 
 class LocalServer(Case):
