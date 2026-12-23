@@ -1,7 +1,7 @@
 ---
 description: 對整個目錄的 PDF 跑 OCR pipeline (split → parallel OCR → merge),idempotent + resume-able
 argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr] [--resume]
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh:*, ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-tunnel.sh:*, pdftoppm:*, macdoc:*, find:*, xargs:*, lsof:*, kill:*, ssh:*, curl:*, mkdir:*, cat:*, sort:*, awk:*), Read, Write, Glob
+allowed-tools: Read, Write, Glob
 ---
 
 # /batch-ocr

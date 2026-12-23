@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `gfh-status` and `gfh-import` no longer pre-approve every Bash command. Claude Code asks before `gws`, `gfh link` and `gfh pull`. (#147)
+
 ### Fixed
 
 - SessionStart hook 詢問 `gfh` 的版本，2 秒後 `gfh` 還在跑就結束它。原本 session 會等到它自己結束 (#200)。

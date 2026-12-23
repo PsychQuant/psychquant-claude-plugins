@@ -6,7 +6,7 @@ description: |
   "launch app on iPad", "kill app on device", "reset permissions",
   or needs to manage TCC permissions for Screen Recording/Accessibility.
 allowed-tools:
-  - Bash
+  - Bash(xcrun xctrace list devices)
   - Read
   - AskUserQuestion
 ---

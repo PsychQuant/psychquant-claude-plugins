@@ -6,7 +6,7 @@ description: |
   resume from interruption. Trigger when user says "batch OCR", "OCR all the PDFs in
   this folder", "do OCR on 50+ PDFs", "transcript exam OCR", or invokes /batch-ocr.
 argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr]
-allowed-tools: Bash, Read, Write, Edit, Grep, Glob, TaskCreate, TaskUpdate, TaskList
+allowed-tools: Read, Write, Edit, Grep, Glob, TaskCreate, TaskUpdate, TaskList
 ---
 
 # batch-ocr — Folder-level OCR pipeline

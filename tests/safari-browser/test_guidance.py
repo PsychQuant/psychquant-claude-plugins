@@ -73,8 +73,6 @@ class PackagingTests(unittest.TestCase):
         self.assertLessEqual(len(description), 200)
         self.assertIn('Safari', description)
         self.assertIn('Google Forms', description)
-        self.assertIn('Bash(safari-browser:*)', front)
-        self.assertIn('Bash(safari-browser *)', front)
         self.assertEqual(re.findall(r'^## (.*)$', body, re.M),
                          ['When to use', 'Preconditions', 'Steps', 'Error handling', 'Verification', 'Gotchas'])
         for section in re.split(r'^## .*$', body, flags=re.M)[1:]:
@@ -89,10 +87,29 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(entry['description'], plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
 
-    def test_main_skill_does_not_expand_automatic_tool_grants(self):
-        front = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('---', 2)[1]
-        permissions = re.findall(r'^  - (Bash\(.*\))$', front, re.M)
-        self.assertEqual(permissions, ['Bash(safari-browser:*)', 'Bash(safari-browser *)'])
+    # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
+    def test_each_subcommand_has_a_rule_or_is_asked_for(self):
+        asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
+                'daemon', 'mcp'}
+        name = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
+        skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
+        granted, used = {}, {}
+        for skill, (front, body) in skills.items():
+            rules = [line for line in re.findall(r'^  - (.*)$', front, re.M) if 'Bash' in line]
+            for rule in rules:
+                self.assertRegex(rule, rf'^Bash\(safari-browser (?:{name}) \*\)$', skill)
+            granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
+            self.assertEqual(granted[skill] & (asks | {'pdf-cache'}), set(), skill)
+            # Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose.
+            spans = re.findall(r'(?<!`)(`{1,2})(?!`)(.+?)(?<!`)\1(?!`)', body, re.S)
+            inline = [span.replace('\n', ' ') for _, span in spans]
+            used[skill] = set(re.findall(rf'safari-browser +({name})', '\n'.join(code_blocks(body) + inline))) - asks
+        for skill in skills:
+            with self.subTest(skill=skill):
+                if skill == 'safari-browser':                           # it may have rules for more than it shows
+                    self.assertEqual({one for one in used[skill] if not {one, one.split()[0]} & granted[skill]}, set())
+                else:                                                   # a playbook has a rule for each step, and no other
+                    self.assertEqual(granted[skill], used[skill])
 
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'

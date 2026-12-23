@@ -7,7 +7,8 @@ description: |
   "developer.apple.com 設定", or needs to configure Apple OAuth for Supabase/web apps.
   Also handles JWT client secret generation from .p8 keys.
 allowed-tools:
-  - Bash
+  - Bash(defaults read com.apple.dt.Xcode IDEProvisioningTeams)
+  - Bash(security find-identity -v -p codesigning)
   - Read
   - Write
   - AskUserQuestion

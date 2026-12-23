@@ -1,0 +1,105 @@
+"""Which Bash commands the skills and commands of the plugins run without asking the user (#147).
+
+`allowed-tools` lets Claude run a command without a permission prompt. A rule that is too wide (`Bash`, `Bash(npm *)`)
+lets it run any program. So every Bash rule under plugins/ must be in REVIEWED. Before you add one, check that no
+argument of the command can run another program, or write a file to a place of the caller's choice. If one can, leave
+the rule out: Claude Code then asks the user. The same goes for a program of the plugin.
+
+Run: python3 tests/repo/test_allowed_tools.py
+"""
+import itertools
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+READS = 'only reads and prints; Claude Code checks a redirection to a file on its own'
+IN_SAFARI = 'acts in Safari, as the user who asked for it; writes no file and runs no program on this Mac'
+FIXED = 'one fixed command that only prints'
+REVIEWED = {
+    **dict.fromkeys(('cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'tr *', 'wc *'), READS),
+    'mkdir *': 'makes empty directories; Claude Code asks for one outside the project',
+    **{f'safari-browser {name} *': IN_SAFARI for name in (
+        'back', 'bookmarks', 'check', 'click', 'close', 'cloud-tabs', 'console', 'cookies', 'dblclick', 'dialog',
+        'dialog list', 'documents', 'downloads', 'drag', 'errors', 'fill', 'find', 'focus', 'forward', 'get',
+        'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
+        'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
+    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build output there for Dropbox',
+    'defaults read com.apple.dt.Xcode IDEProvisioningTeams': FIXED,
+    'security find-identity -v -p codesigning': FIXED,
+    'xcrun xctrace list devices': FIXED,
+    '~/bin/gfh version': FIXED,
+}
+# The rules that mcp-tcc had when this test was written. They were not narrowed here: other changes to that plugin are
+# open (#169). `codesign -d --entitlements` can write a file, see #147.
+MCP_TCC = {'/usr/bin/log show *', 'codesign -d --entitlements *', 'codesign -dv *', 'git status *', 'grep *', 'ls *',
+           'otool -s *', 'pgrep *', 'plutil -p *', 'ps *', 'sqlite3 -readonly -safe *', 'sw_vers *'}
+
+
+def bash_rules(text):
+    """The Bash rules in the front matter of one file, whatever way of writing a list it uses. '' is plain `Bash`."""
+    front = re.match(r'\ufeff?---[ \t]*\n(.*?)\n---[ \t]*(\n|$)', text.replace('\r\n', '\n'), re.S)
+    field = re.search(r'^["\']?allowed-tools["\']?[ \t]*:((?:(?!^["\']?[\w-]+["\']?[ \t]*:).*\n?)*)',     # up to the next key
+                      front[1] if front else '', re.M)
+    value = re.sub(r'(^|\s)#.*', '', field[1]) if field else ''
+    rules = [rule or '' for rule in re.findall(r'(?<![\w-])Bash(?![\w-])(?:\(([^)]*)\))?', value)]
+    return [re.sub(r':\*$', ' *', rule) for rule in rules]          # at the end, `:*` means the same as ` *`
+
+
+def not_reviewed(root, names):
+    return [(name, rule) for name in names for rule in bash_rules((root / name).read_text(encoding='utf-8'))
+            if rule not in REVIEWED and not (name.startswith('plugins/mcp-tcc/') and rule in MCP_TCC)]
+
+
+class AllowedToolsTestCase(unittest.TestCase):
+    def setUp(self):
+        found = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', 'plugins'],
+                               cwd=ROOT, capture_output=True, text=True, check=True).stdout.split('\0')
+        self.names = [name for name in found if name.endswith('.md') and (ROOT / name).is_file()]
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a Bash command / rule in this repository
+    def test_every_bash_rule_is_reviewed(self):
+        self.assertGreater(sum(len(bash_rules((ROOT / name).read_text(encoding='utf-8'))) for name in self.names), 20)
+        self.assertEqual(not_reviewed(ROOT, self.names), [])
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a Bash command / rules that fail
+    def test_a_rule_that_is_not_reviewed_is_found(self):
+        rules = ('Bash', 'Bash(*)', 'Bash(:*)', 'Bash(npm:*)', 'Bash(sed *)', 'Bash(git *)', 'Bash(safari-browser *)',
+                 'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(codesign -dv *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)')
+        forms = ('%s', 'Read, %s', 'Read %s', '"%s"', "'Read, %s'", '[Read, %s]', '[Read,\n"%s"]', '\n  - Read\n  - %s',
+                 '\n- %s', '\n  - "%s"\n  - Read', '\n\n  - %s', '\n  # Bash\n  - %s', '>\n  Read,\n  %s')
+        with tempfile.TemporaryDirectory() as tmp:
+            for rule, form, end in itertools.product(rules, forms, ('\n', '\r\n')):
+                with self.subTest(rule=rule, form=form, end=end):
+                    text = f'---\nname: x\nallowed-tools: {form % rule}\nmodel: haiku\n---\nBody\n'
+                    (Path(tmp) / 'x.md').write_bytes(text.replace('\n', end).encode())
+                    self.assertEqual(len(not_reviewed(Path(tmp), ['x.md'])), 1)
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a Bash command / text that is no rule
+    def test_other_text_is_no_rule(self):
+        for text in ('Bash', '---\ndescription: Bash\n---\nallowed-tools: Bash\n',
+                     '---\nallowed-tools: Read, BashOutput\ndescription: Bash\n---\n',
+                     '---\nallowed-tools:\n  - Read  # not Bash\n---\n'):
+            with self.subTest(text=text):
+                self.assertEqual(bash_rules(text), [])
+
+    # spectra-scenario: skill-bash-preapproval / A skill pre-approves a program of its plugin / rule and command agree
+    def test_the_rule_for_a_program_of_the_plugin_is_the_command_in_the_text(self):
+        seen = 0
+        for name in self.names:
+            text = (ROOT / name).read_text(encoding='utf-8')
+            for rule in bash_rules(text):
+                if '${CLAUDE_PLUGIN_ROOT}' in rule:
+                    seen += 1
+                    with self.subTest(name=name, rule=rule):
+                        program = Path(*Path(name).parts[:2], re.search(r'\$\{CLAUDE_PLUGIN_ROOT\}/([^"\s]+)', rule)[1])
+                        self.assertTrue(os.access(ROOT / program, os.X_OK), program)
+                        self.assertIn('\n' + rule.removesuffix('*'), text.replace('\r\n', '\n'))
+        self.assertGreater(seen, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

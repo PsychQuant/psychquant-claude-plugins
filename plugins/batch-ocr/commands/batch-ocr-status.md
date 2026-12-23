@@ -1,7 +1,7 @@
 ---
 description: 顯示最近一次或指定 batch-ocr session 的進度統計 (success/failure/skip/ETA)
 argument-hint: "[session-id]  # 留白 = 最近一次 session"
-allowed-tools: Bash(ls:*, sort:*, head:*, wc:*, awk:*, find:*, cat:*, date:*), Read, Glob
+allowed-tools: Read, Glob
 ---
 
 # /batch-ocr-status
