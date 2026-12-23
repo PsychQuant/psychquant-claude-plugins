@@ -47,14 +47,17 @@ while i < len(args):
 url = urls[0] if urls else ''
 open(c['log'], 'a').write(''.join(u + '\n' for u in urls))
 open(c['log'] + '.limits', 'a').write('%g %s %g\n' % (limit, url, connect))
+def status_line(status):
+    if '-w' in args: sys.stdout.write(args[args.index('-w') + 1].replace('\\n', '\n').replace('%{http_code}', status))
+    sys.stdout.flush()
 def fail(code, text):
     if 'S' in flags or 's' not in flags: sys.stderr.write(text + '\n')
-    if '-w' in args: print('\n000')
+    status_line('000')
     sys.exit(code)
 def send(data, status=200):
     if out: open(out, 'wb').write(data)      # like curl: an existing file keeps its inode
     else: sys.stdout.buffer.write(data)
-    if '-w' in args: print('\n%d' % status)
+    status_line(str(status))
 def refuse(status):
     if 'f' in flags:
         fail(22, 'curl: (22) The requested URL returned error: %d' % status)
@@ -175,21 +178,22 @@ class Case(unittest.TestCase):
         return p.returncode, p.stdout
 
     def hook(self, plugin):
-        return self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])])[1]
+        return self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])],
+                         input='{"hook_event_name": "SessionStart"}\n')[1]
 
     def installed(self, plugin):
         return self.home / 'bin' / HOOKS[plugin][1]
 
-    def install_old(self, plugin):
+    def install_old(self, plugin, content=program('1.0.0')):
         path = self.installed(plugin)
         shutil.rmtree(path.parent, ignore_errors=True)
         path.parent.mkdir()
-        path.write_bytes(program('1.0.0'))
+        path.write_bytes(content)
         path.chmod(0o755)
         return path
 
     def command(self, output):
-        lines = [l for l in output.splitlines() if 'curl -fsSL' in l]
+        lines = [l for l in output.splitlines() if 'curl -sSL' in l]
         self.assertEqual(len(lines), 1, output)
         return re.sub(r'^.*?(Update|Install): ', '', lines[0]).strip()
 
@@ -288,9 +292,40 @@ class PrintedCommands(Case):
         self.serve(mode='404')
         def check(path, inode, rc, out):
             self.assertNotEqual(rc, 0, out)
-            self.assertIn('curl: (22)', out)
+            self.assertIn('the download failed: HTTP 404', out)
             self.assert_untouched(path, inode)
         self.each_update(check)
+
+    # spectra-scenario: plugin-binary-install / A page comes in place of an unchecked download / page for a printed command
+    def test_page_for_a_printed_command(self):
+        for text in ('<!DOCTYPE html>\n<html>log in</html>\n', ' ca fe ba be', ''):
+            def check(plugin, shell):
+                path = self.install_old(plugin)
+                inode = path.stat().st_ino
+                self.serve(sha_file=None)
+                command = self.command(self.hook(plugin))
+                self.serve(mode='page', page=text)
+                rc, out = self.run_(shell + [command])
+                self.assertNotEqual(rc, 0, out)
+                self.assertIn('the download is not a program', out)
+                self.assert_untouched(path, inode)
+            for plugin in HOOKS:
+                for shell in SHELLS:
+                    with self.subTest(text=text, plugin=plugin, shell=shell[0]):
+                        check(plugin, shell)
+
+    # spectra-scenario: plugin-binary-install / A page comes in place of an unchecked download / both kinds of Mach-O file from a printed command
+    def test_both_kinds_of_mach_o_file_from_a_printed_command(self):
+        for magic in ('cafebabe', 'cffaedfe'):              # for several processors, and for one
+            data = bytes.fromhex(magic) + bytes(60)         # enough for the check, but it does not run
+            self.release.write_bytes(data)
+            self.serve(sha_file=None)
+            for plugin in HOOKS:
+                for shell in SHELLS:
+                    with self.subTest(magic=magic, plugin=plugin, shell=shell[0]):
+                        path = self.install_old(plugin)
+                        rc, out = self.run_(shell + [self.command(self.hook(plugin))])
+                        self.assertEqual((rc, path.read_bytes()), (0, data), out)
 
     # spectra-scenario: plugin-binary-install / The transfer stops part-way / download is cut off
     def test_download_is_cut_off(self):
@@ -393,7 +428,7 @@ class OtherInstalls(Case):
                            encoding='utf-8')
         # Claude Code passes on what a SessionStart hook prints on stdout, and only when it ends with status 0
         self.assertEqual((p.returncode, p.stderr), (0, ''))
-        self.assertIn('curl: (22)', p.stdout)
+        self.assertIn('HTTP 404', p.stdout)
         self.assertIn('❌', p.stdout)
         self.assertEqual(list(path.parent.iterdir()), [])
         self.serve()
@@ -402,6 +437,14 @@ class OtherInstalls(Case):
         self.assertNotIn('OK', said)
         self.assertEqual(self.version_of(path), '2.0.0')
         self.assert_only_file(path)
+
+    # spectra-scenario: plugin-binary-install / Automatic install of che-things-mcp / automatic install on a network with a login page
+    def test_automatic_install_on_a_network_with_a_login_page(self):
+        self.serve(mode='page', page='<html>log in</html>')
+        said = self.hook('che-things-mcp')
+        self.assertIn('❌', said)
+        self.assertIn('not a program', said)
+        self.assertEqual(list(self.installed('che-things-mcp').parent.iterdir()), [])
 
     # spectra-scenario: plugin-binary-install / Development install of gfh / development install replaces the inode
     def test_development_install_of_gfh(self):
@@ -433,13 +476,58 @@ class OtherInstalls(Case):
 class Hooks(Case):
     # spectra-scenario: plugin-binary-install / One copy is changed alone / five identical copies
     def test_five_identical_copies(self):
-        copies = {}
-        for plugin, (hook, _) in HOOKS.items():
-            found = re.findall(r'^set_release_command\(\) \{\n.*?^\}\n', (PLUGINS / plugin / hook).read_text(),
-                               re.M | re.S)
-            self.assertEqual(len(found), 1, plugin)
-            copies[plugin] = found[0]
-        self.assertEqual(len(set(copies.values())), 1, 'set_release_command differs between the hooks')
+        for name in ('latest_version', 'is_newer', 'set_release_command'):
+            copies = {}
+            for plugin, (hook, _) in HOOKS.items():
+                found = re.findall(r'^%s\(\) \{\n.*?^\}\n' % name, (PLUGINS / plugin / hook).read_text(), re.M | re.S)
+                self.assertEqual(len(found), 1, plugin)
+                copies[plugin] = found[0]
+            self.assertEqual(len(set(copies.values())), 1, name + ' differs between the hooks')
+
+    # spectra-scenario: plugin-binary-install / The latest release is older than the installed version / installed version is newer
+    def test_installed_version_is_newer(self):
+        for installed, latest, newer in (('0.4.0', '0.3.0', False), ('2.10.0', '2.9.0', False), ('2.0.0', '2.0.0', False),
+                                         ('2.9.0', '2.10.0', True)):
+            self.serve(tag='v' + latest)
+            for plugin in HOOKS:
+                with self.subTest(plugin=plugin, installed=installed, latest=latest):
+                    self.install_old(plugin, program(installed))
+                    said = self.hook(plugin)
+                    if newer:
+                        self.assertIn(' → v%s available' % latest, said)
+                        self.assertIn('/releases/download/v2.10.0/', self.command(said))
+                    else:
+                        self.assert_no_update(plugin, installed)
+                        self.assertEqual(installed == latest and plugin in ('che-apple-notes-mcp', 'che-things-mcp'),
+                                         '(latest)' in said)
+
+    # spectra-scenario: plugin-binary-install / The installed program does not report a version / server that answers with an error
+    def test_server_that_answers_with_an_error(self):
+        answer = '#!/bin/sh\ncat >/dev/null\necho \'{"error":{"code":-32700},"jsonrpc":"2.0"}\'\n'
+        for plugin in HOOKS:
+            if plugin == 'gifthub':
+                continue
+            with self.subTest(plugin=plugin):
+                self.install_old(plugin, answer.encode())
+                said = self.hook(plugin)
+                self.assertNotIn('curl', said)
+                self.assertNotIn('available', said)
+                self.assertNotIn('jsonrpc', said)
+
+    # spectra-scenario: plugin-binary-install / The installed program does not report a version / broken gfh
+    def test_broken_gfh(self):
+        for lookup in ('ok', 'error'):
+            for broken in (b'#!/bin/sh\nkill -KILL $$\n', b'#!/bin/sh\nexit 1\n', b'<html>', b''):
+                with self.subTest(lookup=lookup, broken=broken):
+                    self.serve(lookup=lookup)
+                    path = self.install_old('gifthub', broken)
+                    said = self.hook('gifthub')
+                    self.assertIn('gfh may be broken', said)
+                    self.assertNotIn('unknown', said)
+                    self.assertEqual('not checked' in said, lookup == 'error')
+                    rc, out = self.run_(SHELLS[0] + [self.command(said)])
+                    self.assertEqual(rc, 0, out)
+                    self.assertEqual(self.version_of(path), '2.0.0')
 
     # spectra-scenario: plugin-binary-install / The repository was renamed or transferred / transferred repository
     def test_transferred_repository(self):
@@ -462,15 +550,15 @@ class Hooks(Case):
                     self.assertTrue(asked)
                     self.assertFalse([u for u in asked if not u.startswith('https://github.com/')], asked)
 
-    def assert_no_update(self, plugin):
+    def assert_no_update(self, plugin, version='1.0.0'):
         """An installed binary and no latest version: no command, and three hooks name the installed version."""
         said = self.hook(plugin)
         self.assertNotIn('curl', said)
         self.assertNotIn('available', said)
         if plugin == 'gifthub':
-            self.assertIn('gfh v1.0.0 ', said)
+            self.assertIn('gfh v%s ' % version, said)
         elif plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
-            self.assertIn('v1.0.0 installed', said)
+            self.assertRegex(said, r'v%s (installed|\(latest\))' % re.escape(version))
 
     # spectra-scenario: plugin-binary-install / The server is slow / lookup takes 7 seconds
     def test_lookup_takes_7_seconds(self):
