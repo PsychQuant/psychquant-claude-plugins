@@ -89,11 +89,11 @@ create_note(
 
 | Task | Tool | Key params |
 |------|------|------------|
-| List | `list_notes` | folder, folder_id, account, pinned, locked, include_body, limit, sort |
+| List | `list_notes` | folder, folder_id, account, pinned, locked, include_body, limit, sort; created_after, created_before, modified_after, modified_before (with a time and a time zone, for example `2030-01-01T00:00:00Z`; anything else is an error) |
 | Get | `get_note` | id |
 | Create | `create_note` | title, body_text XOR body_html, folder?, account? |
 | Update | `update_note` | id, title?, body_text? / body_html? (a body alone keeps the title; to change it, give `title`) |
-| Delete | `delete_note` | id |
+| Delete | `delete_note` | id (`deleted: false` with a `reason`: the note is in Recently Deleted; another `delete_note` deletes it permanently) |
 | Move | `move_note` | id, folder, account? |
 
 ### Batch (one call for many notes)

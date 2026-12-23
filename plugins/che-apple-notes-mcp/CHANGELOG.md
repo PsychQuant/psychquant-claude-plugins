@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+### Changed
+- Uses CheAppleNotesMCP 0.5.0. A list or an object for an argument that has to be text, and a date filter that cannot be read, are errors now. `delete_note` can answer `deleted: false` with a `reason`. See the [release notes](https://github.com/PsychQuant/che-apple-notes-mcp/releases/tag/v0.5.0).
+- The skill says how the date filters of `list_notes` have to be written, and what `deleted: false` means.
+
+### Fixed
+- A session that was open while the plugin was updated no longer puts the old binary back. This works for sessions that start with this version or a later one. (#181)
+- The wrapper no longer installs a page that a network sends in place of the download, such as a login page. (#179)
+- The session start offers an update only when the release is newer. For some minutes after a release it could offer the older version. (#180)
+- The install command that the session start shows works with settings such as `fail-with-body` and `no-clobber` in `~/.curlrc`. (#175)
+
 ## [0.4.0] - 2026-12-23
 
 ### Changed
