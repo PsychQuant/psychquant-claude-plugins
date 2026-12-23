@@ -5,6 +5,14 @@ BINARY_NAME="CheZoteroMCP"
 KEYCHAIN_ACCOUNT="che-zotero-mcp"
 REPO="kiki830621/che-zotero-mcp"
 
+# Prints the latest version of repository $1, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170)
+latest_version() {
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 5 "https://github.com/$1/releases/latest" 2>/dev/null |
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
 # It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
 # macOS then kills every server started from it while an older one runs (#171).
@@ -44,8 +52,7 @@ done
 if [[ "$FOUND" == "true" ]]; then
     # Check for updates
     LOCAL_VERSION=$("$loc" --version 2>/dev/null || echo "unknown")
-    LATEST=$(curl -sL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
-        | grep '"tag_name"' | head -1 | sed 's/.*"v\([^"]*\)".*/\1/')
+    LATEST=$(latest_version "$REPO")
     if [[ -n "$LATEST" && "$LOCAL_VERSION" != "$LATEST" && "$LOCAL_VERSION" != "unknown" ]]; then
         echo "⬆️  $BINARY_NAME $LOCAL_VERSION → v$LATEST available"
         set_release_command "$REPO" "$BINARY_NAME" "$LATEST" "$HOME/bin/$BINARY_NAME"

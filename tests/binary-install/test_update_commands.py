@@ -34,22 +34,29 @@ SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.
 FAKE_CURL = r'''#!/usr/bin/env python3
 import json, os, re, sys, time
 c = json.load(open(os.environ['FAKE_CURL_CONFIG']))
-args, url, out, limit = sys.argv[1:], '', None, 0
+args, url, out, limit, connect = sys.argv[1:], '', None, 0, 0
 flags = ''.join(a[1:] for a in args if re.fullmatch(r'-[A-Za-z]+', a))
 i = 0
 while i < len(args):
     if args[i] == '-o': out = args[i + 1]; i += 1
     elif args[i] == '--max-time': limit = float(args[i + 1]); i += 1
+    elif args[i] == '--connect-timeout': connect = float(args[i + 1]); i += 1
     elif args[i].startswith('https://'): url = args[i]
     i += 1
 open(c['log'], 'a').write(url + '\n')
-open(c['log'] + '.limits', 'a').write('%g %s\n' % (limit, url))
+open(c['log'] + '.limits', 'a').write('%g %s %g\n' % (limit, url, connect))
 def fail(code, text):
     if 'S' in flags or 's' not in flags: sys.stderr.write(text + '\n')
+    if '-w' in args: print('\n000')
     sys.exit(code)
-def send(data):
+def send(data, status=200):
     if out: open(out, 'wb').write(data)      # like curl: an existing file keeps its inode
     else: sys.stdout.buffer.write(data)
+    if '-w' in args: print('\n%d' % status)
+def refuse(status):
+    if 'f' in flags: fail(22, 'curl: (22) The requested URL returned error: %d' % status)
+    send(b'an error page', status)
+if c['mode'] == 'offline': fail(6, 'curl: (6) Could not resolve host: github.com')
 tag = c['tag']
 if url.endswith('/releases/latest'):
     if c['lookup'] == 'error': fail(22, 'curl: (22) The requested URL returned error: 403')
@@ -58,22 +65,21 @@ if 'I' in flags and url.endswith('/releases/latest'):
     hops = ['https://github.com/New/repo/releases/latest'] if c['transferred'] else []
     hops.append('https://github.com/New/repo/releases/tag/' + tag)
     for h in hops if 'L' in flags else hops[:1]: print('HTTP/2 301\r\nlocation: ' + h + '\r\n\r')
-elif url.startswith('https://api.github.com/') and url.endswith('/releases/latest'):
-    print(json.dumps({'tag_name': tag}, indent=2))
 elif url.endswith('.sha256'):
     if c['sha_file'] is None: fail(22, 'curl: (22) The requested URL returned error: 404')
     send((c['sha_file'] + '\n').encode())
 elif '/releases/expanded_assets/' in url:
     if c['page'] is None: fail(22, 'curl: (22) The requested URL returned error: 404')
     send(c['page'].encode())
+elif c['mode'] in ('403', '404', '429', '500'): refuse(int(c['mode']))
 elif '/releases/download/' + tag + '/' in url or '/releases/latest/download/' in url:
     data = open(c['asset'], 'rb').read()
-    if c['mode'] == '404': fail(22, 'curl: (22) The requested URL returned error: 404')
     if c['mode'] == 'cut':
-        send(data[:len(data) // 3]); fail(18, 'curl: (18) end of response with bytes missing')
+        open(out, 'wb').write(data[:len(data) // 3]); fail(18, 'curl: (18) end of response with bytes missing')
     if c['mode'] == 'stall':
         send(data[:len(data) // 3]); time.sleep(30)
     send(data)
+elif '/releases/download/' in url: refuse(404)
 else: fail(22, 'curl: (22) unexpected URL ' + url)
 '''
 
@@ -83,11 +89,11 @@ def program(version):
     return ('#!/bin/sh\n' + '# padding\n' * 200 + 'echo %s\n' % version).encode()
 
 
-def page(entries):
+def page(entries, tag='v2.0.0'):
     """The part of releases/expanded_assets that matters: each asset's link, then its digest when it has one."""
     out = []
     for name, digest in entries:
-        out.append('<a href="/New/repo/releases/download/v2.0.0/%s" rel="nofollow">' % name)
+        out.append('<a href="/New/repo/releases/download/%s/%s" rel="nofollow">' % (tag, name))
         if digest:
             out.append('<span class="Truncate-text">sha256:%s</span>\n<clipboard-copy value="sha256:%s">'
                        % (digest, digest))
@@ -127,6 +133,10 @@ class Case(unittest.TestCase):
             'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
             'lookup': lookup}))
+
+    def limits(self):
+        """One line for each request: --max-time, URL, --connect-timeout."""
+        return Path(str(self.log) + '.limits')
 
     def environment(self):
         return {'HOME': str(self.home), 'PATH': '%s:/usr/bin:/bin:/usr/sbin:/sbin' % self.tools,
@@ -308,17 +318,6 @@ class PrintedCommands(Case):
                 self.assertEqual([p.name for p in self.home.parent.iterdir()], [name])
                 self.assertEqual([p.name for p in self.cwd.iterdir()], ['.gfh.json'])
 
-    # spectra-scenario: plugin-binary-install / The latest tag has another form / tags of another form
-    def test_tags_of_another_form(self):
-        for plugin in ('che-duckdb-mcp', 'che-zotero-mcp'):
-            for tag in ('v2.0.0-hotfix', 'v2.0.0.1'):
-                with self.subTest(plugin=plugin, tag=tag):
-                    self.serve(tag=tag)
-                    self.install_old(plugin)
-                    said = self.hook(plugin)
-                    self.assertIn('/releases/latest/download/', self.command(said))
-                    self.assertIn('not checked', said)
-
     # spectra-scenario: plugin-binary-install / The latest version is unknown / version lookup fails before a first install
     def test_version_lookup_fails_before_a_first_install(self):
         self.serve(lookup='error')
@@ -364,15 +363,6 @@ class PrintedCommands(Case):
                     while time.time() < end and len(list(path.parent.iterdir())) > 1:
                         time.sleep(0.05)
                     self.assert_untouched(path, inode)
-
-    def test_the_checksum_lookup_does_not_use_the_api(self):
-        for plugin in HOOKS:
-            with self.subTest(plugin=plugin):
-                self.install_old(plugin)
-                self.log.write_text('')
-                self.hook(plugin)
-                api = [u for u in self.log.read_text().split() if u.startswith('https://api.github.com/')]
-                self.assertTrue(all(u.endswith('/releases/latest') for u in api) and len(api) <= 1, api)
 
 
 class OtherInstalls(Case):
@@ -437,47 +427,63 @@ class Hooks(Case):
     # spectra-scenario: plugin-binary-install / The repository was renamed or transferred / transferred repository
     def test_transferred_repository(self):
         self.serve(transferred=True)
-        for plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+        for plugin in HOOKS:
             with self.subTest(plugin=plugin):
                 self.install_old(plugin)
-                self.assertIn('v1.0.0 → v2.0.0 available', self.hook(plugin))
+                self.assertRegex(self.hook(plugin), r'1\.0\.0 → v2\.0\.0 available')
+
+    # spectra-scenario: plugin-binary-install / Many sessions start behind one address / no hook asks the API
+    def test_no_hook_asks_the_api(self):
+        for plugin in HOOKS:
+            for sha_file in ('default', None):
+                with self.subTest(plugin=plugin, sha_file=sha_file):
+                    self.serve(sha_file=sha_file)
+                    self.install_old(plugin)
+                    self.log.write_text('')
+                    self.hook(plugin)
+                    asked = self.log.read_text().split()
+                    self.assertTrue(asked)
+                    self.assertFalse([u for u in asked if not u.startswith('https://github.com/')], asked)
+
+    def assert_no_update(self, plugin):
+        """An installed binary and no latest version: no command, and three hooks name the installed version."""
+        said = self.hook(plugin)
+        self.assertNotIn('curl', said)
+        self.assertNotIn('available', said)
+        if plugin == 'gifthub':
+            self.assertIn('gfh v1.0.0 ', said)
+        elif plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+            self.assertIn('v1.0.0 installed', said)
 
     # spectra-scenario: plugin-binary-install / The server is slow / lookup takes 7 seconds
     def test_lookup_takes_7_seconds(self):
         self.serve(lookup='slow')
-        for plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+        for plugin in HOOKS:
             with self.subTest(plugin=plugin):
                 self.install_old(plugin)
-                said = self.hook(plugin)
-                self.assertIn('v1.0.0 installed', said)
-                self.assertNotIn('Update:', said)
+                self.assert_no_update(plugin)
 
-    # spectra-scenario: plugin-binary-install / The server is slow / checksum requests are limited
-    def test_checksum_requests_are_limited(self):
+    # spectra-scenario: plugin-binary-install / The server is slow / requests of the hooks are limited
+    def test_requests_of_the_hooks_are_limited(self):
         self.serve(sha_file=None)
         for plugin in HOOKS:
             with self.subTest(plugin=plugin):
                 self.install_old(plugin)
-                limits = Path(str(self.log) + '.limits')
-                limits.write_text('')
+                self.limits().write_text('')
                 self.hook(plugin)
-                asked = [l.split() for l in limits.read_text().splitlines()]
-                checksum = [limit for limit, url in asked if url.endswith('.sha256') or '/expanded_assets/' in url]
-                self.assertEqual(checksum, ['5', '5'])
-                redirect = [limit for limit, url in asked if url.startswith('https://github.com/')
-                            and url.endswith('/releases/latest')]
-                self.assertEqual(redirect, ['5'] if plugin in ('che-things-mcp', 'che-apple-notes-mcp') else [])
+                asked = [l.split() for l in self.limits().read_text().splitlines()]
+                self.assertEqual([re.sub(r'.*/(latest|expanded_assets|[^/]*\.sha256)(/.*)?$', r'\1', u) for _, u, _ in asked],
+                                 ['latest', HOOKS[plugin][1] + '.sha256', 'expanded_assets'])
+                self.assertEqual({limit for limit, _, _ in asked}, {'5'})
 
     # spectra-scenario: plugin-binary-install / The redirect names a tag of another form / redirect to a tag of another form
     def test_redirect_to_a_tag_of_another_form(self):
-        for plugin in ('che-things-mcp', 'che-apple-notes-mcp'):
+        for plugin in HOOKS:
             for tag in ('v2.0.0-hotfix', 'v2.0.0.1', '2.0.0'):
                 with self.subTest(plugin=plugin, tag=tag):
                     self.serve(tag=tag)
                     self.install_old(plugin)
-                    said = self.hook(plugin)
-                    self.assertIn('v1.0.0 installed', said)
-                    self.assertNotIn('Update:', said)
+                    self.assert_no_update(plugin)
 
 
 if __name__ == '__main__':

@@ -17,6 +17,14 @@ GFH_BIN="$HOME/bin/gfh"
 GFH_REPO="PsychQuant/GiftHub"
 UPDATE_MSG=""
 
+# Prints the latest version of repository $1, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170)
+latest_version() {
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 5 "https://github.com/$1/releases/latest" 2>/dev/null |
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
 # Sets RELEASE_CMD, the one-line command that installs version $3 of asset $2 of repository $1 at $4, and RELEASE_NOTE.
 # It downloads to a new file, checks the SHA-256, then renames. Writing into the installed file keeps its inode, and
 # macOS then kills every server started from it while an older one runs (#171).
@@ -47,8 +55,7 @@ set_release_command() {
     RELEASE_CMD="mkdir -p $dir && ( f=\$(mktemp $dest.XXXXXX) && trap 'rm -f \"\$f\"' EXIT HUP INT TERM && curl -fsSL $url -o \"\$f\" && ${check}chmod 755 \"\$f\" && mv -f \"\$f\" $dest )"
 }
 
-# Look up the latest release (quick, non-blocking)
-LATEST_VERSION=$(curl -fsSL --max-time 3 "https://api.github.com/repos/$GFH_REPO/releases/latest" 2>/dev/null | grep '"tag_name"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+LATEST_VERSION=$(latest_version "$GFH_REPO")
 
 if [ -x "$GFH_BIN" ]; then
   LOCAL_VERSION=$("$GFH_BIN" version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "unknown")

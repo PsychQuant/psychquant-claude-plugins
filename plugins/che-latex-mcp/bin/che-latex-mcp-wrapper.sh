@@ -9,7 +9,6 @@ INSTALL_DIR="$HOME/bin"
 INSTALLED_BINARY="$INSTALL_DIR/$BINARY_NAME"
 VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 DESIRED_VERSION="0.5.0"
-DOWNLOAD_TIMEOUT=300
 
 # Find binary — prefer $HOME/bin (release) > source builds
 BINARY=""
@@ -22,6 +21,91 @@ for loc in \
 do
     [[ -x "$loc" ]] && BINARY="$loc" && break
 done
+
+# --- Install from a GitHub release ---
+# Plugins are installed one by one and cannot share a file: keep the functions down to the end marker identical in all
+# wrappers (tests/binary-install checks it). They do not use api.github.com: its limit for callers without a login, 60
+# requests an hour, is shared by everyone behind one address (#170).
+
+# Prints the version of the latest release of repository $1, or nothing.
+latest_version() {
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 10 "https://github.com/$1/releases/latest" 2>/dev/null |
+        sed -nE 's|^[Ll]ocation: .*/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
+# Prints the SHA-256 published for asset $2 of release v$3 of repository $1, or nothing.
+published_sha256() {
+    local base="https://github.com/$1/releases" sum
+    sum=$(curl -fsSL --max-time 10 "$base/download/v$3/$2.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
+    [[ -n "$sum" ]] || sum=$(curl -fsSL --max-time 10 "$base/expanded_assets/v$3" 2>/dev/null |
+        awk -v asset="/releases/download/v$3/$2\"" '
+            index($0, "/releases/download/") { found = index($0, asset) }
+            found && match($0, /sha256:[0-9a-f]+/) { print substr($0, RSTART + 7, RLENGTH - 7); exit }' |
+        grep -xE '[0-9a-f]{64}')
+    echo "$sum"
+}
+
+# Downloads $1 to $2. Otherwise it sets INSTALL_ERROR and returns 2 when the server has no such file, else 1.
+download() {
+    local out status
+    if ! out=$(curl -sSL --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1); then
+        out="${out%$'\n'*}"      # without the status, and without the newline that ends the message of curl
+        INSTALL_ERROR="the download failed: ${out%$'\n'}"
+        return 1
+    fi
+    status="${out##*$'\n'}"
+    case "$status" in
+        200) return 0 ;;
+        404) INSTALL_ERROR="the release has no such file (HTTP 404): $1"; return 2 ;;
+        403|429) INSTALL_ERROR="GitHub refused the request (HTTP $status), as it does after too many requests from one network; try again later" ;;
+        *) INSTALL_ERROR="GitHub answered HTTP $status for $1" ;;
+    esac
+    return 1
+}
+
+# Installs asset $2 of repository $1 at $3, from release v$4 or, when v$4 does not have the file, from the latest one.
+# $3 is replaced by a rename, only once the new file is complete and checked: writing into it would make macOS kill
+# every server started from it while an older one runs (#171).
+# Sets INSTALLED_FROM. On failure it returns 1, INSTALL_ERROR says why, and $3 is as it was.
+install_release() {
+    local base="https://github.com/$1/releases" version="$4" url tmp result=2 sum got
+    INSTALLED_FROM="" INSTALL_ERROR=""
+    # left behind by a wrapper that was killed during a download
+    find "$(dirname "$3")" -maxdepth 1 -name "$2.download.*" -mmin +60 -delete 2>/dev/null
+    if ! tmp=$(mktemp "$3.download.XXXXXX" 2>&1); then
+        INSTALL_ERROR="$tmp"
+        return 1
+    fi
+    if [[ -n "$version" ]]; then
+        download "$base/download/v$version/$2" "$tmp"; result=$?
+        INSTALLED_FROM="v$version"
+    fi
+    if [[ $result -eq 2 ]]; then
+        version=$(latest_version "$1")
+        url="$base/latest/download/$2"
+        [[ -z "$version" ]] || url="$base/download/v$version/$2"
+        download "$url" "$tmp"; result=$?
+        INSTALLED_FROM="the latest release${version:+, v$version}${4:+ (v$4 does not have the file)}"
+    fi
+    if [[ $result -eq 0 ]]; then
+        sum=""
+        [[ -z "$version" ]] || sum=$(published_sha256 "$1" "$2" "$version")
+        got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
+        if [[ -z "$sum" ]]; then
+            INSTALLED_FROM="$INSTALLED_FROM, not checked: its published SHA-256 could not be read"
+        elif [[ "$got" != "$sum" ]]; then
+            INSTALL_ERROR="the download does not match its published SHA-256 (expected $sum, got $got)"
+            result=1
+        fi
+    fi
+    if [[ $result -eq 0 ]] && ! got=$( { chmod 755 "$tmp" && mv -f "$tmp" "$3"; } 2>&1 ); then
+        INSTALL_ERROR="$got"
+        result=1
+    fi
+    [[ $result -eq 0 ]] || { rm -f "$tmp"; return 1; }
+}
+# --- End of: install from a GitHub release ---
 
 # Decide whether to download.
 NEED_DOWNLOAD=false
@@ -41,49 +125,20 @@ fi
 if $NEED_DOWNLOAD; then
     echo "$BINARY_NAME: $REASON — downloading from $GITHUB_REPO..." >&2
     mkdir -p "$INSTALL_DIR"
-
-    # Try pinned tag first, then latest release.
-    URL=""
-    for API_URL in \
-        "https://api.github.com/repos/$GITHUB_REPO/releases/tags/v$DESIRED_VERSION" \
-        "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
-    do
-        URL=$(curl -sL --max-time 30 "$API_URL" 2>/dev/null \
-            | grep '"browser_download_url"' | grep "/$BINARY_NAME\"" | head -1 \
-            | sed 's/.*"\(https[^"]*\)".*/\1/')
-        [[ -n "$URL" ]] && break
-    done
-
-    if [[ -z "$URL" ]]; then
-        if [[ -x "$INSTALLED_BINARY" ]]; then
-            echo "$BINARY_NAME: WARNING — no download URL found, keeping existing binary" >&2
-            BINARY="$INSTALLED_BINARY"
-        else
-            echo "$BINARY_NAME: ERROR — no release asset found at $GITHUB_REPO." >&2
-            echo "  Install manually: https://github.com/$GITHUB_REPO/releases" >&2
-            echo "  Or build from source:" >&2
-            echo "    git clone https://github.com/$GITHUB_REPO.git ~/Developer/che-mcps/che-latex-mcp" >&2
-            echo "    cd ~/Developer/che-mcps/che-latex-mcp && swift build -c release" >&2
-            exit 1
-        fi
+    if install_release "$GITHUB_REPO" "$BINARY_NAME" "$INSTALLED_BINARY" "$DESIRED_VERSION"; then
+        echo "$DESIRED_VERSION" > "$VERSION_FILE"
+        xattr -d com.apple.quarantine "$INSTALLED_BINARY" 2>/dev/null || true
+        echo "$BINARY_NAME: installed $INSTALLED_FROM" >&2
+        BINARY="$INSTALLED_BINARY"
+    elif [[ -x "$INSTALLED_BINARY" ]]; then
+        echo "$BINARY_NAME: WARNING — $INSTALL_ERROR. Keeping the existing binary" >&2
     else
-        if curl -sL --max-time "$DOWNLOAD_TIMEOUT" "$URL" -o "${INSTALLED_BINARY}.tmp" 2>/dev/null; then
-            chmod +x "${INSTALLED_BINARY}.tmp"
-            xattr -dr com.apple.quarantine "${INSTALLED_BINARY}.tmp" 2>/dev/null || true
-            mv "${INSTALLED_BINARY}.tmp" "$INSTALLED_BINARY"
-            echo "$DESIRED_VERSION" > "$VERSION_FILE"
-            echo "$BINARY_NAME: installed v$DESIRED_VERSION" >&2
-            BINARY="$INSTALLED_BINARY"
-        else
-            rm -f "${INSTALLED_BINARY}.tmp" 2>/dev/null
-            if [[ -x "$INSTALLED_BINARY" ]]; then
-                echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
-                BINARY="$INSTALLED_BINARY"
-            else
-                echo "$BINARY_NAME: ERROR — download failed" >&2
-                exit 1
-            fi
-        fi
+        echo "$BINARY_NAME: ERROR — $INSTALL_ERROR" >&2
+        echo "  Install manually: https://github.com/$GITHUB_REPO/releases" >&2
+        echo "  Or build from source:" >&2
+        echo "    git clone https://github.com/$GITHUB_REPO.git ~/Developer/che-mcps/che-latex-mcp" >&2
+        echo "    cd ~/Developer/che-mcps/che-latex-mcp && swift build -c release" >&2
+        exit 1
     fi
 fi
 
