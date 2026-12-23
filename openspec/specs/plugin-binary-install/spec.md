@@ -232,7 +232,7 @@ The automatic install in the `che-things-mcp` hook SHALL run the command of a fi
 ---
 ### Requirement: The hooks carry the same command builder
 
-The functions that read the latest version, compare two versions and build the command SHALL be byte-identical in the five SessionStart hooks, because each plugin is installed on its own and cannot load a file of another plugin. The same holds for the function that asks an installed program for its version in the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp`, and for the function that builds the command of a first install in the hooks of `che-apple-notes-mcp` and `che-things-mcp`.
+The functions that read the latest version, compare two versions, ask an installed program for its version and build the command SHALL be byte-identical in the five SessionStart hooks, because each plugin is installed on its own and cannot load a file of another plugin. The same holds for the function that builds the command of a first install in the hooks of `che-apple-notes-mcp` and `che-things-mcp`.
 
 #### Scenario: One copy is changed alone
 
@@ -242,7 +242,7 @@ The functions that read the latest version, compare two versions and build the c
 ##### Example: five identical copies
 
 - **GIVEN** the five hook files
-- **WHEN** each of the three functions is extracted from each, and the function that asks for the version and the one for a first install from the hooks that have them
+- **WHEN** each of the four functions is extracted from each, and the one for a first install from the two hooks that have it
 - **THEN** the texts of each function are equal and not empty
 
 ---
@@ -580,7 +580,7 @@ All sessions of a user share `~/bin/<asset>`. A session that was open while its 
 ---
 ### Requirement: A hook offers only a newer version
 
-A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. The hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` SHALL end a program that has not answered after 2 seconds, and the child processes it waits for, also when the caller of the hook ignores SIGALRM. They SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
+A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. Each of the five hooks SHALL end a program that has not ended after 2 seconds, and the child processes it waits for, also when they ignore SIGTERM and when the caller of the hook ignores SIGALRM. It SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
 
 When the installed program reports no version, the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp` and `che-zotero-mcp` SHALL print no command and SHALL NOT repeat the answer. The hook of `gifthub` SHALL then say that `gfh` may be broken and SHALL print the command that installs the latest version, because `gfh` has no wrapper that would replace it.
 
@@ -597,7 +597,7 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 
 ##### Example: answer with two versions
 
-- **GIVEN** an installed program that answers `program v1.9.9 (built with swift 6.2.1)`, and 2.0.0 as the latest release
+- **GIVEN** an installed program that answers `program v1.9.9 (built with swift 6.2.1)` only to `--version`, or to `version` when it is `gfh`, and 2.0.0 as the latest release
 - **WHEN** each of the five hooks runs
 - **THEN** it reports `1.9.9 → v2.0.0 available`
 
@@ -627,7 +627,7 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 #### Scenario: The system has no timeout command
 
 - **WHEN** a hook asks the installed program for its version and there is no `timeout` in `PATH`
-- **THEN** it reads the version, and still ends a program that does not answer
+- **THEN** it reads the version all the same
 
 ##### Example: update without timeout
 
@@ -635,16 +635,21 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 - **WHEN** each of the five hooks runs, and then the command it prints
 - **THEN** it reports `1.0.0 → v2.0.0 available`, and the installed path runs version 2.0.0
 
+#### Scenario: The installed program does not end
+
+- **WHEN** a hook asks the installed program for its version and the program goes on running
+- **THEN** the hook ends it after 2 seconds, with and without a `timeout` in `PATH`
+
 ##### Example: program that does not end
 
-- **GIVEN** an installed program that waits for 40 seconds, on a system with `timeout` and on one without
-- **WHEN** the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` run
-- **THEN** each ends before the program would, and prints neither a command nor a message about the signal
+- **GIVEN** an installed program that waits for 40 seconds, with SIGTERM ignored and not ignored, on a system with `timeout` and on one without
+- **WHEN** each of the five hooks runs
+- **THEN** each ends before the program would and prints no message about the signal, the hook of `gifthub` says that `gfh` may be broken, and the others print no command
 
-##### Example: child process and ignored alarm
+##### Example: child process and ignored signals
 
-- **GIVEN** the tools of the system without `timeout`, and an installed program that starts a child process of 40 seconds and waits for it
-- **WHEN** the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` run, with SIGALRM ignored and not ignored
+- **GIVEN** an installed program that starts a child process of 40 seconds and waits for it, on a system with `timeout` and on one without
+- **WHEN** each of the five hooks runs, with SIGALRM ignored and not ignored, and with a child process that ignores SIGTERM and one that does not
 - **THEN** each ends before the child process would, and the child process no longer runs
 
 ---
@@ -652,7 +657,7 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 
 The plugin `agent-cacher` has two programs in one release, the command `cacher` and the server `cacher-mcp`. Its wrapper SHALL install, check, record and keep each of them as the requirements above say, on its own, so that a failed download of one changes nothing for the other. It SHALL start the server also when `cacher` could not be installed, because the server does not run it, and SHALL then print the reason. Only when no `cacher-mcp` is there SHALL it end with status 1.
 
-The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` first, and then after `cacher` in the background, while the server runs. What it says about `cacher` SHALL still go to standard error, and nothing in the background SHALL hold or write to the standard output of the server. Only one session at a time SHALL look after `cacher` in the background; another one that starts meanwhile SHALL say so and leave it alone. The lock is on `~/bin`, which the wrapper creates when it is missing; where the system cannot lock it, the wrapper SHALL install all the same. Whatever ends the background install, `cacher` SHALL be the complete old or the complete new program, the record SHALL NOT name a version that was not installed, and the next session SHALL be able to install. SIGHUP or SIGTERM SHALL also leave no partial file.
+The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` first, and then after `cacher` in the background, while the server runs. What it says about `cacher` SHALL still go to standard error, and nothing in the background SHALL hold or write to the standard output of the server. Only one session at a time SHALL look after `cacher` in the background; another one that starts meanwhile SHALL say so and leave it alone. The lock is on `~/bin`, which the wrapper creates when it is missing; where the system cannot lock it, the wrapper SHALL install all the same. Whatever interrupts the background install, `cacher` SHALL be the complete old or the complete new program, the record SHALL NOT be written before the new program is in its place, and the next session SHALL be able to install. SIGHUP or SIGTERM SHALL also leave no partial file.
 
 #### Scenario: A plugin has two programs
 
