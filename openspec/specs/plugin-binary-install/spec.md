@@ -580,7 +580,7 @@ All sessions of a user share `~/bin/<asset>`. A session that was open while its 
 ---
 ### Requirement: A hook offers only a newer version
 
-A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. Each of the five hooks SHALL end a program that has not ended after 2 seconds, and the child processes it waits for, also when they ignore SIGTERM and when the caller of the hook ignores SIGALRM. It SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
+A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. Each of the five hooks SHALL end a program that has not ended after 2 seconds, and the child processes in its process group, also when they ignore SIGTERM and when the caller of the hook ignores SIGALRM. This limit does not cover a process that moved to another process group, or one that a program leaves behind when it ends by itself. It SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
 
 When the installed program reports no version, the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp` and `che-zotero-mcp` SHALL print no command and SHALL NOT repeat the answer. The hook of `gifthub` SHALL then say that `gfh` may be broken and SHALL print the command that installs the latest version, because `gfh` has no wrapper that would replace it.
 
@@ -649,7 +649,7 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 ##### Example: child process and ignored signals
 
 - **GIVEN** an installed program that starts a child process of 40 seconds and waits for it, on a system with `timeout` and on one without
-- **WHEN** each of the five hooks runs, with SIGALRM ignored and not ignored, and with a child process that ignores SIGTERM and one that does not
+- **WHEN** each of the five hooks runs, in all four combinations of SIGALRM ignored or not and a child process that ignores SIGTERM or does not
 - **THEN** each ends before the child process would, and the child process no longer runs
 
 ---
