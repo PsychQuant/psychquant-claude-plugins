@@ -207,7 +207,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
 ### self-disclaim：讓 server 用自己的授權
 
-**先完成 Step 5 的簽章**（Developer ID 加 hardened runtime）才做這一段。授權會記在這個 binary 上，hardened runtime 的 library validation [E56] 讓別人不能把自己的程式庫放進去借用授權；不要用 entitlement 放寬它。
+**出貨的 binary 必須經過 Step 5 的簽章**（Developer ID 加 hardened runtime）；ad-hoc 的 build 不要用自己的授權。授權會記在這個 binary 上，hardened runtime 的 library validation [E56] 讓別人不能把自己的程式庫放進去借用授權；不要用 entitlement 放寬它。
 
 負責程序取決於 session 怎麼啟動 [E46]，所以授權 host 補不完。server 可以在啟動時重新執行自己，成為自己的負責程序 [E50]；使用者授權給這個 binary，就不必逐一授權 host。參考實作是 che-ical-mcp 的 `Sources/CheICalMCP/SelfDisclaim.swift` 與 che-apple-mail-mcp 的 `Sources/CheAppleMailMCP/OwnGrants.swift`。
 
