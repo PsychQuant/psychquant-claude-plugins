@@ -494,6 +494,7 @@ class OtherInstalls(Case):
                               ('exit 4', 'claude ended with status 4')):
             with self.subTest(script=script):
                 shutil.rmtree(self.home / 'bin', ignore_errors=True)
+                (self.home / 'asked').unlink(missing_ok=True)
                 self.tool('claude', '#!/bin/sh\n[ "$2" = add ] || exit 0\necho "$@" >"$HOME/asked"\n%s\n' % script)
                 rc, said = self.run_(['/bin/bash', str(self.plugin('che-things-mcp') / HOOKS['che-things-mcp'][0])])
                 self.assertEqual(rc, 0, said)
@@ -635,12 +636,18 @@ class Hooks(Case):
                 for alarm, term in itertools.product((signal.SIG_DFL, signal.SIG_IGN), ('', 'trap "" TERM; ')):
                     with self.subTest(plugin=plugin, has_timeout=has_timeout, alarm=alarm, term=term):
                         self.install_old(plugin, ('#!/bin/sh\n(%sexec sleep 40) &\necho $! >"$HOME/child"\nwait\n' % term).encode())
-                        start = time.time()
-                        self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])], input='',
-                                  preexec_fn=lambda: signal.signal(signal.SIGALRM, alarm))
-                        self.assertLess(time.time() - start, 30)
-                        child = int((self.home / 'child').read_text())
-                        self.assertNotEqual(subprocess.run(['/bin/ps', '-p', str(child)], stdout=subprocess.DEVNULL).returncode, 0,
+                        number = self.home / 'child'
+                        for _ in range(3):              # on a busy machine the program can start after its deadline
+                            number.unlink(missing_ok=True)      # that of the check before (#202)
+                            start = time.time()
+                            self.run_(['/bin/bash', str(self.plugin(plugin) / HOOKS[plugin][0])], input='',
+                                      preexec_fn=lambda: signal.signal(signal.SIGALRM, alarm))
+                            self.assertLess(time.time() - start, 30)
+                            child = number.read_text().strip() if number.exists() else ''
+                            if child:
+                                break
+                        self.assertTrue(child, 'the hook did not start the installed program')
+                        self.assertNotEqual(subprocess.run(['/bin/ps', '-p', child], stdout=subprocess.DEVNULL).returncode, 0,
                                             'the child process still runs')
 
     # spectra-scenario: plugin-binary-install / The installed program does not report a version / nothing on standard input
