@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The first download and the updates in the MCP wrappers (#170).
+"""The first download and the updates in the MCP wrappers (#170), and the hooks with the real curl (#175).
 
 Each test runs a real wrapper in a temporary HOME with the stand-ins of test_update_commands.py, so nothing is
 downloaded and the real ~/bin is never read or written.
@@ -382,9 +382,8 @@ class Failures(Case):
         self.each(check)
 
 
-class Curlrc(Case):
-    """The real curl, and a server on this machine in place of github.com. One wrapper stands for all: `Copies` checks
-    that the functions are the same."""
+class LocalServer(Case):
+    """The real curl, and a server on this machine in place of github.com."""
     PLUGIN = 'che-svg-mcp'
     SETTINGS = ('', 'fail', 'fail-with-body', 'no-clobber', 'verbose', 'remote-time',
                 'fail-with-body\nno-clobber\nverbose\nremote-time')
@@ -408,7 +407,7 @@ class Curlrc(Case):
                         continue
                     if not self.path.startswith('/moved/'):
                         return self.redirect('/moved' + known)
-                    if self.path.endswith(asset):
+                    if self.path.endswith(asset) and test.has_binary:
                         body, status = test.release.read_bytes(), 200
                     elif self.path.endswith('.sha256') and test.sha_file:
                         body, status = test.published.encode(), 200
@@ -437,7 +436,7 @@ class Curlrc(Case):
         self.addCleanup(self.server.shutdown)
         self.address = 'http://127.0.0.1:%d' % self.server.server_port
         self.age = self.root / 'age'
-        self.sha_file = True
+        self.sha_file = self.has_binary = True
         self.login_page = False
         self.tool('shasum', '#!/usr/bin/env python3\nimport os, sys, time\n'
                             'open(%r, "w").write(str(time.time() - os.fstat(0).st_mtime))\n'
@@ -450,7 +449,7 @@ class Curlrc(Case):
 
     def configure(self, setting, address):
         """Skips a setting that this curl does not know."""
-        for option in setting.split():
+        for option in [line for line in setting.splitlines() if '=' not in line]:
             if subprocess.run([self.curl, '-q', '--' + option, '--version'], capture_output=True).returncode:
                 self.skipTest('this curl has no --' + option)
         (self.home / '.curlrc').write_text(setting + '\n')
@@ -458,6 +457,10 @@ class Curlrc(Case):
                           'os.execv(%r, [%r] + [a.replace("https://github.com", %r) for a in sys.argv[1:]])\n'
                           % (self.curl, self.curl, address))
         self.prepare(self.PLUGIN, False)
+
+
+class Curlrc(LocalServer):
+    """One wrapper stands for all: `Copies` checks that the functions are the same."""
 
     # spectra-scenario: plugin-binary-install / The user has settings for curl / settings in curlrc
     def test_settings_in_curlrc(self):
@@ -508,6 +511,65 @@ class Curlrc(Case):
                 rc, out = self.start(self.PLUGIN)
                 self.assertEqual((rc, self.files(self.PLUGIN)), (1, []), out)
                 self.assertIn('not a program', out)
+
+
+class HookCurlrc(LocalServer):
+    """One hook stands for all: test_five_identical_copies checks that the functions are the same."""
+    PLUGIN = 'che-apple-notes-mcp'
+
+    # spectra-scenario: plugin-binary-install / The user has settings for the curl of a printed command / hook settings in curlrc
+    def test_hook_settings_in_curlrc(self):
+        for setting in self.SETTINGS:
+            for case in ('checked', 'only on the page', 'not published', 'wrong checksum', 'no binary', 'offline'):
+                with self.subTest(setting=setting, case=case):
+                    self.published = {'not published': '', 'wrong checksum': '0' * 64}.get(case, self.sha)
+                    self.sha_file = case != 'only on the page'
+                    self.has_binary = case != 'no binary'
+                    if case == 'no binary':
+                        self.published = ''
+                    self.configure(setting, self.address)
+                    self.install_old(self.PLUGIN)
+                    said = self.hook(self.PLUGIN)
+                    self.assertEqual('not checked' in said, self.published == '', said)
+                    if case == 'offline':
+                        self.configure(setting, 'http://127.0.0.1:1')
+                    for shell in base.SHELLS:
+                        path = self.install_old(self.PLUGIN)
+                        inode = path.stat().st_ino
+                        rc, out = self.run_(shell + [self.command(said)])
+                        if case in ('checked', 'only on the page', 'not published'):
+                            self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
+                            self.assert_only_file(path)
+                        else:
+                            self.assertNotEqual(rc, 0, out)
+                            self.assertIn({'wrong checksum': 'FAILED', 'no binary': '404', 'offline': 'curl: (7)'}[case], out)
+                            self.assert_untouched(path, inode)
+
+    # spectra-scenario: plugin-binary-install / The user has settings for the curl of a printed command / settings that write to standard output
+    def test_settings_that_write_to_standard_output(self):
+        for setting in ('dump-header = "-"', 'trace-ascii = "-"', 'stderr = "-"', 'verbose\nstderr = "-"',
+                        'cookie-jar = "-"', 'libcurl = "-"'):
+            for case in ('ok', 'no binary', 'offline'):
+                self.has_binary = case != 'no binary'
+                self.published = self.sha if self.has_binary else ''
+                self.configure(setting, self.address)
+                self.install_old(self.PLUGIN)
+                said = self.hook(self.PLUGIN)
+                if case == 'offline':
+                    self.configure(setting, 'http://127.0.0.1:1')
+                for shell in base.SHELLS:
+                    with self.subTest(setting=setting, case=case, shell=shell[0]):
+                        path = self.install_old(self.PLUGIN)
+                        inode = path.stat().st_ino
+                        rc, out = self.run_(shell + [self.command(said)])
+                        if case == 'ok':
+                            self.assertEqual((rc, self.version_of(path)), (0, '2.0.0'), out)
+                            self.assert_only_file(path)
+                        else:
+                            self.assertNotEqual(rc, 0, out)
+                            self.assertIn('the download failed: ', out)
+                            self.assertIn({'no binary': 'HTTP 404\n', 'offline': 'curl: (7)'}[case], out)
+                            self.assert_untouched(path, inode)
 
 
 class Copies(Case):
