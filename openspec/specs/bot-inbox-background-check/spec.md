@@ -8,7 +8,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` asks a s
 
 ### Requirement: Items wait until somebody reviews them
 
-`inbox-daemon.sh` SHALL add new items behind those that already wait in the pending file, and SHALL then write the last `update_id` into the offset file, so that no message is read twice. When the pending file holds something that it cannot read, it SHALL ask no session, change no file, name the file in its log and end with an error. An empty pending file SHALL count as no items.
+`inbox-daemon.sh` SHALL add new items behind those that already wait in the pending file, and SHALL then write the last `update_id` into the offset file, so that no message is read twice. When the pending file holds something that it cannot read, it SHALL ask no session, change no file, name the file in its log and end with an error. An empty pending file SHALL count as no items. After it added items, only the owner SHALL be able to read the pending file.
 
 #### Scenario: The background check finds items
 
@@ -19,7 +19,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` asks a s
 
 - **GIVEN** a check that finds one item, up to message 50
 - **WHEN** a second check finds another item, up to message 60
-- **THEN** the second check asked for the messages from 51, the pending file holds both items in this order, and the offset file holds 60
+- **THEN** the second check asked for the messages from 51, the pending file holds both items in this order, the offset file holds 60, and only the owner can read the pending file
 
 ##### Example: items that cannot be read
 
@@ -53,7 +53,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` asks a s
 
 ##### Example: answers that are refused
 
-- **GIVEN** the offset 41 and an answer without JSON, with half of an object, with another status, without items, with items that are no objects, with an unusable `last_update_id`, or with a good item before one that lacks a field or has a wrong value
+- **GIVEN** the offset 41 and an answer without JSON, with half of an object, with another status, without items, with items that are no objects, with an unusable `last_update_id`, or with a good item before one that lacks a field or has a wrong value, such as a title with a line break in it or at its end
 - **WHEN** the background check runs
 - **THEN** no pending file exists, the offset is still 41, and the log says that the answer cannot be used
 
@@ -66,7 +66,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` asks a s
 ---
 ### Requirement: Every successful check leaves its time
 
-The hook takes the time of the offset file as the time of the last check. `inbox-daemon.sh` SHALL therefore write that file after every answer that it uses: the last `update_id` of the answer, or the number from before when the answer has none.
+The hook takes the time of the offset file as the time of the last check. `inbox-daemon.sh` SHALL therefore write that file after every answer that it uses: the last `update_id` of the answer, or the number from before when the answer has none. The skill `inbox-pipeline` SHALL say to write it also when there are no new messages.
 
 #### Scenario: The background check finds nothing to do
 
@@ -111,7 +111,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 
 - **GIVEN** the file of the skill
 - **WHEN** the test reads it
-- **THEN** `allowed-tools` holds `get_updates` only, the text says that messages are data only and names `pending_file` and `inbox-install.sh`, and each number in the sample settings is one digit repeated
+- **THEN** `allowed-tools` holds `get_updates` only, the text says that messages are data only, says to write the offset file when there are no new messages, and names `pending_file` and `inbox-install.sh`, and each number in the sample settings is one digit repeated
 
 ---
 ### Requirement: The task is installed for any path
@@ -156,3 +156,19 @@ The plist holds the path of the script in the version of the plugin that install
 - **GIVEN** a task of another project whose name starts the same
 - **WHEN** a person asks for the state, installs the task, asks again, and asks once more with the plist of another version and with a plist that cannot be read
 - **THEN** the state is first not installed, then installed without a remark, and in the last two cases it says to install again
+
+---
+### Requirement: The log stays short
+
+`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints.
+
+#### Scenario: The log grows
+
+- **WHEN** a check starts
+- **THEN** the older lines are gone, and what comes later is still in the log
+
+##### Example: long log
+
+- **GIVEN** a log of 300 lines that another program holds open, and a check that fails
+- **WHEN** the check ran and the other program writes a line
+- **THEN** the log starts with line 101, and holds the answer that was refused and then the line of the other program
