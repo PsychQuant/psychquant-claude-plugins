@@ -40,7 +40,7 @@
     },
     {
       "name": "che-things-mcp",
-      "version": "1.7.1",
+      "version": "1.7.2",
       "description": "Things 3 任務管理 MCP Server - 47 個工具支援完整 GTD 工作流程",
       "author": {
         "name": "Che Cheng"
@@ -50,7 +50,7 @@
     },
     {
       "name": "che-duckdb-mcp",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "description": "Swift-native DuckDB MCP + guidance Skill — dual-source docs (llms.txt + full) with TF-IDF search + fuzzy function matching, plus 6 local DB tools (14 total). Pinned duckdb-swift, real DuckDB error messages, SessionStart hook for version check.",
       "author": {
         "name": "Che Cheng"

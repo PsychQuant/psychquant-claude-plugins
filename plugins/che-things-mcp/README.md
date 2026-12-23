@@ -176,7 +176,7 @@ This plugin requires macOS permissions:
 
 ## Version
 
-Plugin version: 1.7.1 (matches MCP server version)
+Plugin version: 1.7.2 (MCP server version: 1.7.1)
 
 ### Changelog
 
