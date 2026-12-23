@@ -35,7 +35,7 @@ An install or update command that a SessionStart hook prints SHALL download into
 
 ##### Example: first install into a missing directory
 
-- **GIVEN** an empty home directory and release 2.0.0
+- **GIVEN** an empty home directory and a release whose program reports version 2.0.0
 - **WHEN** the command printed by the `che-apple-notes-mcp` hook or the `gifthub` hook runs
 - **THEN** the installed path runs version 2.0.0
 
@@ -70,7 +70,7 @@ An install or update command that a SessionStart hook prints SHALL download into
 ---
 ### Requirement: The download is checked before it replaces the installed binary
 
-A version is three numbers separated by dots, and its release is tagged `v<version>`. When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. A command without a comparison SHALL refuse a file that does not begin like a program, in the way the wrappers do, because a network can answer every request with a page of its own. When the hook does not know the latest version, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked.
+A version is three numbers separated by dots, and its release is tagged `v<version>`. When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. A command without a comparison SHALL refuse a file that does not begin like a program, in the way the wrappers do, because a network can answer every request with a page of its own. When the hook does not know the latest version, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked. For a first install by the hooks of `che-apple-notes-mcp` and `che-things-mcp`, the version that the wrapper of the plugin names takes the place of the latest version in this paragraph.
 
 `curl` reads the settings in `~/.curlrc` also for a hook and for the printed command, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change whether a hook finds the checksum, what its command installs or refuses, or which files the command leaves. What another setting there makes `curl` write to standard output, before or after the status, SHALL NOT be taken for a part of the status, and the command SHALL show it when the download fails, because it can hold the error of `curl`.
 
@@ -109,14 +109,14 @@ A version is three numbers separated by dots, and its release is tagged `v<versi
 
 #### Scenario: The latest version is unknown
 
-- **WHEN** a hook that prints an install command cannot read the latest version
+- **WHEN** a hook that prints an install command cannot read the version to install
 - **THEN** the command downloads from `releases/latest/download`, and the hook says that the download is not checked
 
 ##### Example: version lookup fails before a first install
 
 - **GIVEN** an empty home directory, a version lookup that answers an error, and a release that publishes a checksum
-- **WHEN** the `che-apple-notes-mcp` hook or the `gifthub` hook runs and its command is executed
-- **THEN** the output contains `releases/latest/download` and `not checked`, and the installed path runs version 2.0.0
+- **WHEN** the `che-apple-notes-mcp` hook, in a copy of the plugin without its wrapper, or the `gifthub` hook runs and its command is executed
+- **THEN** the output contains `releases/latest/download` and `not checked`, the installed path runs version 2.0.0, and no other file is there
 
 #### Scenario: A page comes in place of an unchecked download
 
@@ -193,7 +193,7 @@ When the download fails, or a hang-up, an interrupt or a termination signal reac
 ---
 ### Requirement: Installs that run without the user follow the same steps
 
-The automatic install in the `che-things-mcp` hook SHALL run the command that the hook's update line would contain. When it fails, the hook SHALL print the reason on standard output and SHALL end with status 0, because Claude Code passes on the output of a SessionStart hook only with that status. After the install the hook registers the binary with Claude Code when `claude mcp list` does not name it. It SHALL report the registration only when `claude mcp add` succeeded, after what `claude` said; otherwise it SHALL print that the binary is not registered, with what `claude` said or, when it said nothing, its exit status, and the command to register it by hand. The development install in the `gifthub` PostToolUse hook SHALL copy the build to a new file with mode 0755 and rename it over the installed path, and SHALL report success only when both steps succeeded.
+The automatic install in the `che-things-mcp` hook SHALL run the command of a first install, which takes the steps of the update command. When it fails, the hook SHALL print the reason on standard output and SHALL end with status 0, because Claude Code passes on the output of a SessionStart hook only with that status. After the install the hook registers the binary with Claude Code when `claude mcp list` does not name it. It SHALL report the registration only when `claude mcp add` succeeded, after what `claude` said; otherwise it SHALL print that the binary is not registered, with what `claude` said or, when it said nothing, its exit status, and the command to register it by hand. The development install in the `gifthub` PostToolUse hook SHALL copy the build to a new file with mode 0755 and rename it over the installed path, and SHALL report success only when both steps succeeded.
 
 #### Scenario: Automatic install of che-things-mcp
 
@@ -203,7 +203,7 @@ The automatic install in the `che-things-mcp` hook SHALL run the command that th
 ##### Example: automatic install succeeds and fails visibly
 
 - **GIVEN** an empty home directory
-- **WHEN** the hook runs once with an asset that answers 404 and then once with release 2.0.0 available
+- **WHEN** the hook runs once with an asset that answers 404 and then once with the release available, whose program reports version 2.0.0
 - **THEN** the first run names status 404 on standard output, ends with status 0 and installs nothing, and the second run installs version 2.0.0
 
 ##### Example: automatic install on a network with a login page
@@ -232,7 +232,7 @@ The automatic install in the `che-things-mcp` hook SHALL run the command that th
 ---
 ### Requirement: The hooks carry the same command builder
 
-The functions that read the latest version, compare two versions and build the command SHALL be byte-identical in the five SessionStart hooks, because each plugin is installed on its own and cannot load a file of another plugin. The same holds for the function that asks an installed program for its version in the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp`.
+The functions that read the latest version, compare two versions and build the command SHALL be byte-identical in the five SessionStart hooks, because each plugin is installed on its own and cannot load a file of another plugin. The same holds for the function that asks an installed program for its version in the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp`, and for the function that builds the command of a first install in the hooks of `che-apple-notes-mcp` and `che-things-mcp`.
 
 #### Scenario: One copy is changed alone
 
@@ -242,7 +242,7 @@ The functions that read the latest version, compare two versions and build the c
 ##### Example: five identical copies
 
 - **GIVEN** the five hook files
-- **WHEN** each of the three functions is extracted from each, and the function that asks for the version from the three hooks that have it
+- **WHEN** each of the three functions is extracted from each, and the function that asks for the version and the one for a first install from the hooks that have them
 - **THEN** the texts of each function are equal and not empty
 
 ---
@@ -303,11 +303,11 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The wrapper of `che-apple-notes-mcp` wants the version in the `plugin.json` of its plugin. The other nine plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
+The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the ten wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrappers of `agent-cacher` and `che-latex-mcp` also start a copy they find in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
-The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
+The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404 SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
-After an install the wrapper SHALL record the wanted version, also when it installed the latest release instead, so that it does not download the same file at every start; it records `unknown` when it cannot read the wanted version. It SHALL name the release it installed. All messages of a wrapper SHALL go to standard error, because standard output carries the MCP protocol.
+After an install the wrapper SHALL record the wanted version, also when it installed the latest release instead, so that it does not download the same file at every start. It SHALL name the release it installed. All messages of a wrapper SHALL go to standard error, because standard output carries the MCP protocol.
 
 `curl` reads the settings in `~/.curlrc` also for a wrapper, because they can hold a proxy. The settings `fail`, `fail-with-body`, `no-clobber`, `verbose` and `remote-time` there SHALL NOT change which release a wrapper installs, whether it compares the checksum, or which files it leaves; and the reason of a failed download SHALL be the error of `curl` with them too.
 
@@ -344,17 +344,6 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 - **WHEN** each of the ten wrappers starts
 - **THEN** it runs the asset of `releases/latest/download`, and the output contains `the latest release` and `not checked`
 
-#### Scenario: The wrapper cannot read which version it needs
-
-- **WHEN** the wrapper of `che-apple-notes-mcp` cannot read the version in the `plugin.json` of its plugin
-- **THEN** the wrapper installs the latest release when the binary is missing, and starts the installed binary otherwise
-
-##### Example: unreadable plugin version
-
-- **GIVEN** a copy of the wrapper without a `plugin.json`, of `che-apple-notes-mcp`
-- **WHEN** it starts with an empty home directory, and with version 1.0.0 installed
-- **THEN** the first start installs the latest release and records `unknown`, and the second one runs version 1.0.0 and sends no request
-
 #### Scenario: The plugin and its binary have different version numbers
 
 - **WHEN** a wrapper names the release of its binary in its own text
@@ -364,7 +353,13 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 - **GIVEN** a copy of each of the ten plugins whose `plugin.json` has version 9.9.9
 - **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
-- **THEN** the wrappers of `agent-cacher`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` install and record the version in their own text, and that of `che-apple-notes-mcp` installs and records 9.9.9
+- **THEN** each installs and records the version in its own text
+
+##### Example: wrapper without plugin.json
+
+- **GIVEN** a copy of each of the ten plugins without a `plugin.json`
+- **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
+- **THEN** each installs and records the version in its own text, and runs the new version
 
 ##### Example: record of a version without a release
 
@@ -585,7 +580,7 @@ All sessions of a user share `~/bin/<asset>`. A session that was open while its 
 ---
 ### Requirement: A hook offers only a newer version
 
-A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. The hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` SHALL end a program that has not answered after 2 seconds, and SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
+A hook SHALL print an update command only when the latest version is newer than the installed one, compared number by number, because `releases/latest` can name the release before the newest one for some minutes after a release, and because a user can have a build that is newer than the release. It SHALL read the installed version as the first text of three numbers separated by dots in the answer of the program, and SHALL give the program nothing of its own standard input when it asks `CheZoteroMCP` or `gfh`. An answer without such a text is no version. The hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` SHALL end a program that has not answered after 2 seconds, and the child processes it waits for, also when the caller of the hook ignores SIGALRM. They SHALL read the version also on a system without a `timeout` command, as macOS 26 and before are.
 
 When the installed program reports no version, the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp` and `che-zotero-mcp` SHALL print no command and SHALL NOT repeat the answer. The hook of `gifthub` SHALL then say that `gfh` may be broken and SHALL print the command that installs the latest version, because `gfh` has no wrapper that would replace it.
 
@@ -646,10 +641,18 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 - **WHEN** the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` run
 - **THEN** each ends before the program would, and prints neither a command nor a message about the signal
 
+##### Example: child process and ignored alarm
+
+- **GIVEN** the tools of the system without `timeout`, and an installed program that starts a child process of 40 seconds and waits for it
+- **WHEN** the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` run, with SIGALRM ignored and not ignored
+- **THEN** each ends before the child process would, and the child process no longer runs
+
 ---
 ### Requirement: The wrapper of agent-cacher installs two programs
 
 The plugin `agent-cacher` has two programs in one release, the command `cacher` and the server `cacher-mcp`. Its wrapper SHALL install, check, record and keep each of them as the requirements above say, on its own, so that a failed download of one changes nothing for the other. It SHALL start the server also when `cacher` could not be installed, because the server does not run it, and SHALL then print the reason. Only when no `cacher-mcp` is there SHALL it end with status 1.
+
+The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` first, and then after `cacher` in the background, while the server runs. What it says about `cacher` SHALL still go to standard error, and nothing in the background SHALL hold or write to the standard output of the server. Only one session at a time SHALL look after `cacher` in the background; another one that starts meanwhile SHALL say so and leave it alone. Whatever ends the background install, `cacher` and its record SHALL be as they were or both new, the new file SHALL be removed when a signal that can be caught ends it, and the next session SHALL be able to install.
 
 #### Scenario: A plugin has two programs
 
@@ -660,7 +663,7 @@ The plugin `agent-cacher` has two programs in one release, the command `cacher` 
 
 - **GIVEN** an empty `~/bin`, or version 1.0.0 of both programs installed and recorded as 0.0.1
 - **WHEN** the wrapper starts twice
-- **THEN** the first start installs both with new inodes, records the wanted version for each and runs the new server, `~/bin` holds only the two programs and their records, and the second start sends no request
+- **THEN** the first start asks for the server first and installs both with new inodes, records the wanted version for each and runs the new server, `~/bin` holds only the two programs and their records, and the second start sends no request
 
 ##### Example: neither program can be downloaded
 
@@ -685,3 +688,48 @@ The plugin `agent-cacher` has two programs in one release, the command `cacher` 
 - **GIVEN** version 1.0.0 of both programs installed, or neither, and `.orphaned_at` in the directory of the plugin
 - **WHEN** the wrapper starts
 - **THEN** it runs version 1.0.0 of the server, sends no request and replaces neither program when they are installed, and otherwise installs both and runs the new server
+
+#### Scenario: The server does not need the command
+
+- **WHEN** the wrapper has to download `cacher` and the server is installed
+- **THEN** the server starts without waiting for the download
+
+##### Example: server starts during the download
+
+- **GIVEN** the wanted version of the server installed, no `cacher` or version 1.0.0 of it, and a download of `cacher` that waits
+- **WHEN** the wrapper starts
+- **THEN** the server runs and its standard output ends while the download still waits, and after the download `cacher` is in the wanted version, with its record and no other file, and standard error says so
+
+##### Example: two sessions start together
+
+- **GIVEN** the wanted version of the server installed, no `cacher`, and a first session whose download of `cacher` waits
+- **WHEN** a second session starts, and a third one after the download
+- **THEN** the second one runs the server and says that another session is looking after `cacher`, the file of `cacher` is requested once in all, and the third one sends no request
+
+##### Example: session ends during the download
+
+- **GIVEN** the wanted version of the server and version 1.0.0 of `cacher` installed, and a download of `cacher` that stops part-way
+- **WHEN** SIGHUP, SIGTERM or SIGKILL reaches the process group of the wrapper, and a new session starts
+- **THEN** `cacher` keeps its inode and record, a partial file is left only after SIGKILL, and the new session installs the wanted version
+
+---
+### Requirement: A first install by a hook gives the version that the wrapper wants
+
+The hook of `che-things-mcp` installs a missing binary, and that of `che-apple-notes-mcp` prints a command for it, while the wrapper of the same plugin can start before or after that. The command of such a first install SHALL install the version that the wrapper names in its own text, and SHALL then write that version to the record that the wrapper reads, `~/bin/.<asset>.version`, so that the wrapper does not download the binary again. It SHALL write the record only after the binary was renamed to its place. When the hook cannot read the version that the wrapper names, the command SHALL install the latest release and SHALL NOT write a record. A command for an update SHALL NOT write a record, because the wrapper would then replace the newer version by the one it wants.
+
+#### Scenario: A hook installs before the wrapper starts
+
+- **WHEN** the binary is missing and the hook installs it, or the user runs the command it prints
+- **THEN** the wrapper starts that binary without a request
+
+##### Example: first install by a hook
+
+- **GIVEN** home directories without the binary, one with a space and one with Chinese characters and a dollar sign in its path, the release that the wrapper names, and a newer one tagged `v99.0.0`
+- **WHEN** the hook of `che-things-mcp` runs, or the command that the hook of `che-apple-notes-mcp` prints, and then the wrapper of the plugin
+- **THEN** the hook asks for nothing of `v99.0.0`, the record holds the version that the wrapper names, `~/bin` holds only the binary and its record, and the wrapper runs that binary and sends no request
+
+##### Example: first install by a hook fails
+
+- **GIVEN** no binary, no record or one of version 0.0.1, and a download that answers 404, is cut off or does not match its checksum
+- **WHEN** the hook of `che-things-mcp` runs, or the command that the hook of `che-apple-notes-mcp` prints
+- **THEN** nothing is installed, no other file is left, and the record is as it was
