@@ -652,7 +652,7 @@ When the installed program reports no version, the hooks of `che-apple-notes-mcp
 
 The plugin `agent-cacher` has two programs in one release, the command `cacher` and the server `cacher-mcp`. Its wrapper SHALL install, check, record and keep each of them as the requirements above say, on its own, so that a failed download of one changes nothing for the other. It SHALL start the server also when `cacher` could not be installed, because the server does not run it, and SHALL then print the reason. Only when no `cacher-mcp` is there SHALL it end with status 1.
 
-The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` first, and then after `cacher` in the background, while the server runs. What it says about `cacher` SHALL still go to standard error, and nothing in the background SHALL hold or write to the standard output of the server. Only one session at a time SHALL look after `cacher` in the background; another one that starts meanwhile SHALL say so and leave it alone. Whatever ends the background install, `cacher` and its record SHALL be as they were or both new, the new file SHALL be removed when a signal that can be caught ends it, and the next session SHALL be able to install.
+The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` first, and then after `cacher` in the background, while the server runs. What it says about `cacher` SHALL still go to standard error, and nothing in the background SHALL hold or write to the standard output of the server. Only one session at a time SHALL look after `cacher` in the background; another one that starts meanwhile SHALL say so and leave it alone. The lock is on `~/bin`, which the wrapper creates when it is missing; where the system cannot lock it, the wrapper SHALL install all the same. Whatever ends the background install, `cacher` SHALL be the complete old or the complete new program, the record SHALL NOT name a version that was not installed, and the next session SHALL be able to install. SIGHUP or SIGTERM SHALL also leave no partial file.
 
 #### Scenario: A plugin has two programs
 
@@ -706,6 +706,12 @@ The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` fir
 - **WHEN** a second session starts, and a third one after the download
 - **THEN** the second one runs the server and says that another session is looking after `cacher`, the file of `cacher` is requested once in all, and the third one sends no request
 
+##### Example: directory that cannot be locked
+
+- **GIVEN** the wanted version of the server installed, no `cacher`, and a system on which the lock cannot be asked for
+- **WHEN** the wrapper starts
+- **THEN** the server runs, and `cacher` is installed with its record
+
 ##### Example: session ends during the download
 
 - **GIVEN** the wanted version of the server and version 1.0.0 of `cacher` installed, and a download of `cacher` that stops part-way
@@ -715,7 +721,7 @@ The server SHALL NOT wait for `cacher`: the wrapper looks after `cacher-mcp` fir
 ---
 ### Requirement: A first install by a hook gives the version that the wrapper wants
 
-The hook of `che-things-mcp` installs a missing binary, and that of `che-apple-notes-mcp` prints a command for it, while the wrapper of the same plugin can start before or after that. The command of such a first install SHALL install the version that the wrapper names in its own text, and SHALL then write that version to the record that the wrapper reads, `~/bin/.<asset>.version`, so that the wrapper does not download the binary again. It SHALL write the record only after the binary was renamed to its place. When the hook cannot read the version that the wrapper names, the command SHALL install the latest release and SHALL NOT write a record. A command for an update SHALL NOT write a record, because the wrapper would then replace the newer version by the one it wants.
+The hook of `che-things-mcp` installs a missing binary, and that of `che-apple-notes-mcp` prints a command for it, while the wrapper of the same plugin can start before or after that. The command of such a first install SHALL install the version that the wrapper names in its own text, and SHALL then write that version to the record that the wrapper reads, `~/bin/.<asset>.version`, so that the wrapper does not download the binary again. It SHALL write the record only after the binary was renamed to its place, and also in a shell in which `>` does not write into an existing file. A record that cannot be written SHALL NOT make the install a failure. When the hook cannot read the version that the wrapper names, the command SHALL install the latest release and SHALL NOT write a record. A command for an update SHALL NOT write a record, because the wrapper would then replace the newer version by the one it wants.
 
 #### Scenario: A hook installs before the wrapper starts
 
@@ -727,6 +733,12 @@ The hook of `che-things-mcp` installs a missing binary, and that of `che-apple-n
 - **GIVEN** home directories without the binary, one with a space and one with Chinese characters and a dollar sign in its path, the release that the wrapper names, and a newer one tagged `v99.0.0`
 - **WHEN** the hook of `che-things-mcp` runs, or the command that the hook of `che-apple-notes-mcp` prints, and then the wrapper of the plugin
 - **THEN** the hook asks for nothing of `v99.0.0`, the record holds the version that the wrapper names, `~/bin` holds only the binary and its record, and the wrapper runs that binary and sends no request
+
+##### Example: record of an earlier install
+
+- **GIVEN** no binary, and a record of version 0.0.1 that can be written or not
+- **WHEN** the hook of `che-things-mcp` runs, or the command that the hook of `che-apple-notes-mcp` prints runs under bash and under zsh, with and without `noclobber`
+- **THEN** the binary is installed, the command or the hook reports success, and the record holds the version that the wrapper names when it can be written
 
 ##### Example: first install by a hook fails
 
