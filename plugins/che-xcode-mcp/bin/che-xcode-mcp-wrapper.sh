@@ -3,11 +3,11 @@
 # Also loads ASC credentials from ~/.appstoreconnect/config
 #
 # Design:
-# - Reads desired version from plugin.json (plugin's intended binary version)
+# - DESIRED_VERSION below names the release of the binary; plugin.json has the version of the plugin
 # - Compares against ~/bin/.CheXcodeMCP.version sidecar
-# - Re-downloads when plugin has been updated but binary is stale
+# - Re-downloads when the two differ
 # - Downloads to a new file, checks its SHA-256 and renames it, so a failed download never breaks things
-# - Falls back to releases/latest if plugin.json unreadable or pinned tag missing
+# - Falls back to releases/latest if that release is missing
 
 set -u
 
@@ -51,14 +51,9 @@ export ASC_PRIVATE_KEY_PATH
 # Locate plugin root via wrapper's own path (more reliable than $CLAUDE_PLUGIN_ROOT
 # which isn't guaranteed in MCP spawn env). Wrapper lives at PLUGIN_ROOT/bin/*.sh.
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 
-# Read desired version from plugin.json (empty string on any failure → fallback to "latest").
-DESIRED_VERSION=""
-if [[ -f "$PLUGIN_JSON" ]]; then
-    DESIRED_VERSION=$(grep -oE '"version":[[:space:]]*"[^"]+"' "$PLUGIN_JSON" 2>/dev/null \
-        | head -1 | cut -d'"' -f4 || true)
-fi
+# The release of the binary to install. The plugin has a version number of its own (#176).
+DESIRED_VERSION="0.3.0"
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""
@@ -112,6 +107,14 @@ download() {
     return 1
 }
 
+# Succeeds when file $1 begins like a program: a Mach-O file, for several processors or for one, or a script.
+is_program() {
+    case "$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d '[:space:]')" in
+        cafebabe|cffaedfe|2321*) return 0 ;;
+    esac
+    return 1
+}
+
 # Installs asset $2 of repository $1 at $3, from release v$4 or, when v$4 does not have the file, from the latest one.
 # $3 is replaced by a rename, only once the new file is complete and checked: writing into it would make macOS kill
 # every server started from it while an older one runs (#171).
@@ -135,6 +138,11 @@ install_release() {
         [[ -z "$version" ]] || url="$base/download/v$version/$2"
         download "$url" "$tmp"; result=$?
         INSTALLED_FROM="the latest release${version:+, v$version}${4:+ (v$4 does not have the file)}"
+    fi
+    # A network that answers every request with a page of its own hides the checksum as well (#179)
+    if [[ $result -eq 0 ]] && ! is_program "$tmp"; then
+        INSTALL_ERROR="the download is not a program: the login or filter page of a network can come in its place"
+        result=1
     fi
     if [[ $result -eq 0 ]]; then
         sum=""
@@ -164,8 +172,14 @@ if [[ ! -x "$BINARY" ]]; then
     NEED_DOWNLOAD=true
     REASON="binary not installed"
 elif [[ -n "$DESIRED_VERSION" ]] && [[ "$INSTALLED_VERSION" != "$DESIRED_VERSION" ]]; then
-    NEED_DOWNLOAD=true
-    REASON="plugin wants v${DESIRED_VERSION}, installed is v${INSTALLED_VERSION:-unknown}"
+    # Claude Code marks the directory of a plugin version that an update or a rollback has replaced. A session from
+    # before keeps running this wrapper from there: the binary belongs to the version that is installed now (#181).
+    if [[ -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
+        echo "$BINARY_NAME: this session runs a copy of the plugin that is no longer the installed one — starting the binary as it is (v${INSTALLED_VERSION:-unknown}, this session's plugin wants v$DESIRED_VERSION)" >&2
+    else
+        NEED_DOWNLOAD=true
+        REASON="plugin wants v${DESIRED_VERSION}, installed is v${INSTALLED_VERSION:-unknown}"
+    fi
 fi
 
 if $NEED_DOWNLOAD; then

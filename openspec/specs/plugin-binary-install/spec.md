@@ -249,7 +249,7 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`. A wrapper wants the version in the `plugin.json` of its plugin; the wrapper of `che-latex-mcp` has its version in its own text. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, and SHALL otherwise start the binary without a request. The wrapper of `che-latex-mcp` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then install nothing.
+The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`. The wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp` want the version in the `plugin.json` of their plugin. The other five plugins have version numbers of their own, so their wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrapper of `che-latex-mcp` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then install nothing.
 
 The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404, or when the wrapper cannot read which version it wants, SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to a tag `v<version>`; without such a tag it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
@@ -259,7 +259,7 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 #### Scenario: A wrapper needs a version that is not installed
 
-- **WHEN** a wrapper starts without the binary, or with another recorded version than the wanted one
+- **WHEN** a wrapper starts without the binary, or with another recorded version than the wanted one and without `.orphaned_at` in the directory of its plugin
 - **THEN** it installs the wanted version from the release address, records it and starts it
 
 ##### Example: all wrappers install and update
@@ -292,14 +292,36 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 #### Scenario: The wrapper cannot read which version it needs
 
-- **WHEN** the plugin has no readable `plugin.json`
+- **WHEN** a wrapper that wants the version in the `plugin.json` of its plugin cannot read it
 - **THEN** the wrapper installs the latest release when the binary is missing, and starts the installed binary otherwise
 
 ##### Example: unreadable plugin version
 
-- **GIVEN** a copy of the wrapper without a `plugin.json`, for each wrapper except that of `che-latex-mcp`
+- **GIVEN** a copy of the wrapper without a `plugin.json`, for the wrappers of `che-apple-notes-mcp`, `che-duckdb-mcp` and `che-things-mcp`
 - **WHEN** it starts with an empty home directory, and with version 1.0.0 installed
 - **THEN** the first start installs the latest release and records `unknown`, and the second one runs version 1.0.0 and sends no request
+
+#### Scenario: The plugin and its binary have different version numbers
+
+- **WHEN** a wrapper names the release of its binary in its own text
+- **THEN** it installs and records that release, whatever the version of the plugin is
+
+##### Example: plugin version 9.9.9
+
+- **GIVEN** a copy of each of the eight plugins whose `plugin.json` has version 9.9.9
+- **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
+- **THEN** the wrappers of `che-latex-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-xcode-mcp` and `che-zotero-mcp` install and record the version in their own text, and the other three install and record 9.9.9
+
+#### Scenario: The files of a release are behind a redirect
+
+- **WHEN** the server answers the address of the binary, of its `.sha256` file or of the release page with a redirect, as GitHub does for a file
+- **THEN** the wrapper follows it
+
+##### Example: real curl follows each redirect
+
+- **GIVEN** the real `curl`, an empty home directory, and a server that answers each of the three addresses with a redirect first, with a checksum that matches or not, published in a `.sha256` file or only on the release page
+- **WHEN** the wrapper of `che-svg-mcp` starts
+- **THEN** it installs a checked download when the checksum matches, and refuses the download otherwise
 
 #### Scenario: The latex binary is installed elsewhere
 
@@ -326,7 +348,7 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 ---
 ### Requirement: A wrapper checks its download and replaces the binary by rename
 
-A wrapper SHALL download into a new file next to the binary, SHALL give it mode 0755 and SHALL rename it over the binary. When the version of the downloaded release is known, the wrapper SHALL compare the SHA-256 of the file with the value that the release publishes, read as the hooks read it: from the `<asset>.sha256` file, and otherwise from the digest on the release page. When it cannot compute the SHA-256 of the file, it SHALL refuse the download. When it can read no published value, or does not know the version, it SHALL install the file and SHALL state that it was not checked. A wrapper that is killed during a download can leave its new file behind; the next install SHALL remove such files once they are older than one hour, also when `~/bin` is a symbolic link, and SHALL leave younger ones, which can belong to another session.
+A wrapper SHALL download into a new file next to the binary, SHALL give it mode 0755 and SHALL rename it over the binary. It SHALL refuse a file that does not begin like a program, that is with the bytes of a Mach-O file (`ca fe ba be` or `cf fa ed fe`) or with `#!`, because a network can answer every request with a page of its own, and then no checksum can be read either. When the version of the downloaded release is known, the wrapper SHALL compare the SHA-256 of the file with the value that the release publishes, read as the hooks read it: from the `<asset>.sha256` file, and otherwise from the digest on the release page. When it cannot compute the SHA-256 of the file, it SHALL refuse the download. When it can read no published value, or does not know the version, it SHALL install the file and SHALL state that it was not checked. A wrapper that is killed during a download can leave its new file behind; the next install SHALL remove such files once they are older than one hour, also when `~/bin` is a symbolic link, and SHALL leave younger ones, which can belong to another session.
 
 #### Scenario: A wrapper gets another file than the published one
 
@@ -360,6 +382,34 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 - **GIVEN** a release without a `.sha256` file whose page cannot be read
 - **WHEN** each of the eight wrappers starts
 - **THEN** it runs the new version, and the output contains `not checked`
+
+#### Scenario: The network answers with a page of its own
+
+- **WHEN** every request is answered with status 200 and a text that is not the file
+- **THEN** the wrapper does not install it, says that it is not a program, and tries again at its next start
+
+##### Example: page in place of the binary
+
+- **GIVEN** a network that answers every request with an HTML page, an HTML page that begins with blank space, a JSON text, a single `#` or an empty text, each with status 200
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed, and starts again on another network
+- **THEN** the output contains `not a program`, an installed version 1.0.0 still runs with the same inode and record, nothing is installed otherwise, and the second start installs the wanted version
+
+##### Example: page for the real curl
+
+- **GIVEN** the real `curl`, an empty home directory, and a server that answers every request with an HTML page and status 200, or only the address of the binary in the latest release
+- **WHEN** the wrapper of `che-svg-mcp` starts
+- **THEN** the output contains `not a program`, and it leaves no file
+
+#### Scenario: The release is a Mach-O file
+
+- **WHEN** the download begins with the bytes of a Mach-O file
+- **THEN** the wrapper takes it for a program
+
+##### Example: both kinds of Mach-O file are installed
+
+- **GIVEN** a release that begins with `ca fe ba be`, as a file for several processors, or with `cf fa ed fe`, as a file for one
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed
+- **THEN** the installed binary has the content of the release, and the record holds the wanted version
 
 #### Scenario: An earlier wrapper was killed
 
@@ -397,7 +447,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ---
 ### Requirement: A wrapper whose download fails keeps the installed binary and names the reason
 
-When a download fails, the wrapper SHALL leave an installed binary and its record unchanged, SHALL print a warning with the reason and SHALL start that binary; the next start tries again. An installed binary is one that is there when the download has failed, so a copy that another session installed during the download counts. Without an installed binary it SHALL print the reason and where to install by hand, and SHALL end with status 1. In both cases it SHALL remove its new file. The reason SHALL tell these cases apart: GitHub refused the request with status 403 or 429, as it does after too many requests; the release has no such file, status 404; another status; the first line of the error of `curl` when no complete answer came; a checksum that does not match; and a checksum that cannot be computed.
+When a download fails, the wrapper SHALL leave an installed binary and its record unchanged, SHALL print a warning with the reason and SHALL start that binary; the next start tries again. An installed binary is one that is there when the download has failed, so a copy that another session installed during the download counts. Without an installed binary it SHALL print the reason and where to install by hand, and SHALL end with status 1. In both cases it SHALL remove its new file. The reason SHALL tell these cases apart: GitHub refused the request with status 403 or 429, as it does after too many requests; the release has no such file, status 404; another status; the first line of the error of `curl` when no complete answer came; a download that is not a program; a checksum that does not match; and a checksum that cannot be computed.
 
 A wrapper SHALL give up a download that has no connection after 10 seconds or is not complete after 300 seconds, and each request for a version or a checksum after 10 seconds, so that an installed binary still starts when the network does not answer.
 
@@ -449,3 +499,27 @@ The functions that look up, download, check and install a release SHALL be byte-
 - **GIVEN** the eight wrapper files
 - **WHEN** the functions are extracted from each
 - **THEN** all eight texts are equal and not empty
+
+---
+### Requirement: A wrapper of a replaced plugin version leaves the installed binary as it is
+
+All sessions of a user share `~/bin/<asset>`. A session that was open while its plugin was updated keeps running the wrapper of the version it started with. Claude Code writes a file `.orphaned_at` into the directory of a plugin version that an update, a rollback or an uninstall replaced, and removes it when that version is installed again. A wrapper whose plugin directory holds that file SHALL start an installed binary without a request, also when the recorded version differs from the one it wants, and SHALL then say on standard error that its copy of the plugin is no longer the installed one, which version is recorded and which one it wants. It SHALL install its version only when the binary is missing. Without that file a wrapper SHALL install its version also when the recorded one is newer, so that a user who goes back to an older version of the plugin gets the older binary.
+
+#### Scenario: A session is older than the installed plugin
+
+- **WHEN** the directory of the plugin holds `.orphaned_at`
+- **THEN** the wrapper does not replace an installed binary
+
+##### Example: old session after an update or a rollback
+
+- **GIVEN** version 1.0.0 installed and recorded as 99.0.0, as after an update, or as 0.0.1, as after a rollback, and `.orphaned_at` in the directory of the plugin
+- **WHEN** each of the eight wrappers starts, and starts again after `.orphaned_at` was removed
+- **THEN** the first start runs version 1.0.0 with the same inode and record, says that its plugin is no longer the installed one, names both versions and sends no request, and the second start installs and records the wanted version
+
+##### Example: old session without a binary
+
+- **GIVEN** an empty home directory and `.orphaned_at` in the directory of the plugin
+- **WHEN** each of the eight wrappers starts
+- **THEN** it installs, records and runs the version it wants
+
+---
