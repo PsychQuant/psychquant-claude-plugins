@@ -8,7 +8,7 @@ Several plugins run a binary that is downloaded from a GitHub release into the u
 
 ### Requirement: Install and update commands replace the binary by rename
 
-An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates SHALL give that file mode 0755 whatever the umask or the mode of the old file, and SHALL rename it over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`.
+An install or update command that a SessionStart hook prints SHALL download into a newly created file in the directory of the binary it updates, SHALL give that file mode 0755 whatever the umask or the mode of the old file, and SHALL rename it over that binary. It SHALL NOT write into the installed file and SHALL NOT remove it before the new file is complete. The hooks of `che-duckdb-mcp` and `che-zotero-mcp` SHALL update `~/bin/<asset>`, the copy their wrapper starts, also when they found the binary elsewhere; the other three hooks SHALL update the binary they found. This applies to the hooks of `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-things-mcp`, `che-zotero-mcp` and `gifthub`.
 
 #### Scenario: The printed command is run while an older version is installed
 
@@ -64,7 +64,7 @@ An install or update command that a SessionStart hook prints SHALL download into
 ---
 ### Requirement: The download is checked before it replaces the installed binary
 
-When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. When the hook does not know the latest version, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked.
+A version is three numbers separated by dots, and its release is tagged `v<version>`. When the hook knows the latest version, the command SHALL download the asset from the release tagged `v<version>` and SHALL compare the SHA-256 of the download with the value published for that version before the rename. The hook SHALL read the value from the release's `<asset>.sha256` file, and otherwise from the digest the release page lists for that asset, without a call to `api.github.com`. When neither gives a value, the hook SHALL still print a command and SHALL state that the download is not checked. When the hook does not know the latest version, or the latest tag has another form after its `v`, the command SHALL download the asset of the latest release without a comparison, and the hook SHALL state that the download is not checked.
 
 #### Scenario: The checksum does not match
 
@@ -110,10 +110,21 @@ When the hook knows the latest version, the command SHALL download the asset fro
 - **WHEN** the `che-apple-notes-mcp` hook or the `gifthub` hook runs and its command is executed
 - **THEN** the output contains `releases/latest/download` and `not checked`, and the installed path runs version 2.0.0
 
+#### Scenario: The latest tag has another form
+
+- **WHEN** a hook reports a latest tag that has more than three numbers after its `v`
+- **THEN** its command does not name that tag
+
+##### Example: tags of another form
+
+- **GIVEN** version 1.0.0 installed, and a latest release tagged `v2.0.0-hotfix` or `v2.0.0.1`
+- **WHEN** the hooks of `che-duckdb-mcp` and `che-zotero-mcp` print an update command
+- **THEN** the command downloads from `releases/latest/download`, and the hook says that the download is not checked
+
 ---
 ### Requirement: A failed download keeps the installed version and shows the reason
 
-When the download fails, or a hang-up, an interrupt or a termination signal reaches the shell and `curl` during it, the command SHALL end with a non-zero status, SHALL show the error of a failing step, SHALL leave the installed binary unchanged, and SHALL remove its temporary file.
+When the download fails, or a hang-up, an interrupt or a termination signal reaches the shell and `curl` during it, the command SHALL end with a non-zero status, SHALL leave the installed binary unchanged, and SHALL remove its temporary file. When a step fails, the command SHALL show the error of that step.
 
 #### Scenario: The release file is not available
 
@@ -161,8 +172,8 @@ The automatic install in the `che-things-mcp` hook SHALL run the command that th
 ##### Example: automatic install succeeds and fails visibly
 
 - **GIVEN** an empty home directory
-- **WHEN** the hook runs once with release 2.0.0 available and once with an asset that answers 404
-- **THEN** the first run installs version 2.0.0, and the second run shows the `curl` error on standard output, ends with status 0 and installs nothing
+- **WHEN** the hook runs once with an asset that answers 404 and then once with release 2.0.0 available
+- **THEN** the first run shows the `curl` error on standard output, ends with status 0 and installs nothing, and the second run installs version 2.0.0
 
 #### Scenario: Development install of gfh
 
@@ -173,7 +184,7 @@ The automatic install in the `che-things-mcp` hook SHALL run the command that th
 
 - **GIVEN** `gfh` 1.0.0 installed and a build that produced 2.0.0
 - **WHEN** the PostToolUse hook runs
-- **THEN** the installed path runs 2.0.0 with a new inode, and a copy that fails is reported as a failure
+- **THEN** the installed path runs 2.0.0 with a new inode and mode 0755, and a copy that fails is reported as a failure
 
 ---
 ### Requirement: The hooks carry the same command builder
@@ -194,7 +205,7 @@ The function that builds the command SHALL be byte-identical in the five Session
 ---
 ### Requirement: The version lookup follows a transferred repository
 
-A hook that reads the newest version from the redirect of `releases/latest` SHALL follow every redirect and SHALL accept only a release tag as the version. That lookup, and each request for a checksum in any of the five hooks, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When such a hook finds an installed binary but no latest version, it SHALL report the installed version without an update command.
+A hook that reads the newest version from the redirect of `releases/latest` SHALL follow every redirect and SHALL accept only a tag of the form `v<version>` as the latest version; with any other tag it has no latest version. That lookup, and each request for a checksum in any of the five hooks, SHALL give up after 5 seconds, so that a slow server does not hold up the start of a session. When such a hook finds an installed binary but no latest version, it SHALL report the installed version without an update command.
 
 #### Scenario: The repository was renamed or transferred
 
@@ -223,3 +234,14 @@ A hook that reads the newest version from the redirect of `releases/latest` SHAL
 - **GIVEN** version 1.0.0 installed and a release without a `.sha256` file
 - **WHEN** each of the five hooks prints its update command
 - **THEN** each request for the `.sha256` file and for the release page was made with a limit of 5 seconds
+
+#### Scenario: The redirect names a tag of another form
+
+- **WHEN** the final redirect names a tag that is not `v` and three numbers separated by dots
+- **THEN** the hook has no latest version
+
+##### Example: redirect to a tag of another form
+
+- **GIVEN** version 1.0.0 installed, and a redirect to the tag `v2.0.0-hotfix`, `v2.0.0.1` or `2.0.0`
+- **WHEN** the `che-apple-notes-mcp` hook or the `che-things-mcp` hook runs
+- **THEN** the output contains `v1.0.0 installed` and no `Update:` line
