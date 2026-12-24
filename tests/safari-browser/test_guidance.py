@@ -392,7 +392,7 @@ class SavingFilesGuidanceTests(unittest.TestCase):
         commands = [' '.join(line.split('#')[0].split()) for block in code_blocks(text) for line in block.splitlines()]
         self.assertEqual(commands, ['safari-browser wait --jitter cauchy',
                                     'safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000'])
-        self.assertMentions(text, 'v2.9.0', '2 to 60 seconds', '--scale', '`--timeout` does not apply',
+        self.assertMentions(text, 'v2.7.0', '2 to 60 seconds', '--scale', '`--timeout` does not apply',
                             '--allow-long-wait', 'Do not use `--seed`', 'stop and tell the user')
         self.assertIn('safari-browser wait --jitter cauchy', self.section('Wait'))
         for old in ('random.random', 'sleep $(', 'anti-bot', 'detect bots', 'human-like'):

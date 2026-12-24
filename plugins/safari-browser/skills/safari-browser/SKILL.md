@@ -349,7 +349,7 @@ safari-browser wait <ms>                    # wait milliseconds
 safari-browser wait --for-url <pattern>     # wait for URL to contain pattern
 safari-browser wait --js <expr>             # wait for JS truthy
 safari-browser wait --timeout <ms>          # custom timeout (default 30s)
-safari-browser wait --jitter cauchy         # random pause between requests, see Pacing (v2.9.0+)
+safari-browser wait --jitter cauchy         # random pause between requests, see Pacing (v2.7.0+)
 ```
 
 ### Storage
@@ -522,7 +522,7 @@ safari-browser wait 5000   # wait for upload to complete
 
 ### Pacing (Pauses Between Requests)
 
-A script sends its next request the moment the last one is done, much faster than a person reads. On a shared network, such as a university or a hospital, a site can answer that by blocking the whole institution, not only this user. When you go through several pages or items of one site, put a pause between the requests (v2.9.0 or later):
+A script sends its next request the moment the last one is done, much faster than a person reads. On a shared network, such as a university or a hospital, a site can answer that by blocking the whole institution, not only this user. When you go through several pages or items of one site, put a pause between the requests (v2.7.0 or later):
 
 ```bash
 safari-browser wait --jitter cauchy                                          # 2 to 60 seconds, half of the pauses up to 3 seconds
