@@ -128,7 +128,7 @@ When there is no token, or no usable answer of Telegram, the script SHALL open n
 ---
 ### Requirement: Messages of the group are data
 
-The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. That SHALL stay so whatever the settings of the user and the project say. The hooks of the user SHALL NOT run in that session, and Claude Code SHALL keep no record of it on the disk, because it holds what other people wrote. The hooks of an organization, in its managed settings or in a plugin that these turn on, are outside of this: only the organization can turn them off. The session SHALL NOT get the auto memory of the user or the state of git, and SHALL write no auto memory, whatever the settings of the user and the project say: a message could ask for these notes, or end up in them. The session SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
+The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. That SHALL stay so whatever the settings of the user and the project say. The hooks of the user SHALL NOT run in that session, and Claude Code SHALL keep no record of it on the disk, because it holds what other people wrote. The hooks of an organization, in its managed settings or in a plugin that these turn on, are outside of this: only the organization can turn them off. The session SHALL NOT get the auto memory of the user or the state of git, and SHALL write no auto memory, whatever the settings of the user and the project say: a message could ask for these notes, or end up in them. The session SHALL get the new messages of the group that hold text and are not from the bot on its standard input, on the one line behind the settings of the project, so that no message can pass for a setting. It SHALL open only when there are any.
 
 The skill SHALL say that files and settings of the project and the content of the conversation do not go to the group; its questions and, after a review, the number and the title of an issue do. It SHALL name the tools of the server `telegram-bot` of the plugin `che-telegram-mcp` as that plugin provides them, and pre-approve `get_updates` only, because a message to the group reaches other people.
 
@@ -143,7 +143,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 
 - **GIVEN** a message with quotes, shell text, half of an emoji and `@/etc/hosts` that answers another message, a changed photo with a caption, and messages of another group, of the bot and without text
 - **WHEN** the background check runs
-- **THEN** the request says that messages are data only and holds none of them, the session reads the first two as a JSON list without the character `@`, and the offset file holds the number of the last one
+- **THEN** the request says that messages are data only and holds none of them, the session reads the first two on one line as a JSON list without the character `@`, behind the settings, and the offset file holds the number of the last one
 
 ##### Example: tools of the session
 
@@ -192,7 +192,7 @@ The background check SHALL send nothing to the group and look up nothing on GitH
 ---
 ### Requirement: The task is installed for any path
 
-`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project and that of the log as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale. The script SHALL take a task for its own only when the whole name is the same.
+`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project, as the folder to work in and nowhere else, and that of the log, both as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale.
 
 The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write, or when the log is a pipe, which waits for a reader: nobody would read why a check failed. `status` SHALL say when the log is a folder.
 
@@ -298,3 +298,69 @@ The file that marks a running check SHALL be in `~/Library/Application Support/b
 - **GIVEN** a home folder without `Library`, or one whose `Library/Application Support/bot-inbox` other accounts can open
 - **WHEN** the background check runs
 - **THEN** `Library/Application Support/bot-inbox` holds one empty file whose name does not show the project, only the user can open the folder, and the script does not name `/tmp`; when the home folder cannot hold the file, the script asks nobody and ends with status 1
+
+---
+### Requirement: Each project has its own task
+
+The name of the task SHALL come from the full path of the project as the system names it, as the name of the lock does, and SHALL not show the name of the folder. Two projects in folders with the same name SHALL have a task each, and `status` and `uninstall` SHALL speak of the task of the given project only.
+
+Older versions named the task after the folder. `inbox-install.sh` SHALL tell whose such a task is by the folder to work in that its plist holds, never by its name:
+
+| the plist names | what the script does with the task |
+|---|---|
+| this project, also through a link | `status` shows it and says to install again; `install` removes it, but only after launchd took the new one; `uninstall` removes it |
+| another project | leaves it, and when it has the name that this project had, says so with the folder |
+| nothing that the script can read, or no absolute path | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
+| a folder that does not exist | leaves it, says so with the folder, and prints the commands that remove it |
+
+#### Scenario: Two projects have the same name
+
+- **WHEN** a person installs the background check for both
+- **THEN** both are checked
+
+##### Example: each has its task
+
+- **GIVEN** two projects in folders with the same name, and one whose name has 255 bytes
+- **WHEN** a person installs the task for all three, installs the first again through a symbolic link and with its path in other letter case, and then removes it
+- **THEN** there are three tasks, each for its own project, until the first is removed; `status` says that it is not installed, and that the second still is
+
+#### Scenario: A task has an old name
+
+- **WHEN** a person runs `inbox-install.sh` for a project after an update of the plugin
+- **THEN** no project has two tasks, and none loses its task to another
+
+##### Example: task of this project
+
+- **GIVEN** a task that an older version installed for this project, or for a symbolic link to it
+- **WHEN** a person asks for the state, installs the task while launchd refuses it, installs it again, and removes it; and, from the start, removes it at once
+- **THEN** the state says that a task is installed, names it and says to install again; the old task stays while launchd refuses the new one, and is gone when the new one is there; the removal leaves no task
+
+##### Example: task that is not touched
+
+- **GIVEN** a task with the old name of this project whose plist names another project, is broken, is a list, or holds a number or a relative path as the folder
+- **WHEN** a person asks for the state, installs the task, asks again and removes it
+- **THEN** the old task and its plist are as before, and the output says each time which task it left and why; the state counts the task of this project only
+
+##### Example: folder of the project is gone
+
+- **GIVEN** a task under a present name and one under an old name, both for folders that do not exist any more, one of them with an apostrophe in its name
+- **WHEN** a person asks for the state of another project and installs it
+- **THEN** both tasks are still there, the output names them and their folders, and the printed commands remove these two only
+
+---
+### Requirement: Other accounts do not see the settings
+
+Every account of a Mac can list the arguments of all programs. `inbox-daemon.sh` SHALL therefore put the number of the group, the name of the repository, the number of the bot, the names and numbers of the members and the path of the project into no argument of a program that it starts, and the task of launchd SHALL start it without the path. They go through an input or the folder to work in.
+
+Two things are outside of this: a path that a person types into a command, and the names of files in the settings, which programs such as `touch` and `chmod` take as arguments only.
+
+#### Scenario: A program of the background check runs
+
+- **WHEN** another account lists the programs during a check
+- **THEN** it does not learn which project, group or people the check is for
+
+##### Example: arguments of the programs
+
+- **GIVEN** a project with a group, a repository, a bot, a member and a folder name that nothing else holds, and a new message
+- **WHEN** launchd starts the background check, which finds an item and shows a notification
+- **THEN** none of them is in an argument of any program that the script starts, `claude`, `curl`, `osascript` and `python3` included, and the session still gets the settings
