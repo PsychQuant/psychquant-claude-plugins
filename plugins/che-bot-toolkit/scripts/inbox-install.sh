@@ -99,8 +99,8 @@ install() {
   fi
   claude="$(CDPATH= cd -- "$(dirname -- "$claude")" && pwd)"
 
-  # launchd 打不開 log 時，背景檢查說明原因的那一行會遺失，所以先試著打開（#238）
-  if ! (umask 077; : >> "$LOG_FILE") 2>/dev/null; then
+  # launchd 打不開 log 時，背景檢查說明原因的那一行會遺失，所以先試著打開（#238）。沒有人讀的 pipe 打開時會一直等，所以不收
+  if [ -p "$LOG_FILE" ] || ! (umask 077; : >> "$LOG_FILE") 2>/dev/null; then
     echo "錯誤：log_file（$LOG_FILE）不是可以寫入的檔案，或它的資料夾不存在"
     exit 1
   fi

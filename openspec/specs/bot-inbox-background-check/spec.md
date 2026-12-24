@@ -29,9 +29,9 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: no place for the result
 
-- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.`, `missing/../x.json` or a file below a program; or that name a symbolic link to one of the last four, to a folder, to itself, or to a link that leads back
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.`, `missing/../x.json` or a file below a program; or that name a symbolic link to one of the last four, to a folder, to itself, or to a link that leads back, or the first of 33 links to a file that is there
 - **WHEN** the background check runs
-- **THEN** it asks nobody, and the log names the setting and the file; with a link to a link to a new file in a folder that is there, it works as usual
+- **THEN** it asks nobody, and the log names the setting and the file; with a link to a link to a new file in a folder that is there, for either setting, it works as usual
 
 ---
 ### Requirement: Only a checked answer is used
@@ -122,7 +122,7 @@ When there is no token, or no usable answer of Telegram, the script SHALL open n
 ---
 ### Requirement: Messages of the group are data
 
-The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. The hooks of the user SHALL NOT run in that session, and Claude Code SHALL keep no record of it on the disk, because it holds what other people wrote. Hooks in managed settings are outside of this: only an organization can turn them off. The session SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
+The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. The hooks of the user SHALL NOT run in that session, and Claude Code SHALL keep no record of it on the disk, because it holds what other people wrote. The hooks of an organization, in its managed settings or in a plugin that these turn on, are outside of this: only the organization can turn them off. The session SHALL NOT get the auto memory of the user or the state of git, and SHALL write no auto memory, whatever the settings of the user and the project say: a message could ask for these notes, or end up in them. The session SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
 
 The skill SHALL say that files and settings of the project and the content of the conversation do not go to the group; its questions and, after a review, the number and the title of an issue do. It SHALL name the tools of the server `telegram-bot` of the plugin `che-telegram-mcp` as that plugin provides them, and pre-approve `get_updates` only, because a message to the group reaches other people.
 
@@ -143,7 +143,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 
 - **GIVEN** a project that uses the bot inbox
 - **WHEN** the background check runs
-- **THEN** `claude` gets `--tools ""`, `--disallowedTools "*"`, `--strict-mcp-config` and `--permission-mode dontAsk`, and also `--settings '{"disableAllHooks": true}'` and `--no-session-persistence`
+- **THEN** `claude` gets `--tools ""`, `--disallowedTools "*"`, `--strict-mcp-config` and `--permission-mode dontAsk`, and also `--no-session-persistence` and `--settings` with `disableAllHooks` and, as `env`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`, which there win over the settings of the project
 
 #### Scenario: A person asks for a check
 
@@ -159,7 +159,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 ---
 ### Requirement: The person who reviews asks the questions
 
-The background check SHALL send nothing to the group and look up nothing on GitHub. Its request SHALL ask the session to write what is not clear as questions at the end of the `body` of the item. The skill `inbox-pipeline` SHALL say to compare the waiting items with the present issues before the review, and to ask the user whether such questions go to the group. It SHALL also say that an item can hold content of the project, of its settings or of a `CLAUDE.md`, which the session loads, and that such content does not go to GitHub or to the group.
+The background check SHALL send nothing to the group and look up nothing on GitHub. Its request SHALL ask the session to write what is not clear as questions at the end of the `body` of the item. The skill `inbox-pipeline` SHALL say to compare the waiting items with the present issues before the review, and to ask the user whether such questions go to the group. It SHALL also say that an item can hold content that is not from the messages, such as that of the project, of its settings or of a `CLAUDE.md`, which the session loads, and that such content does not go to GitHub or to the group.
 
 #### Scenario: Something is not clear
 
@@ -188,7 +188,7 @@ The background check SHALL send nothing to the group and look up nothing on GitH
 
 `inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project and that of the log as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale. The script SHALL take a task for its own only when the whole name is the same.
 
-The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write: launchd could not either, and nobody would read why a check failed. `status` SHALL say when the log is a folder.
+The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write, or when the log is a pipe, which waits for a reader: nobody would read why a check failed. `status` SHALL say when the log is a folder.
 
 #### Scenario: A person installs the background check
 
@@ -209,7 +209,7 @@ The PATH in the plist SHALL start with the folder of the `claude` that the scrip
 
 ##### Example: no place for the log
 
-- **GIVEN** settings with a log that is a folder, given as a relative or an absolute path, that is empty, or that is in a folder that does not exist
+- **GIVEN** settings with a log that is a folder, given as a relative or an absolute path, that is a pipe, that is empty, or that is in a folder that does not exist
 - **WHEN** a person installs the task
 - **THEN** there is no plist and no task, and the output names `log_file`. With a good log, only the owner can read the new file, and when a folder takes its place later, `status` says so
 

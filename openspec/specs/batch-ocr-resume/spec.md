@@ -8,7 +8,7 @@
 
 ### Requirement: The commands take the folder of the PDFs
 
-A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
+A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. Of sessions with the same time, it SHALL take the one with the largest number behind the name. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
 
 #### Scenario: A person asks how a session went
 
@@ -25,7 +25,7 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 
 - **GIVEN** a run with a variable that has no effect, and the text of `/batch-ocr-status`
 - **WHEN** the test reads the first line of the log and the text
-- **THEN** the line starts with a time, and the text says to read the first line of each log in the folder and to take the latest time, not the name
+- **THEN** the line starts with a time, and the text says to read the first line of each log in the folder and to take the latest time, not the name, and with the same time the largest number behind the name
 
 ##### Example: lines of the log
 
@@ -44,13 +44,18 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 source: idd-236-sessions-and-links
 updated: 2026-12-24
 code:
+  - docs/plugin-file-schemas.md
   - plugins/batch-ocr/skills/batch-ocr/SKILL.md
-  - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr-status.md
+  - plugins/batch-ocr/commands/batch-ocr-resume.md
   - plugins/batch-ocr/CHANGELOG.md
+  - plugins/che-creative-suite/CHANGELOG.md
+  - plugins/batch-ocr/scripts/batch-ocr.sh
+  - plugins/batch-ocr/commands/batch-ocr.md
 tests:
-  - tests/safari-browser/test_guidance.py
   - tests/batch-ocr/test_batch_ocr.py
+  - tests/safari-browser/test_guidance.py
+  - tests/repo/test_allowed_tools.py
 -->
 
 ---
@@ -120,13 +125,18 @@ In each case it ends with status 2, and it reads nothing and writes no file.
 source: idd-236-sessions-and-links
 updated: 2026-12-24
 code:
+  - docs/plugin-file-schemas.md
   - plugins/batch-ocr/skills/batch-ocr/SKILL.md
-  - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr-status.md
+  - plugins/batch-ocr/commands/batch-ocr-resume.md
   - plugins/batch-ocr/CHANGELOG.md
+  - plugins/che-creative-suite/CHANGELOG.md
+  - plugins/batch-ocr/scripts/batch-ocr.sh
+  - plugins/batch-ocr/commands/batch-ocr.md
 tests:
-  - tests/safari-browser/test_guidance.py
   - tests/batch-ocr/test_batch_ocr.py
+  - tests/safari-browser/test_guidance.py
+  - tests/repo/test_allowed_tools.py
 -->
 
 ---
@@ -316,11 +326,16 @@ An older version put the text of a PDF together from `<name>/page-<number>.png.m
 source: idd-236-sessions-and-links
 updated: 2026-12-24
 code:
+  - docs/plugin-file-schemas.md
   - plugins/batch-ocr/skills/batch-ocr/SKILL.md
-  - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr-status.md
+  - plugins/batch-ocr/commands/batch-ocr-resume.md
   - plugins/batch-ocr/CHANGELOG.md
+  - plugins/che-creative-suite/CHANGELOG.md
+  - plugins/batch-ocr/scripts/batch-ocr.sh
+  - plugins/batch-ocr/commands/batch-ocr.md
 tests:
-  - tests/safari-browser/test_guidance.py
   - tests/batch-ocr/test_batch_ocr.py
+  - tests/safari-browser/test_guidance.py
+  - tests/repo/test_allowed_tools.py
 -->

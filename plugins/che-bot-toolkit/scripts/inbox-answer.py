@@ -59,7 +59,8 @@ def check(pending, offset):
         fits = (not os.path.islink(path) and os.path.basename(path) not in ('', '.', '..')
                 and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK))
         if os.path.exists(path):
-            fits = os.path.isfile(path) and (os.access(path, os.W_OK) if setting == 'offset_file' else fits)    # `write` replaces it
+            fits = (os.path.isfile(path) and not os.path.islink(path)
+                    and (os.access(path, os.W_OK) if setting == 'offset_file' else fits))    # `write` replaces it
         fail_unless(fits, f'{setting}（{name}）不是可以寫入的檔案，或它的資料夾不存在、不能寫入')
     waiting(pending)
 

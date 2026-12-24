@@ -424,7 +424,7 @@ case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; e
         first = (self.pdfs / '.batch-ocr/one/log').read_text().splitlines()[0]
         self.assertRegex(first, r'^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\] ')   # also when a note comes first
         text = command_file('batch-ocr-status')
-        for part in ('`<directory-of-pdfs>/.batch-ocr/*/log`', '第一行', '時間最晚的那一個', '不看 session 的名稱'):
+        for part in ('`<directory-of-pdfs>/.batch-ocr/*/log`', '第一行', '時間最晚的那一個', '不看 session 的名稱', '時間相同時,用名稱後面編號最大的'):
             self.assertIn(part, text)
         self.assertNotIn('名稱最大', text)
 

@@ -121,7 +121,10 @@ class PackagingTests(unittest.TestCase):
                      f'a \\\\`{command}`', f'a \\``{command}`', '> run `safari-browser\nexec x and\n> more` text',
                      '> ```bash\n> safari-browser \\\n>   exec x\n> ```',
                      *(f'{before}\none ` alone\n> run `{command}`' for before in (         # only a paragraph goes on without `>`
-                         '> ## Title', '> ```\n> x\n> ```', '> ~~~\n> x\n> ~~~', '> ***', '> | a |\n> |---|', '> ```\n> x'))):
+                         '> ## Title', '> ```\n> x\n> ```', '> ~~~\n> x\n> ~~~', '> ***', '> | a |\n> |---|', '> ```\n> x',
+                         '> - ## T', '> Title\n> ===', '>     code', '> <!-- x -->', '> a | b\n> --|--', '> [x]: y')),
+                     '> ```x``` run `safari-browser\nexec x`\n> more', '> | x\nrun `safari-browser\n> exec x`',
+                     '> ```x``` run\nthen `safari-browser\n> exec x` more'):
             with self.subTest(text=text):
                 self.assertEqual(subcommands(text), ['exec'])
         self.assertEqual(subcommands('One line `safari-browser\nopen <url>` and prose about safari-browser exec.'), ['open'])
@@ -139,18 +142,24 @@ class PackagingTests(unittest.TestCase):
 
 
 SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
-NO_PARAGRAPH = r'[ \t]*(#{1,6}[ \t]|\||```|~~~|(?:[*_-][ \t]*){3,}$)'       # a line that the next one does not go on from
 NEW_BLOCK = r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)'          # a line that starts one
 # A backslash and what it escapes, the backticks around a code span and its text, or backticks without a partner.
 CODE_SPAN = r'\\[^\n]|(`+)(?!`)(.+?)(?<!`)\1(?!`)|`+'
 
 
 def subcommands(markdown):
-    """Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose."""
+    """Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose.
+    A line without `>` behind a quotation goes on with its last paragraph, but not with a heading, a table, code and so
+    on. Both ways are read, and a command that one of them shows counts: no list of such lines would be complete."""
+    found = read_commands(markdown, True)
+    return found + [command for command in read_commands(markdown, False) if command not in found]
+
+
+def read_commands(markdown, joined):
     lines, depth = [], 0
     for line in markdown.splitlines():                          # the lines of a quotation without `>`
         mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
-        goes_on = (not mark and lines and lines[-1].strip() and not re.match(NO_PARAGRAPH, lines[-1])
+        goes_on = (joined and not mark and lines and lines[-1].strip()
                    and not re.match(NEW_BLOCK + r'|[ \t]*(```|~~~)', line))
         level = depth if goes_on else mark.count('>')           # a paragraph goes on without its `>`
         lines += [''] * (level > depth) + [line[len(mark):]]

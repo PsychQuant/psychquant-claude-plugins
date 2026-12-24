@@ -271,12 +271,15 @@ class Daemon(BotInboxTestCase):
         self.addCleanup(locked.chmod, 0o700)
         (self.project / 'folder').mkdir()
         self.tool('program', '', self.project)
-        links = {'loop': 'loop', 'there': 'and back', 'and back': 'there', 'to a slash': 'x.json/', 'to nowhere': 'missing/../x.json',
-                 'to a program': 'program/x.json', 'to a folder': 'folder'}
+        links = {'loop': 'loop', 'there': 'and back', 'and back': 'there', 'to a slash': 'x.json/', 'to a dot': 'x.json/.', 'to nowhere': 'missing/../x.json',
+                 'to a program': 'program/x.json', 'to a folder': 'folder',
+                 **{f'{n} of 33': f'{n + 1} of 33' for n in range(1, 33)}, '33 of 33': 'my file'}       # macOS follows 32
+        (self.project / 'my file').write_text('')
         for name, target in links.items():
             (self.project / name).symlink_to(target)
         for setting in ('pending_file', 'offset_file'):
-            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json', 'program/x.json', *links):
+            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json', 'program/x.json',
+                         *(link for link in links if not link.endswith('of 33')), '1 of 33'):
                 with self.subTest(setting=setting, name=name):
                     (self.project / '.bot-inbox-daemon.log').unlink(missing_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', **{setting: name})
@@ -288,6 +291,12 @@ class Daemon(BotInboxTestCase):
         self.config(telegram_group_id=-5, github_repo='o/r', offset_file='one more')
         self.run_daemon()
         self.assertEqual((self.project / 'folder/new').read_text(), '50\n')
+        (self.project / 'folder/new').unlink()
+        self.config(telegram_group_id=-5, github_repo='o/r', pending_file='one more')
+        self.answer(review(NEW))
+        self.updates(update(60))
+        self.run_daemon()
+        self.assertEqual(json.loads((self.project / 'one more').read_text(encoding='utf-8'))['items'], [NEW])
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -419,7 +428,8 @@ class Daemon(BotInboxTestCase):
         self.run_daemon()
         self.assertEqual((self.root / 'flags').read_text().splitlines(), [
             '--tools', '', '--disallowedTools', '*', '--strict-mcp-config', '--permission-mode', 'dontAsk',
-            '--settings', '{"disableAllHooks": true}', '--no-session-persistence', '--output-format', 'text', '--max-turns', '30'])
+            '--settings', '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}',
+            '--no-session-persistence', '--output-format', 'text', '--max-turns', '30'])
 
     # spectra-scenario: bot-inbox-background-check / The background check asks Telegram / programs with the same name
     def test_programs_with_the_same_name(self):
@@ -532,7 +542,8 @@ esac""")
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / no place for the log
     def test_no_place_for_the_log(self):
         (self.project / 'logs').mkdir()
-        for log in ('logs', str(self.root), '', 'missing/x.log', '/missing/x.log'):
+        os.mkfifo(self.project / 'pipe')
+        for log in ('logs', 'pipe', str(self.root), '', 'missing/x.log', '/missing/x.log'):
             with self.subTest(log=log):
                 self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
                 self.assertIn('log_file', self.install(code=1))

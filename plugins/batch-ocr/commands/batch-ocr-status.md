@@ -19,7 +19,7 @@ allowed-tools: Read, Glob
 
 1. 用 Glob 找 `<directory-of-pdfs>/.batch-ocr/*/log`
 2. 每個 `log` 只讀第一行,行首是開始的時間
-3. 用時間最晚的那一個。不看 session 的名稱:使用者可以用 `--session` 自己取
+3. 用時間最晚的那一個。不看 session 的名稱:使用者可以用 `--session` 自己取。時間相同時,用名稱後面編號最大的(`-10` 比 `-2` 大,沒有編號的最小)
 
 ## 做法
 

@@ -195,10 +195,12 @@ PROMPT
 # --tools 管內建的工具；--disallowedTools "*" 管全部，MCP 也算；--strict-mcp-config 讓設定裡的 MCP server 不啟動。
 # CLAUDE_CODE_DISABLE_FILE_MENTIONS：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉。
 # disableAllHooks 與 --no-session-persistence：使用者的 hook 看不到這些訊息，磁碟上也不留這個 session 的紀錄（#238）。
-# 組織以 managed settings 設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）
+# auto memory 與 git 狀態不載入，也不把訊息寫進 auto memory；放在 --settings 是因為專案設定的 env 蓋得過這裡的環境變數。
+# 組織設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）
 RESULT=$(printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 claude -p "$PROMPT" \
   --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk \
-  --settings '{"disableAllHooks": true}' --no-session-persistence --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
+  --settings '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}' \
+  --no-session-persistence --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
 
 # 檢查結果
 if [ -z "$RESULT" ]; then
