@@ -31,10 +31,10 @@ MCP 開發時的 macOS TCC 授權：出問題時一層一層查，開發時把�
 
 寫 pattern 時注意兩點，都是第三輪審查抓到的：
 
-- `Bash(ls *)` 的空格是規則的一部分，所以 `Bash(codesign -d *)` **不會**匹配 `codesign -dv …`；要為每個實際用到的旗標形式各寫一條。
+- `Bash(ls *)` 的空格是規則的一部分，所以 `Bash(plutil -p *)` **不會**匹配 `plutil -pretty …`；要為每個實際用到的旗標形式各寫一條。
 - 複合指令（`|`、`&&`、`;`…）的每個子指令都要各自匹配；skill 內文的指令因此寫成獨立的單一指令，不用 `BIN=…` 這種變數。
 
-「預先核准」不等於「絕對唯讀」：即使限定了前綴，`sqlite3` 仍有 `.shell` 之類的點指令（所以限定 `-readonly -safe`），`git diff` 有 `--output=<檔案>`（所以不預先核准 `git diff`）。**只預先核准內文實際用到的指令**，沒用到的不要列。
+限定了前綴不等於唯讀：`codesign -d` 能把結果寫到任何路徑，`sqlite3 -readonly -safe` 加上 `-nonce` 還能執行別的程式 [E57]，所以都不預先核准，由 Claude Code 詢問。每一條規則都要在 `tests/repo/test_allowed_tools.py` 的清單裡，寫明理由。**只預先核准內文實際用到的指令**，沒用到的不要列。
 
 ## 與鄰近 skill 的分工
 

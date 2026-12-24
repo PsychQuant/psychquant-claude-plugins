@@ -7,13 +7,15 @@
 ### Added
 
 - `scripts/responsible-process.swift`：印出每個程序的負責程序。只讀取，不需要 root。
-- **E44–E56**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件、背景 session 的對話框、裸執行檔加不進 Accessibility 的清單。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
+- **E44–E57**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件、背景 session 的對話框、裸執行檔加不進 Accessibility 的清單。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
 - `tcc-instrument` Step 4：錯誤訊息點名負責程序；self-disclaim 的條件、實作要點、代價與沒有驗證的部分。
-- `tcc-instrument` Step 5：只需要 Accessibility 或 Full Disk Access 的專案怎麼簽章，不必補 Info.plist 與 entitlements。
+- `tcc-instrument` Step 5：只需要 Accessibility 或 Full Disk Access 的專案也走得完，不必補 Info.plist 與 entitlements。
+- `tcc-instrument` Step 4：`--setup` 取得的授權記在誰身上，寫在一處，別處指過去。
 
 ### Changed
 
 - `tcc-diagnose` Step 2 改成直接量負責程序。原本從父程序鏈推 host，在背景 session 會指錯對象；父程序鏈留著當輔助與量不到時的退路。
+- `codesign -d` 與 `sqlite3` 不再預先核准：它們的參數能寫檔，`sqlite3` 還能執行別的程式（E57）。執行前 Claude Code 會先問。
 - 範圍從兩項變成四項。Accessibility 與 Full Disk Access 只涵蓋「該授權給哪一個程序」與 self-disclaim，沒有 Info.plist key、entitlement 與日誌的資料。
 - 「macOS 27.x 沒有任何實測」改成「EventKit 在 macOS 27.x 沒有實測」：Apple Events（E41–E43）與負責程序（E44 起）已經在 27.x 上量過。
 

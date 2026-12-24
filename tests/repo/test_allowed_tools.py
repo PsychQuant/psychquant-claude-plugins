@@ -28,7 +28,8 @@ NAME = r'(?!\.{1,2}[/)])[^\s~*?\[{\\/()][^*?\[{\\/()]*'
 EDIT_OF_A_PATH = re.compile(rf'^Edit\((?:~/|//|\./)?{NAME}(?:/{NAME})*(?:/(?:\*\*|\*(?:\.\w+)?))?\)$')     # names, then all in it
 REVIEWED_WRITES = {}            # 'Edit(path)': why the skill needs it, and why no other file is in that path
 REVIEWED = {
-    **dict.fromkeys(('cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'tr *', 'wc *'), READS),
+    **dict.fromkeys(('/usr/bin/log show *', 'cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'otool -s *', 'pgrep *',
+                     'plutil -p *', 'ps *', 'sw_vers *', 'tr *', 'wc *'), READS),
     'mkdir *': 'makes empty directories; Claude Code asks for one outside the project',
     **{f'safari-browser {name} *': IN_SAFARI for name in (
         'back', 'bookmarks', 'check', 'click', 'close', 'cloud-tabs', 'console', 'cookies', 'dblclick', 'dialog',
@@ -36,15 +37,12 @@ REVIEWED = {
         'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
         'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
     '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build output there for Dropbox',
+    '"${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" *': 'takes process numbers only, and only reads and prints',
     'defaults read com.apple.dt.Xcode IDEProvisioningTeams': FIXED,
     'security find-identity -v -p codesigning': FIXED,
     'xcrun xctrace list devices': FIXED,
     '~/bin/gfh version': FIXED,
 }
-# The rules that mcp-tcc had when this test was written. They were not narrowed here: other changes to that plugin are
-# open (#169). `codesign -d --entitlements` can write a file, see #147.
-MCP_TCC = {'/usr/bin/log show *', 'codesign -d --entitlements *', 'codesign -dv *', 'git status *', 'grep *', 'ls *',
-           'otool -s *', 'pgrep *', 'plutil -p *', 'ps *', 'sqlite3 -readonly -safe *', 'sw_vers *'}
 
 # ways to write one rule into the list
 FORMS = ('%s', 'Read, %s', 'Read %s', '"%s"', "'Read, %s'", '[Read, %s]', '[Read,\n"%s"]', '\n  - Read\n  - %s',
@@ -73,7 +71,7 @@ def write_rules(text):
 
 def not_reviewed(root, names):
     return [(name, rule) for name in names for rule in bash_rules((root / name).read_text(encoding='utf-8'))
-            if rule not in REVIEWED and not (name.startswith('plugins/mcp-tcc/') and rule in MCP_TCC)]
+            if rule not in REVIEWED]
 
 
 class AllowedToolsTestCase(unittest.TestCase):
@@ -90,7 +88,8 @@ class AllowedToolsTestCase(unittest.TestCase):
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a Bash command / rules that fail
     def test_a_rule_that_is_not_reviewed_is_found(self):
         rules = ('Bash', 'Bash(*)', 'Bash(:*)', 'Bash(npm:*)', 'Bash(sed *)', 'Bash(git *)', 'Bash(safari-browser *)',
-                 'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(codesign -dv *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)')
+                 'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(codesign -dv *)',
+                 'Bash(sqlite3 -readonly -safe *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)')
         with tempfile.TemporaryDirectory() as tmp:
             for rule, form, end in itertools.product(rules, FORMS, ('\n', '\r\n')):
                 with self.subTest(rule=rule, form=form, end=end):

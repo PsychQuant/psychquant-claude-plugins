@@ -74,6 +74,7 @@
 | E54 | 背景 session 彈不彈得出授權對話框，要看負責程序：程序已經是自己的負責程序時彈得出來，沿用 host 時沒有看過成功的例子 | 他人實測 | ical#343，2026-10-24：從背景 session 以 disclaim 執行 `CheICalMCP --setup`，對話框有跳出，允許後兩項都是 `fullAccess`。同一個 issue 的原始回報：在 resume 的背景 session 裡直接跑 `--setup`，沒有對話框。safari-browser#400，2026-12-01，macOS 27：在背景 session 裡以 `kAXTrustedCheckOptionPrompt` 請求 Accessibility，回傳 false，清單裡也沒有多出項目。各一次樣本；Apple Events 沒有資料 |
 | E55 | macOS 27 的 Accessibility 清單**不接受手動加入沒有 `.app` 外殼的執行檔**：拖曳不收，用「＋」也選不到。這個窗格在 macOS 27 的中文名稱是「覆蓋系統與 App 防護」，不再叫「輔助使用」 | 他人實測 | safari-browser#400，2026-12-01，macOS 27，用的是當時沒有外殼的 Claude Code 執行檔。裸執行檔**仍然拿得到**這項授權：mail#772 量到 `CheAppleMailMCP` 自己是 granted，但沒有記錄是怎麼加進去的。mail#772 的正文說 Full Disk Access 也一樣，它引用的實測只有 Accessibility |
 | E56 | 簽章帶 `runtime` 旗標時，程序在 hardened runtime 裡執行，包含 library validation 與除錯限制；可以用 entitlement 個別放寬 | 已驗證 | macOS 27.4 的 `man codesign`，OPTION FLAGS 的 `runtime` |
+| E57 | 只限定前綴，擋不住寫檔與執行程式：`codesign -d…`（含 `-dv`）的 `--entitlements <路徑>`、`--file-list <路徑>`、`--extract-certificates=<前綴>` 會寫檔；`sqlite3 -readonly -safe` 加 `-nonce` 之後能用 `.shell` 執行任何程式，`-A -cf <路徑>` 會寫檔。`plutil -p` 拒絕 `-o` 與 `-convert` | 已驗證 | 2026-12-24，macOS 27.4，在暫存資料夾實跑；`sqlite3` 是系統內建的 3.54.0 |
 
 ## 還沒有證據的地方（寫在這裡，免得被當成已知）
 

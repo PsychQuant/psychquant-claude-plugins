@@ -4,17 +4,14 @@ description: 診斷 Swift MCP / CLI 的 macOS TCC 授權問題，只涵蓋 Event
 allowed-tools:
   - Read
   - Grep
-  - Bash(codesign -dv *)
-  - Bash(codesign -d --entitlements *)
   - Bash(otool -s *)
   - Bash(pgrep *)
   - Bash(ps *)
-  - Bash(swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" *)
+  - Bash("${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" *)
   - Bash(ls *)
   - Bash(grep *)
   - Bash(sw_vers *)
   - Bash(/usr/bin/log show *)
-  - Bash(sqlite3 -readonly -safe *)
 ---
 
 # tcc-diagnose：MCP 的 macOS 授權卡住時，怎麼一層一層查
@@ -29,13 +26,13 @@ allowed-tools:
 
 ## 行為界線
 
-這個 skill **只讀取與診斷**。frontmatter 只預先核准列出的幾個指令前綴（已盡量收緊，例如 `sqlite3` 限定 `-readonly -safe`）；其他指令會跳出權限提示，那是預期的，不要想辦法繞過 [E35]。
+這個 skill **只讀取與診斷**。frontmatter 只預先核准列出的幾個唯讀指令；其他指令會跳出權限提示，那是預期的，包括 `codesign -d` 與 `sqlite3`，它們的參數能寫檔或執行別的程式 [E57]，不要想辦法繞過 [E35]。
 
 - **Claude 不做**：按授權對話框、切換 System Settings、執行任何形式的 `tccutil reset`、改 `TCC.db`。這些要請使用者自己做，並明說「請你…」。
 - **`tccutil reset` 完全不建議**：帶 bundle id 的形式對裸 binary 會失敗，或顯示成功卻 no-op [E11]；不帶 bundle id 的形式會重置該服務下**所有** app 的授權 [E29]。使用者堅持要用時，說明這兩個風險，由使用者自己執行。
 - **查 `TCC.db`** 只能用 `sqlite3 -readonly -safe`，且先 `.schema access` 看欄位，Automation 列的目標欄位名不要憑記憶寫 [E20]。需要 Full Disk Access；開不起來是查詢者的 shell 缺權限，不代表沒授權 [E15]。
 - **驗證時呼叫 MCP 工具**：只用讀取型（list／get／search）。**不用 create／update／delete 類工具探測**；需要寫入驗證時，先問使用者。
-- **範圍是封閉的，只有四項**：EventKit（Calendar／Reminders）、Apple Events（Automation）、Accessibility、Full Disk Access。後兩項只有「該授權給哪一個程序」（Step 2）與 self-disclaim 的證據；Step 3、4 的 key 與日誌沒有這兩項的資料，不要套用。其餘一律是「本 plugin 未涵蓋」：Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權。遇到就說明沒有一手資料、不做類推；可以請使用者查 Apple 文件，但不要給具體修法。
+- **範圍是封閉的，只有四項**：EventKit（Calendar／Reminders）、Apple Events（Automation）、Accessibility、Full Disk Access。後兩項只有「該授權給哪一個程序」（Step 2）與 self-disclaim 的證據，所以跳過 Step 3、4。其餘一律是「本 plugin 未涵蓋」：Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders，以及 Keychain／API token 這類憑證授權。遇到就說明沒有一手資料、不做類推；可以請使用者查 Apple 文件，但不要給具體修法。
 - **`osascript` 子行程**：若 -1743 來自 MCP 用 `Process` 呼叫的 `osascript`，TCC 把授權算在哪個 client 沒有證據。先問使用者，不要直接歸給 MCP 的 binary。
 - **往返上限**：`tcc-diagnose` 與 `tcc-instrument` 互相轉介，**整個任務內最多往返一輪**。第二次要轉介時停止，回報目前證據與卡在哪裡，不要再繞。
 
@@ -76,14 +73,14 @@ ls -d ~/Library/Application\ Support/Claude/Claude\ Extensions/*/server/<Binary>
 **直接量負責程序，不要從父程序推。** macOS 檢查的是負責程序（responsible process）的授權 [E47][E48]，而它常常不是父程序 [E45]。這個指令只讀取，不需要 root [E44]，可以一次給多個 pid：
 
 ```bash
-swift "${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" <pid> <pid>
+"${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" <pid> <pid>
 ```
 
 `<pid>` 要是失敗的那個 session 的 server。有多個又分不出來時，用下面的父程序鏈找，仍分不出來就問使用者。
 
 | 印出 | 該授權給誰 |
 |---|---|
-| `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code，對正在跑的這個 server 沒有用。例外：server 是啟動時自己換過去的（self-disclaim），host 的授權補齊、重新啟動之後，它就不換，改用 host 的 [E51] |
+| `responsible for itself` | 這個 binary 自己。授權給終端機或 Claude Code，對正在跑的這個 server 沒有用。例外：server 是啟動時自己換過去的（self-disclaim），host 的授權補齊、重新啟動之後，它就不換，改用 host 的，除非使用者設了強制換 [E51] |
 | `responsible process <pid> <路徑>` | 那個路徑的程式，它不一定是父程序。路徑在 `.app` 裡就是那個 app。只授權這個 binary 不夠 [E48] |
 | `no answer` | 沒有量到：程序已經結束、pid 不對，或是不能查詢的系統程序（例如 pid 1）。重找 server 的 pid 再量 |
 | `cannot measure` | 這個 macOS 沒有這個函式。退回下面的父程序鏈，並說明這是推測 |
@@ -109,6 +106,8 @@ P=<pid>; while [ -n "$P" ] && [ "$P" -gt 1 ] 2>/dev/null; do ps -o pid=,ppid=,co
 
 ## Step 3：簽章、entitlements、Info.plist 是否到位（最常見的根因）
 
+**Step 3、4 只適用 EventKit 與 Apple Events。** Accessibility 與 Full Disk Access 需要什麼 key、日誌長什麼樣子都沒有資料，不要套用。
+
 每個指令各自獨立執行，直接寫出 binary 路徑，不要用變數：
 
 ```bash
@@ -126,7 +125,7 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 | `otool` 計數為 0 | 沒嵌 Info.plist，沒有 usage description；`NSAppleEventsUsageDescription` 在使用 Apple Events API 時為必要 [E3] |
 | `Identifier=` 是 `<名稱>-<一串 hash>` | 沒有 Info.plist、又被 `codesign --force --sign -` 重簽的結果；linker 自簽與 Developer ID 簽的沒有 plist 時是純檔名。**嵌入 Info.plist 後，不論 ad-hoc 或 Developer ID 一律變成 `CFBundleIdentifier`** [E30]；以舊 identifier 取得的授權因此會對不上（類推）[E36] |
 
-各服務該有的 key（Accessibility 與 Full Disk Access 沒有資料，不要套用這張表）：
+各服務該有的 key：
 
 | 服務 | Info.plist | hardened runtime 下的 entitlement |
 |---|---|---|
@@ -159,15 +158,15 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 
 | 發現 | 做什麼 |
 |---|---|
-| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。Accessibility 的窗格在 macOS 27 叫「覆蓋系統與 App 防護」[E55]。先說清楚三件事：(1) 量到的是終端機、編輯器這類 host 時，由它負責的其他程式也會有同樣的權限 [E48]；(2) 量到的是沒有 `.app` 外殼的執行檔時，Accessibility 的清單手動加不進去 [E55]。只有兩個條件都成立，才請使用者在前景的終端機跑 `--setup`：量到的就是 server 自己，而且讀過它的原始碼，`--setup` 會先 self-disclaim 再請求 [E51]；並告訴他這樣可不可行沒有紀錄 [E55]。少一個條件就不要跑，照實回報卡在這裡：不 self-disclaim 時授權會算在終端機上（由 [E41]、[E48] 推得），量到的不是 server 時對那個程式沒有幫助；(3) Full Disk Access 授權給 server 之後的結果沒有人看過 [E52]。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
+| Accessibility 或 Full Disk Access 未授權，且 Step 2 量到了負責程序 | 請使用者到 System Settings → 隱私權與安全性 → 對應窗格，授權給 **Step 2 量到的那個程式**，告訴他完整路徑。Accessibility 的窗格在 macOS 27 叫「覆蓋系統與 App 防護」[E55]。先說清楚三件事：(1) 量到的是終端機、編輯器這類 host 時，由它負責的其他程式也會有同樣的權限 [E48]；是 server 自己時，任何以同一個使用者執行的程式都能啟動它來用這份授權；(2) 量到的是沒有 `.app` 外殼的執行檔時，Accessibility 的清單手動加不進去 [E55]。只有兩個條件都成立，才請使用者在前景的終端機跑 `--setup`：量到的就是 server 自己，而且裝著的那一版的 `--setup` 會先 self-disclaim 再請求（看那一版的原始碼）[E51]；並告訴他這樣可不可行沒有紀錄 [E55]。少一個條件就不要跑，照實回報卡在這裡：不 self-disclaim 時授權會算在終端機上（由 [E41]、[E48] 推得），量到的不是 server 時對那個程式沒有幫助；(3) Full Disk Access 授權給 server 之後的結果沒有人看過 [E52]。然後做 Step 6；仍被拒就重新啟動那個 session 的 server 再試一次（需不需要重啟沒有資料） |
 | 不同 session 的負責程序不同，或負責程序是使用者無法授權、或會隨更新換路徑的程式（例如 Claude Code，路徑裡有版本號 [E9][E45]） | 逐一授權 host 補不完。長期的做法是讓 server 成為自己的負責程序（self-disclaim [E50]；Full Disk Access 的結果沒有人看過 [E52]）：交給 `tcc-instrument` 的 Step 4。這要改 MCP 的程式，由它的維護者決定 |
-| hardened runtime 缺 entitlement，或沒嵌 Info.plist | 交給 `tcc-instrument`：**先**用它的 Step 2–3 補好檔案，**再**用它的 Step 5 簽章，順序不可顛倒。補齊之前，不要請使用者移除任何授權條目，否則可能變成沒有條目、也沒有對話框 [E4] |
-| ad-hoc 簽章 | 交給 `tcc-instrument` 的 Step 1–5，同樣先 Step 3（entitlements）再 Step 5（簽章） |
-| 簽章、entitlements、Info.plist 都到位，但日誌是 `Failed to match existing code requirement` | 既有 row 綁在舊簽章。**這條路沒有實證**：先告訴使用者可能卡住的風險。請使用者到 System Settings → 隱私權與安全性 → 對應服務窗格處理那個舊條目；這些窗格能不能單獨移除條目沒有資料（證據表「還沒有證據」一節），能移除就移除，不能就關閉再開啟，並照實回報結果。然後觸發重新授權：binary 有 `--setup` 就在 Terminal.app 跑（Terminal 授權不一定涵蓋 host [E9]）；沒有就在實際 host 內呼叫一個讀取型工具。不先處理舊條目就單獨跑 `--setup`，EventKit 已觀察到會 no-op [E24]。entitlement 到位時預期會重新彈窗，但未驗證 [E13]；Apple Events 的舊 row 是否也會失效同樣沒證據 [E31]。**仍不彈窗就停止，回報日誌，不要建議 `tccutil`** |
+| EventKit 或 Apple Events：hardened runtime 缺 entitlement，或沒嵌 Info.plist | 交給 `tcc-instrument`：**先**用它的 Step 2–3 補好檔案，**再**用它的 Step 5 簽章，順序不可顛倒。補齊之前，不要請使用者移除任何授權條目，否則可能變成沒有條目、也沒有對話框 [E4] |
+| EventKit 或 Apple Events：ad-hoc 簽章 | 交給 `tcc-instrument` 的 Step 1–5，同樣先 Step 3（entitlements）再 Step 5（簽章） |
+| EventKit 或 Apple Events：簽章、entitlements、Info.plist 都到位，但日誌是 `Failed to match existing code requirement` | 既有 row 綁在舊簽章。**這條路沒有實證**：先告訴使用者可能卡住的風險。請使用者到 System Settings → 隱私權與安全性 → 對應服務窗格處理那個舊條目；這些窗格能不能單獨移除條目沒有資料（證據表「還沒有證據」一節），能移除就移除，不能就關閉再開啟，並照實回報結果。然後觸發重新授權：binary 有 `--setup` 就在 Terminal.app 跑（不會先 self-disclaim 的 server，授權記在 Terminal，不一定涵蓋 host [E9]）；沒有就在實際 host 內呼叫一個讀取型工具。不先處理舊條目就單獨跑 `--setup`，EventKit 已觀察到會 no-op [E24]。entitlement 到位時預期會重新彈窗，但未驗證 [E13]；Apple Events 的舊 row 是否也會失效同樣沒證據 [E31]。**仍不彈窗就停止，回報日誌，不要建議 `tccutil`** |
 | 一切到位、日誌也沒有拒絕訊息 | 回 Step 2，**最多一次**。仍定位不出就停止，依「不是 TCC 的情況」回報目前證據 |
 | 其他 | 照實回報，不猜 |
 
-對話框只在**前景、互動**的環境彈出（Terminal.app 直接跑 `--setup`）；SSH 或非互動 shell 不會彈。唯一看過的例外：server 已經是自己的負責程序時，EventKit 的對話框從背景 session 也彈得出來 [E54]。
+對話框只在**前景、互動**的環境彈出（例如 Terminal.app）；SSH 或非互動 shell 不會彈。唯一看過的例外：server 已經是自己的負責程序時，EventKit 的對話框從背景 session 也彈得出來 [E54]。
 
 ## Step 6：驗證
 

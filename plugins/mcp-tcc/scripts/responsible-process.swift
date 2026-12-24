@@ -1,7 +1,8 @@
+#!/usr/bin/env swift
 // Says which process macOS checks for the permissions (TCC) of each given process: its "responsible process".
 // That is often not its parent. It only reads, and needs no root.
 //
-//     swift responsible-process.swift <pid>...
+//     responsible-process.swift <pid>...
 //
 // The function that answers is not documented, so it is looked up at run time: without it, this says so and exits 69.
 
@@ -26,7 +27,7 @@ func fail(_ message: String, _ status: Int32) -> Never {
 
 let pids = CommandLine.arguments.dropFirst().compactMap { pid_t($0) }.filter { $0 > 0 }
 guard !pids.isEmpty, pids.count == CommandLine.arguments.count - 1 else {
-    fail("usage: swift responsible-process.swift <pid>...", 64)
+    fail("usage: responsible-process.swift <pid>...", 64)
 }
 
 let everywhere = UnsafeMutableRawPointer(bitPattern: -2)    // RTLD_DEFAULT

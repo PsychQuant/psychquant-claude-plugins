@@ -12,7 +12,7 @@ MCP 開發時的 macOS TCC 授權。出問題時一層一層查；開發時把�
 |---|---|
 | `Not authorized to send Apple events to Things3`（常對應 OSStatus -1743） | Automation |
 | `Calendar access denied`，但 status 顯示已授權 | EventKit（已觀察到） |
-| 授權對話框從頭到尾不彈出 | 簽章／entitlements／Info.plist |
+| EventKit 或 Apple Events 的授權對話框從頭到尾不彈出 | 簽章／entitlements／Info.plist |
 | 換簽章或升級之後突然失效 | 舊授權綁在舊簽章上：EventKit 已觀察到，Apple Events 沒看過 |
 | 終端機裡能用，背景 session 不能用；或已經授權給終端機卻沒有用 | macOS 檢查的是負責程序，它不一定是父程序 |
 
@@ -53,14 +53,14 @@ che-things-mcp 回 "Not authorized to send Apple events to Things3"，幫我查
 ## 查負責程序
 
 ```bash
-swift scripts/responsible-process.swift <pid> <pid>
+scripts/responsible-process.swift <pid> <pid>
 ```
 
 印出每個程序的負責程序，也就是 macOS 檢查授權時看的那一個。只讀取，不需要 root。它用的系統函式沒有公開文件（證據 E44）；系統沒有這個函式時會說量不到。
 
 ## 四個要知道的坑
 
-1. **`mcp-sign-pipeline` 會無聲地覆蓋兩個檔案，而且自己 commit。** 它的 Step 3.1 無條件把專案既有的 `Entitlements.plist` 換成空的 `<dict/>`，Step 3.2 無條件蓋掉 `scripts/sign-and-notarize.sh`（「已安裝就中止」的檢查在 Step 3.3，是蓋完才做），Step 5 再自己 `git commit`，所以事後 `git diff` 看不到。這個空範本沿用的是 ical 當時「留空」的決定；ical 在 macOS 26.5.1 被系統靜默拒絕後於 #154 推翻它，範本沒跟上，ical 自訂的 sign 腳本還有範本沒有的簽後檢查閘門（證據 E16、E21、E4、E33）。**專案已經有簽章 pipeline 就不要再跑它**；沒有時，跑前先 commit，跑完用 `plutil -p` 驗值是 `=> true`。
+1. **`mcp-sign-pipeline` 會無聲地覆蓋兩個檔案，而且自己 commit。** 它的 Step 3.1 無條件把專案既有的 `Entitlements.plist` 換成空的 `<dict/>`，Step 3.2 無條件蓋掉 `scripts/sign-and-notarize.sh`（「已安裝就中止」的檢查在 Step 3.3，是蓋完才做），Step 5 再自己 `git commit`，所以事後 `git diff` 看不到。這個空範本沿用的是 ical 當時「留空」的決定；ical 在 macOS 26.5.1 被系統靜默拒絕後於 #154 推翻它，範本沒跟上，ical 自訂的 sign 腳本還有範本沒有的簽後檢查閘門（證據 E16、E21、E4、E33）。**專案已經有簽章 pipeline 就不要再跑它**；沒有時，跑前先 commit，跑完照 `tcc-instrument` 的 Step 5 檢查。
 2. **裝出來的 binary 可能是 ad-hoc。** ical 的 `make install`、pipeline 範本新建的 `install:`、`mcp-debug` 2.5.0 的重建同步，都是把新 build 簽成 ad-hoc（E23、E21、E18）。另外，對**已簽章**的 binary 再執行 `codesign --force --sign -` 會抹掉簽章身分、runtime 旗標與 entitlements（已實測，E17）。
 3. **`sign-and-notarize.sh` 的 `ENTITLEMENTS` 預設值寫死 `Sources/CheICalMCP/…`**，別的專案要明確設定（E21）。
 4. **Reminders 要放哪個 entitlement 不確定。** Apple 文件只列 `com.apple.security.personal-information.calendars`，沒有 `…reminders`（該文件端點 404，E25）；ical 兩把都放。以 tccd 日誌 `requires entitlement <名稱>` 裡的名稱為準。

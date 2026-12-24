@@ -6,9 +6,6 @@ allowed-tools:
   - Grep
   - Bash(ls *)
   - Bash(grep *)
-  - Bash(git status *)
-  - Bash(codesign -dv *)
-  - Bash(codesign -d --entitlements *)
   - Bash(otool -s *)
   - Bash(plutil -p *)
 ---
@@ -17,7 +14,7 @@ allowed-tools:
 
 做法取自 `che-ical-mcp`（PR #44、#154），一般化後補上 Apple Events。出事了先用 `tcc-diagnose` 查原因；本 skill 是修，不是查。
 
-本 skill 會修改專案檔案。frontmatter 只預先核准列出的幾個唯讀指令前綴；**寫檔、build、簽章等其他指令會跳出權限提示，那是預期的**，不要想辦法繞過 [E35]。
+本 skill 會修改專案檔案。frontmatter 只預先核准列出的幾個唯讀指令；**其他指令會跳出權限提示，那是預期的**，包括寫檔、build、簽章，以及能寫檔的 `codesign -d` [E57]，不要想辦法繞過 [E35]。
 
 **往返上限**：`tcc-instrument` 與 `tcc-diagnose` 互相轉介，整個任務內最多往返一輪。第二次要轉介時停止，回報目前證據與卡在哪裡。
 
@@ -35,7 +32,7 @@ allowed-tools:
 4. Makefile 範本新建的 `install:` 含 `codesign --force --sign - ~/bin/…`，裝出來的是 ad-hoc。（專案已有 `install:` 時，它只加 `rm -f`。）
 5. `sign-and-notarize.sh` 的 `ENTITLEMENTS` 預設值寫死 `Sources/CheICalMCP/Entitlements.plist`，別的專案沒設就直接報錯。
 
-所以：**專案已經有簽章 pipeline 時，不要再跑它**；沒有時，Step 3（Entitlements）要在跑它之前做好並 commit。詳見 Step 5。
+所以：**專案已經有簽章 pipeline 時，不要再跑它**；沒有時，需要 Step 3（Entitlements）的專案要在跑它之前做好並 commit。詳見 Step 5。
 
 ## Step 1：看專案現況，再決定要加什麼
 
@@ -71,7 +68,7 @@ grep -rn --include='*.swift' 'tell application' Sources
 | `requestFullAccessToEvents`、`.event` | Calendar，放 Step 2、3 的 Calendar 那組 |
 | `requestFullAccessToReminders`、`.reminder` | Reminders，同上 |
 | `NSAppleScript`、`NSAppleEventDescriptor`、`AEDeterminePermissionToAutomateTarget` | Apple Events；目標 app 清單取自 `tell application "X"` 的 X |
-| `AXIsProcessTrusted`、`AXUIElement` | Accessibility：Step 2、3 沒有它的資料，跳過；Step 4 照做，Step 5 看它的「只需要 Accessibility 或 Full Disk Access 的專案」 |
+| `AXIsProcessTrusted`、`AXUIElement` | Accessibility：Step 2、3 沒有它的資料，跳過；Step 4 起照做 |
 | 讀取 `~/Library` 底下受保護的資料（第二個 grep 只列出常見的寫法） | Full Disk Access：同上 |
 | 第三個 grep 有命中 | 該服務**未涵蓋**：明說沒有一手資料、不做類推，**只跳過那個服務**，涵蓋的服務照做 |
 | `osascript` 當子行程 | 這一部分停下來問使用者（TCC 歸屬未驗證），其他部分照做 |
@@ -186,6 +183,12 @@ Apple 文件明說：Apple Events 的 entitlement 在只傳給自己或同 team 
 | 每次呼叫重讀狀態 | 不要把授權結果快取成旗標，否則授權變了也看不到（ical#108 的 anti-pattern） | `AuthorizationGate.ensureAccess`、`EventKit/AuthorizationStatusSource.swift` |
 | 啟動橫幅 | 每次啟動把授權狀態寫到 **stderr**（stdout 是 MCP 協定通道） | `EventKit/TCCDriftDetector.swift`（ical#122） |
 
+**`--setup` 取得的授權記在誰身上**（別處提到跑 `--setup`，都照這一段）：
+
+- 會先 self-disclaim 的 server：記在 binary 自己 [E51]。
+- 不會的：記在執行它的那個終端機 app [E9][E41]，不一定涵蓋實際的 host。EventKit 與 Apple Events 可以跑，跑完要在實際的 host 內再試。**Accessibility 不要跑**，那是把權限給終端機（由 [E41]、[E48] 推得）；改用 `tcc-diagnose` 量出負責程序，再請使用者授權給它。
+- Full Disk Access 沒有對話框可以請求，只能手動加 [E53]。
+
 ### Apple Events 版
 
 ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sources/CheThingsMCPCore/Authorization/AutomationAuthorization.swift`（分類、報告格式、`--setup` 的步驟選擇）與 `Things/ThingsManager.swift` 的 `ThingsError.automationNotAuthorized`。它依 SDK 標頭語意 [E1] 寫成，分類、格式、`--setup` 的步驟選擇有單元測試；2026-10-18 在 macOS 27.2 實機上觀察到：從未被問過的 host 跑 `--setup` 會跳出對話框、允許後持續有效 [E43]；已授權的 host 換上新簽章的 binary 後仍有效 [E42]；授權記在 host 身上 [E41]。**macOS 26、缺 entitlement 的情況、對話框上的文字來源都沒有測**，所以下面是有參考實作與單次實機觀察的設計，不是全面驗證過的做法：
@@ -194,7 +197,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 - **`--setup`**：同一個函式但 `askUserIfNeeded=true`。目標 app 必須已在執行，所以先檢查，沒開就請使用者先開；不要在主執行緒呼叫 [E1]。1.7.0 在狀態已是「被拒」時不再詢問，改指向 System Settings；「拒絕後不會再彈窗」是假設，沒有一手資料。把「這次該做什麼」抽成純函式（1.7.0 的 `AutomationSetup.plan`）才測得到，對話框本身測不到。
 - **工具執行失敗時**：把 -1743 轉成可行動的訊息。判斷以錯誤字典的數值 `NSAppleScript.errorNumber` 為主，英文訊息只當後備 [E40]（這句文字與 -1743 的對應是類推 [E28]）。訊息至少包含：**目標 app**、**binary 的實際路徑**、**失敗發生在哪個 host**，以及修法的順序：
   1. 先看 System Settings → 隱私權與安全性 → 自動化，有沒有這個 binary 或 host 的條目、是不是關閉的；
-  2. 沒有條目時，若有 `--setup`，在實際使用的終端機 app 跑 `'<Binary>' --setup`（路徑要加引號：.mcpb 的安裝路徑含空白；也不要假設是 Terminal.app）。**這可能只取得該終端機 app 歸屬的授權**，不一定涵蓋實際的 host（EventKit [E9] 與 Apple Events [E41] 都已觀察到）。沒有 `--setup` 的話，改在實際的 host 內呼叫一個讀取型工具，讓對話框出現在那個 context；
+  2. 沒有條目時，若有 `--setup`，在實際使用的終端機 app 跑 `'<Binary>' --setup`（路徑要加引號：.mcpb 的安裝路徑含空白；也不要假設是 Terminal.app）；授權記在誰身上，見上面那一段。沒有 `--setup` 的話，改在實際的 host 內呼叫一個讀取型工具，讓對話框出現在那個 context；
   3. 完成後回到實際的 host 內再試一次，仍失敗就用 `tcc-diagnose` 查。
 
   不要丟出原始的 `Not authorized to send Apple events to Things3.`，che-things-mcp#1 的使用者看到的就是那一句。
@@ -218,7 +221,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 | 同類、使用者會一起給的（Calendar 與 Reminders） | host 全部可用就不換，`restricted` 也不換，其他情況換（che-ical-mcp） |
 | 用途不同的幾項（Full Disk Access、Accessibility、Automation） | 先讀兩邊的授權；換過去至少多一項、而且一項都不少，才換（che-apple-mail-mcp）。所以要請使用者把**每一項**都授權給 binary：host 有而 binary 沒有的，少一項就不換 |
 
-**`--setup` 是例外：不看 host 的授權，先換再請求授權；只有使用者關閉時不換** [E51]。不換的話，從已經有授權的終端機執行時，看到的與取得的都是終端機的授權，binary 自己還是沒有。
+**`--setup` 是例外：不看 host 的授權，先換再請求授權；只有使用者關閉時不換** [E51]。不換的話，看到的與取得的都是終端機的授權，binary 自己還是沒有。
 
 實作時一定要有的五點，兩個參考實作都有：
 
@@ -234,61 +237,50 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
 ## Step 5：簽章與公證
 
-先看 Step 1 偵測到的結果。
-
-### 只需要 Accessibility 或 Full Disk Access 的專案
-
-這種專案沒有做 Step 2、3；這兩項授權需不需要 entitlement，沒有資料。要出貨的 binary 仍照下面的情況 A 或 B 簽章，**只有這六處不同，其餘照做**：
-
-- 情況 A：不必確認 sign 腳本讀的是哪個 `Entitlements.plist`。
-- 情況 B 的第 1 項：沒有 Step 2–3 的成果要 commit。專案若為了別的用途已經有 `Entitlements.plist`，仍要先 commit，pipeline 會蓋掉它 [E21]，跑完再照第 2 項的方式還原。
-- 情況 B 的第 2 項：原本沒有 `Entitlements.plist` 的，不用 `plutil` 檢查。pipeline 放的空檔 [E16] 留著，它的 sign 腳本找不到這個檔會報錯 [E21]。
-- 「簽章前先確認被簽的是新 binary」：沒有嵌 Info.plist，就略過 `otool` 那一項。
-- 共通步驟 4、6：專案沒有 `Entitlements.plist` 時，簽複本不帶 `--entitlements`，公證的指令不帶 `ENTITLEMENTS`。
-- 共通步驟 5：通過的條件只有 (a)，`flags` 含 `runtime`，而且有 `TeamIdentifier`。
+先看 Step 1 偵測到的結果。只需要 Accessibility 或 Full Disk Access 的專案沒有做 Step 2、3，也照這一步簽章；寫明「有做 Step 2」或「有做 Step 3」的檢查對它不適用。這兩項授權需不需要 entitlement，沒有資料。
 
 ### 情況 A：專案已經有簽章 pipeline
 
 **不要再跑 `mcp-sign-pipeline`。** 它的 Step 3.1、3.2 會無條件覆蓋 `Entitlements.plist` 與 `scripts/sign-and-notarize.sh`，「已安裝」的中止檢查在 Step 3.3，是蓋完才做 [E21]。專案自訂的 sign 腳本可能有模板沒有的檢查，例如 ical 在簽章後、公證前有 `[2.5/5]` 閘門，驗證簽好的 binary 兩個 key 皆為 `<true/>`，模板沒有 [E33]。
 
-用專案自己的流程簽章，並先確認它的 sign 腳本讀的是 Step 3 的那個 `Entitlements.plist`（看腳本裡 `ENTITLEMENTS` 的預設值，可用環境變數覆蓋 [E21]）。然後接下面的「簽章共通步驟」。
+用專案自己的流程簽章。有做 Step 3 的，先確認它的 sign 腳本讀的是 Step 3 的那個 `Entitlements.plist`（看腳本裡 `ENTITLEMENTS` 的預設值，可用環境變數覆蓋 [E21]）。然後接下面的「簽章共通步驟」。
 
 ### 情況 B：專案沒有簽章 pipeline
 
 跑 pipeline **之前**：
 
-1. 請使用者把 Step 2–3 的成果 **commit**（或經他同意後由你 commit），或複製到專案外備份。記下那個 commit 的 hash。
+1. 請使用者把專案原有的 `Entitlements.plist` 與 Step 2–3 的成果 **commit**（或經他同意後由你 commit），或複製到專案外備份。記下那個 commit 的 hash。
 
 跑 `harness-devtools:mcp-sign-pipeline`。它**只安裝檔案，不簽章** [E33]；它的 Step 5 會自己 commit [E21]。
 
 跑完 pipeline **之後**，立刻驗證，**不要看 `git diff`**（pipeline 已自己 commit，看不到差異）：
 
-2. `plutil -p Sources/{{Target}}/Entitlements.plist`：Step 3 的每個 key 後面都要是 `=> true` [E34]。是空的、少 key、或值是 `false`，就用 `git checkout <先前記下的 commit> -- Sources/{{Target}}/Entitlements.plist` 還原，並請使用者另外 commit 這次還原。
+2. 跑之前就有 `Entitlements.plist` 的（包括有做 Step 3 的）：用 `plutil -p Sources/{{Target}}/Entitlements.plist` 看它，每個原有的 key 都要在，Step 3 的 key 後面要是 `=> true` [E34]。不是，就用 `git checkout <先前記下的 commit> -- Sources/{{Target}}/Entitlements.plist` 還原，並請使用者另外 commit 這次還原。跑之前沒有這個檔的：pipeline 放的空檔就是對的，留著 [E16]。
 3. 也檢查 pipeline 新建的 Makefile `install:`：裡面的 ad-hoc 簽只該用於開發迭代，見最後一節。
 
 ### 簽章前先確認被簽的是新 binary
 
 簽章與公證不可逆，而且不會告訴你被簽的是不是這次的程式碼。che-things-mcp 1.7.0 的 review 抓到兩個會讓舊成品冒充新版的陷阱，兩個都在簽章**之前**擋掉：
 
-- **逐個 `--arch` build 再 `lipo`**：`swiftbuild` 下所有 `--arch` 寫同一個目錄，舊路徑 `.build/<arch>-apple-macosx/release` 留著舊 binary [E37]。改成一次 `swift build -c release --arch arm64 --arch x86_64`，用 `--show-bin-path` 找產物，並對每個 slice（`lipo -thin`）檢查：版本字面（`strings` 找得到 `Version.swift` 的值）、新碼的特徵字串、`otool -s __TEXT __info_plist` 有內容。
+- **逐個 `--arch` build 再 `lipo`**：`swiftbuild` 下所有 `--arch` 寫同一個目錄，舊路徑 `.build/<arch>-apple-macosx/release` 留著舊 binary [E37]。改成一次 `swift build -c release --arch arm64 --arch x86_64`，用 `--show-bin-path` 找產物，並對每個 slice（`lipo -thin`）檢查：版本字面（`strings` 找得到 `Version.swift` 的值）、新碼的特徵字串，有做 Step 2 的還要 `otool -s __TEXT __info_plist` 有內容。
 - **`mcpb pack` 沒給輸出路徑**：輸出檔以資料夾名命名，腳本報告的檔案可能是舊檔 [E38]。用 `mcpb pack . <輸出檔>`，打包前先刪舊檔，打包後用 `unzip -p … | cmp` 確認包內 binary 就是剛驗證過的那個。
 
 ### 簽章共通步驟（情況 A、B）
 
 模板的簽章與公證是同一支腳本、中間沒有檢查點 [E33]，所以**先在複本上做開發簽章並驗證，通過了才公證**：
 
-4. **開發簽章複本**：把 build 好的 binary 複製到暫存位置（不要動 `~/bin`），用 Developer ID 加 runtime 加 `--entitlements Sources/{{Target}}/Entitlements.plist` 簽那份複本。這會動用使用者的簽章憑證，**先問使用者**，由他執行或同意。專案若已有 `install-signed` 這類開發簽章路徑（ical 有 [E23]），直接用它。
+4. **開發簽章複本**：把 build 好的 binary 複製到暫存位置（不要動 `~/bin`），用 Developer ID 加 runtime 簽那份複本；專案有 `Entitlements.plist` 時，再加 `--entitlements Sources/{{Target}}/Entitlements.plist`。這會動用使用者的簽章憑證，**先問使用者**，由他執行或同意。專案若已有 `install-signed` 這類開發簽章路徑（ical 有 [E23]），直接用它。
 5. **驗證，這就是閘門。** 對簽好的複本（或 `install-signed` 裝出來的 binary）執行：
    ```bash
    codesign -dv <複本路徑> 2>&1 | grep -E "Signature|TeamIdentifier|flags|Identifier="
    codesign -d --entitlements - <複本路徑> 2>&1
    ```
-   **通過的條件，三項都要成立**：(a) `flags` 含 `runtime`，且有 `TeamIdentifier`；(b) entitlements 列出 Step 3 的每個 key，值皆為 `true`；(c) 步驟 2 的 `plutil -p` 也是 `=> true`。任何一項不成立，就停止，不要公證。
+   **通過的條件**：(a) `flags` 含 `runtime`，且有 `TeamIdentifier`；有做 Step 3 的還要 (b) entitlements 列出 Step 3 的每個 key，值皆為 `true`；(c) `plutil -p Sources/{{Target}}/Entitlements.plist` 也是 `=> true`。適用的任何一項不成立，就停止，不要公證。
 6. **公證**：會把 binary 上傳到 Apple 的服務、耗時數分鐘，**執行前先問使用者**。Developer ID 憑證與 notarytool profile 是使用者自己準備的，不替他申請或建立；`DEVELOPER_ID` 與 `NOTARY_PROFILE` 由他提供。實際指令要在**同一次呼叫**裡設定環境變數，下一次呼叫會消失：
    ```bash
    DEVELOPER_ID=<使用者提供> NOTARY_PROFILE=<使用者提供> ENTITLEMENTS=<Entitlements.plist 的絕對路徑> make release-signed
    ```
-   簽章與公證的鏈是 `make release-signed` → build 腳本的 `[3.5/N]` 步驟 → `scripts/sign-and-notarize.sh` [E33]。`ENTITLEMENTS` 用絕對路徑，避免依賴 build 腳本的工作目錄。
+   簽章與公證的鏈是 `make release-signed` → build 腳本的 `[3.5/N]` 步驟 → `scripts/sign-and-notarize.sh` [E33]。`ENTITLEMENTS` 用絕對路徑，避免依賴 build 腳本的工作目錄；pipeline 放的空檔也要這樣給，不給的話，模板會去找 ical 的路徑而報錯 [E21]。只有專案自己的 sign 腳本不讀這個變數時才省略。
 
 公證完成後，對最後出貨的 binary 再跑一次步驟 5 的兩個指令。**公證本身用 `spctl --assess --type install`、`codesign --verify --strict -R="notarized" --check-notarization` 與 `notarytool info` 驗證**；`--type execute` 對裸 CLI binary 一律回 `rejected (… does not seem to be an app)`，那不是公證失敗 [E39]。最好從公開網址把 release 資產下載到新目錄再驗，確認拿到的就是簽好的那一份。
 
@@ -298,17 +290,17 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 
 兩件事不同，都要避免：
 
-1. **安裝路徑把新 build 簽成 ad-hoc。** ical 的 `make install` [E23]、pipeline 範本新建的 `install:` [E21]、`mcp-debug` 2.5.0 的「重建後同步」[E18] 都是這樣：build 出新 binary，再用 `codesign --force --sign -` 簽。裝到 `~/bin` 的因此是 ad-hoc，沒有 TeamID、沒有 runtime、沒有 entitlements，等於 Step 2–5 白做。本機要裝簽好的版本，用類似 ical `install-signed` 的路徑：Developer ID 加 `--options runtime` 加 `--entitlements`，**未公證、僅供開發** [E23]。
+1. **安裝路徑把新 build 簽成 ad-hoc。** ical 的 `make install` [E23]、pipeline 範本新建的 `install:` [E21]、`mcp-debug` 2.5.0 的「重建後同步」[E18] 都是這樣：build 出新 binary，再用 `codesign --force --sign -` 簽。裝到 `~/bin` 的因此是 ad-hoc，沒有 TeamID、沒有 runtime、沒有 entitlements，等於 Step 2–5 白做。本機要裝簽好的版本，用類似 ical `install-signed` 的路徑：Developer ID 加 `--options runtime`，專案有 `Entitlements.plist` 時再加 `--entitlements`，**未公證、僅供開發** [E23]。
 2. **對已簽章的 binary 再 ad-hoc 重簽。** 實測會把 Developer ID 身分、runtime 旗標、entitlements 全部清掉 [E17]。
 
-做完任何安裝或重建，都用步驟 5 的兩個指令確認簽章與 entitlements 還在。
+做完任何安裝或重建，都對裝好的 binary 再過一次步驟 5 的閘門。
 
 ## Step 6：驗證
 
-1. `otool`、`codesign`、`plutil` 都對（Step 2、5）。只需要 Accessibility 或 Full Disk Access 的專案，只看 `codesign` 的 `runtime` 與 `TeamIdentifier`。
-2. 請使用者觸發授權：binary 有 `--setup` 就在 **Terminal.app** 跑 `<Binary> --setup`，對話框按 Allow；沒有 `--setup` 就在實際 host 內呼叫一個讀取型工具，讓對話框出現。Full Disk Access 沒有對話框，請使用者自己加進清單 [E53]；Accessibility 見 Step 4 的「沒有驗證的部分」。
-3. 再從實際的 host（Claude Code 或 Claude Desktop）內，用**讀取型**工具呼叫一次。Terminal 授權的 responsible process 是 Terminal，不一定涵蓋 host（EventKit 已觀察到 [E9]）。
-4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。發生時轉介 `tcc-diagnose` 的 Step 4、5（受上面的往返上限限制）。
+1. 過了 Step 5 步驟 5 的閘門；有做 Step 2 的，`otool` 也對。
+2. 請使用者觸發授權：先照 Step 4 的「`--setup` 取得的授權記在誰身上」判斷能不能跑，能跑就在前景的終端機 app 跑 `<Binary> --setup`，對話框按 Allow。沒有 `--setup` 時，EventKit 與 Apple Events 在實際 host 內呼叫一個讀取型工具，讓對話框出現。Accessibility 另見 Step 4 的「沒有驗證的部分」。
+3. 再從實際的 host（Claude Code 或 Claude Desktop）內，用**讀取型**工具呼叫一次。
+4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。Accessibility 與 Full Disk Access 沒有資料。發生時轉介 `tcc-diagnose` 的 Step 4、5（受上面的往返上限限制）。
 5. 若觀察到新證據，例如 Apple Events 的 tccd 日誌或 healing 結果，把原文貼給使用者，請他在 `psychquant-claude-plugins/plugins/mcp-tcc/references/evidence.md` 回填 E5 或 E13。**不要改 plugin cache 內的檔案**，也不要自己升級證據狀態。
 
 ## 不做的事
