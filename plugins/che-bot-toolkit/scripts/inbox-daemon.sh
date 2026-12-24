@@ -51,8 +51,10 @@ MEMBERS_JSON=$(python3 -I -X utf8 -c 'import json, sys; print(json.dumps(json.lo
 
 # 同一個專案一次只檢查一個。檔案放在只有使用者能寫的資料夾，名稱是專案完整路徑的雜湊：路徑由系統給，不看是用哪種寫法進來的。
 # 鎖由系統管理，這支程式不論怎麼結束都會放掉，所以檔案不必刪，也不看它舊不舊。較早的版本留在共用暫存資料夾的不看、不刪（#241）
+# 子程式會繼承這個鎖。被強制結束的只有這支程式時，它們還會拿著，之後的檢查就會跳過；所以會等別人回應的那幾個都用 9>&- 關掉它
 LOCK_FOLDER="$HOME/Library/Application Support/bot-inbox"
 (umask 077; mkdir -p -- "$LOCK_FOLDER")
+chmod -- 700 "$LOCK_FOLDER"
 LOCK_NAME=$(python3 -I -c 'import hashlib, os; print(hashlib.sha256(os.getcwdb()).hexdigest())')
 exec 9>>"$LOCK_FOLDER/$LOCK_NAME.lock"
 LOCKED=0
@@ -139,7 +141,7 @@ get_updates() {
     /usr/bin/curl -q -sS --max-time 60 -K -
 }
 
-if ! UPDATES=$(get_updates 2>>"$LOG_FILE") ||
+if ! UPDATES=$(exec 9>&-; get_updates 2>>"$LOG_FILE") ||
    ! UPDATES=$(printf '%s\n' "$UPDATES" | python3 -I -X utf8 "$ANSWER_SCRIPT" messages "$TELEGRAM_GROUP_ID" "$BOT_USER_ID" 2>>"$LOG_FILE"); then
   echo "$(date): 沒有拿到訊息，留到下次" >> "$LOG_FILE"
   exit 1
@@ -200,8 +202,7 @@ PROMPT
 # disableAllHooks 與 --no-session-persistence：使用者的 hook 看不到這些訊息，磁碟上也不留這個 session 的紀錄（#238）。
 # env：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉；auto memory 與 git 狀態不載入，也不把訊息寫進 auto memory。
 # 放在 --settings 是因為使用者與專案設定的 env 蓋得過這裡的環境變數（#242）。
-# 組織設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）。
-# 9>&-：這支程式被強制結束時，還在跑的 claude 與它留在背景的程式不能拿著上面的鎖，否則之後的檢查會跳過（#241）
+# 組織設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）
 RESULT=$(exec 9>&-; printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 claude -p "$PROMPT" \
   --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk \
   --settings '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}' \
@@ -237,6 +238,6 @@ case "$STATUS" in
     # macOS 通知
     PROJECT_NAME=$(basename "$PROJECT_DIR")
     osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Bot Inbox" subtitle (item 2 of argv)' -e 'end run' \
-      "有 $ITEM_COUNT 個來自 Telegram 的待審核項目" "$PROJECT_NAME — 開啟 Claude Code 審核" 2>/dev/null || true
+      "有 $ITEM_COUNT 個來自 Telegram 的待審核項目" "$PROJECT_NAME — 開啟 Claude Code 審核" 2>/dev/null 9>&- || true
     ;;
 esac

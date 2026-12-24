@@ -8,7 +8,7 @@
 
 ### Requirement: The commands take the folder of the PDFs
 
-A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. Of sessions with the same time, it SHALL take the one with the largest number behind the name. Before it reads a log, it SHALL look for symbolic links in place of `.batch-ocr`, of a session and of its log, because Claude would read files outside of the folder. With a link in place of `.batch-ocr` it SHALL stop and say so; a session that is a link, or whose log is one, SHALL not be read, and the user hears of it. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
+A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks, and to tell the user the reason of the script when it ends with status 2. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. Of sessions with the same time, it SHALL take the one with the largest number behind the name. Before it reads a log, it SHALL look for symbolic links in place of `.batch-ocr`, of a session and of its log, because Claude would read files outside of the folder. With a link in place of `.batch-ocr` it SHALL stop and say so; a session that is a link, or whose log is one, SHALL not be read, and the user hears of it. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
 
 #### Scenario: A person asks how a session went
 
@@ -18,7 +18,7 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 ##### Example: arguments of the two commands
 
 - **GIVEN** the files of the two commands
-- **WHEN** the test reads the hint for the arguments and the calls that they show
+- **WHEN** the test reads the hint for the arguments, the calls that they show and, for `/batch-ocr` and `/batch-ocr-resume`, what they say about the path and about status 2
 - **THEN** the folder comes first in all of them, and each path of a session starts with it
 
 ##### Example: the newest session

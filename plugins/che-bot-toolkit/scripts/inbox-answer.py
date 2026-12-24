@@ -17,8 +17,9 @@ import stat
 import sys
 import tempfile
 
-# Asks macOS whether a file can be deleted or replaced: _DELETE_OK of <sys/unistd.h>. A file can be locked, whatever its folder allows.
-DELETE = 1 << 12 if sys.platform == 'darwin' else os.F_OK
+# Ask macOS whether a file can be deleted or replaced, and whether files can be taken out of a folder: _DELETE_OK and _RMFILE_OK of
+# <sys/unistd.h>. A file can be locked, and a folder can allow new files only.
+DELETE, TAKE_OUT = (1 << 12, 1 << 14) if sys.platform == 'darwin' else (os.F_OK, os.F_OK)
 STATUSES = ('no_actionable_messages', 'pending_review')
 
 
@@ -60,14 +61,15 @@ def check(pending, offset):
                 path = os.path.join(os.path.dirname(path), os.readlink(path))
         folder = os.path.dirname(path) or '.'
         fits = (os.path.basename(path) not in ('', '.', '..')
-                and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK))
+                and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK)
+                and (setting == 'offset_file' or os.access(folder, TAKE_OUT)))      # `write` puts a new file in place of the old one
         try:
             if not stat.S_ISREG(os.lstat(path).st_mode):
                 fits = False
             elif setting == 'offset_file':
                 fits = os.access(path, os.W_OK)
             else:
-                fits = fits and os.access(path, DELETE)     # `write` puts a new file in its place
+                fits = fits and os.access(path, DELETE)
         except FileNotFoundError:
             pass
         except OSError:                                     # such as a name that is too long

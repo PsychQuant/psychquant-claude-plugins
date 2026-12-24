@@ -421,7 +421,7 @@ case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; e
                 self.assertIn('使用者沒有給資料夾時,先問是哪一個', text)
                 self.assertNotRegex(text, r'(?<!<directory-of-pdfs>/)\.batch-ocr/<')
         for name in ('batch-ocr', 'batch-ocr-resume'):
-            for part in ('把資料夾寫成完整的路徑', '用單引號包成一個參數'):
+            for part in ('把資料夾寫成完整的路徑', '用單引號包成一個參數', '結束碼 2 是參數、資料夾或 session 不能用', '把 script 說的原因告訴使用者'):
                 self.assertIn(part, command_file(name))
         self.assertNotIn('session-id', command_file('batch-ocr-resume').split('\n---\n')[0])
 

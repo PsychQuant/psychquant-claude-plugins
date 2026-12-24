@@ -29,7 +29,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: a file that is locked
 
-- **GIVEN** settings that name an empty file for the pending file or the offset file, and `chflags uchg`, `chflags uappnd` or an ACL that denies to write and to delete that file, in a folder that the user can write into
+- **GIVEN** settings that name an empty file for the pending file or the offset file, and `chflags uchg`, `chflags uappnd` or an ACL that denies to write and to delete that file, in a folder that the user can write into; or a pending file that is not there yet, in a folder that takes new files but lets none be replaced
 - **WHEN** the background check runs
 - **THEN** it asks nobody, and the log names the setting and the file; without the lock it works as usual
 
@@ -272,7 +272,7 @@ The plist holds the path of the script in the version of the plugin that install
 ---
 ### Requirement: One check of a project at a time
 
-While `inbox-daemon.sh` checks a project, a second start for the same project SHALL ask nobody, change no file but the log, say so there and end with status 0. The project SHALL count as the same by its full path as the system names it, however a person writes it, and not by the name of its folder. A check that ended in any way SHALL not stop a later one, also when a program that its session started still runs.
+While `inbox-daemon.sh` checks a project, a second start for the same project SHALL ask nobody, change no file but the log, say so there and end with status 0. The project SHALL count as the same by its full path as the system names it, however a person writes it, and not by the name of its folder. A check that ended in any way SHALL not stop a later one, also when a program that it started still runs.
 
 The file that marks a running check SHALL be in `~/Library/Application Support/bot-inbox/`, a folder that only the user can read and write, and SHALL hold nothing. When the script cannot make it, it SHALL ask nobody and end with an error. A file that an older version left in `/tmp` SHALL have no effect, and the script SHALL not delete it: other accounts can write there.
 
@@ -285,10 +285,16 @@ The file that marks a running check SHALL be in `~/Library/Application Support/b
 
 - **GIVEN** a check whose session has not answered yet
 - **WHEN** a second check starts with the path of the same project, with a symbolic link to it or with the path in other letter case, and one for another project with the same name
-- **THEN** the second check asks nobody, writes no offset file and says in the log that another one runs, and the other project is checked. After the first check ended, or was killed while its session still runs, the next check works as usual
+- **THEN** the second check asks nobody, writes no offset file and says in the log that another one runs, and the other project is checked. After the first check ended, the next one works as usual
+
+##### Example: a check that is killed
+
+- **GIVEN** a check that is killed, alone, while `security`, `curl`, `claude` or the program that shows the notification has not answered yet
+- **WHEN** the next check starts while that program still runs
+- **THEN** it works as usual
 
 ##### Example: place of the lock
 
-- **GIVEN** a home folder without `Library`
+- **GIVEN** a home folder without `Library`, or one whose `Library/Application Support/bot-inbox` other accounts can open
 - **WHEN** the background check runs
 - **THEN** `Library/Application Support/bot-inbox` holds one empty file whose name does not show the project, only the user can open the folder, and the script does not name `/tmp`; when the home folder cannot hold the file, the script asks nobody and ends with status 1
