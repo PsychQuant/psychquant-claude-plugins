@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 # A plugin whose skills use the servers of other plugins. `telegram-bot` is in another repository.
 USES = {'che-bot-toolkit': {'mcp__plugin_che-telegram-mcp_telegram-bot__'},
         'che-creative-suite': {'mcp__plugin_che-svg-mcp_svg__', 'mcp__plugin_che-pixel-mcp_pixel__'}}
-# The tools that a skill or command may let Claude use without a question, by server. Before you add one, read what the
-# server says about it: it only reads or shows something, or adds something new. Leave out a tool that also replaces,
-# moves, completes, deletes or takes back what is there, writes or uploads a file, publishes, sends, or changes a setting.
+# The tools that a skill or command may let Claude use without a question, by server. Before you add one, read what it
+# does in the code of the server, because its name and description can leave something out: it only reads or shows
+# something, or adds something new. Leave out a tool that also replaces, moves, completes, deletes or takes back what is
+# there, writes or uploads a file, publishes, sends, or changes a setting.
 REVIEWED = {f'mcp__plugin_{server}__{tool}' for server, tools in {
     'che-apple-notes-mcp_notes': 'list_folders list_notes list_notes_quick get_note search_notes undo_history '
                                  'create_folder create_note create_notes_batch',
@@ -28,17 +29,17 @@ REVIEWED = {f'mcp__plugin_{server}__{tool}' for server, tools in {
                              'get_tags get_selected_todos get_todos_in_project get_todos_in_area get_projects_in_area '
                              'search_todos check_auth_status show_todo show_project show_list show_quick_entry '
                              'add_todo add_project add_area add_tag add_checklist_items create_todos_batch',
-    # `zotero_find_duplicates` is not here: it can also merge. The graph is in memory until `graph_save`.
+    # Not here, by what the server does: `zotero_find_duplicates` can merge, `zotero_add_to_collection` replaces the list of
+    # collections of the item, `zotero_build_index` and the tools that change the graph write their file anew.
     'che-zotero-mcp_zotero': 'academic_compare_papers academic_get_citations academic_get_references academic_lookup_doi '
                              'academic_search academic_search_author orcid_get_publications resolve_references '
                              'graph_citation_network graph_co_author_stats graph_community graph_neighbors graph_query '
-                             'graph_shortest_path graph_stats graph_add_edge graph_add_node graph_import_from_zotero '
-                             'zotero_build_index zotero_get_annotations zotero_get_attachments '
+                             'graph_shortest_path graph_stats zotero_get_annotations zotero_get_attachments '
                              'zotero_get_collections zotero_get_config zotero_get_items_in_collection zotero_get_metadata '
                              'zotero_get_my_publications zotero_get_notes zotero_get_recent zotero_get_tags '
                              'zotero_list_groups zotero_search zotero_search_by_doi zotero_semantic_search zotero_to_apa '
-                             'zotero_to_biblatex_apa zotero_add_item_by_doi zotero_add_to_collection '
-                             'zotero_create_collection zotero_create_item import_publications_to_zotero',
+                             'zotero_to_biblatex_apa zotero_add_item_by_doi zotero_create_collection '
+                             'zotero_create_item import_publications_to_zotero',
     'che-duckdb-mcp_duckdb': '*',               # in use before this test was written: #226
 }.items() for tool in tools.split()}
 

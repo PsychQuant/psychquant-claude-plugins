@@ -5,7 +5,6 @@ argument-hint: <DOI>
 allowed-tools:
   - mcp__plugin_che-zotero-mcp_zotero__zotero_add_item_by_doi
   - mcp__plugin_che-zotero-mcp_zotero__zotero_get_collections
-  - mcp__plugin_che-zotero-mcp_zotero__zotero_add_to_collection
 ---
 
 # Add Paper by DOI
