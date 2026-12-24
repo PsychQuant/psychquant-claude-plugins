@@ -1,184 +1,77 @@
 ---
 name: batch-ocr
 description: |
-  Batch OCR pipeline orchestrator wrapping macdoc — PDF→PNG split, parallel OCR with
-  SSH tunnel health check + auto-retry, per-page → per-PDF markdown merge, idempotent
-  resume from interruption. Trigger when user says "batch OCR", "OCR all the PDFs in
-  this folder", "do OCR on 50+ PDFs", "transcript exam OCR", or invokes /batch-ocr.
-argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr]
+  Read every PDF of a folder with bestOCR on this Mac: one Markdown file per PDF, finished
+  PDFs are skipped, failed ones are tried once more, and a log shows the progress. Trigger
+  when user says "batch OCR", "OCR all the PDFs in this folder", "do OCR on 50+ PDFs",
+  "transcript exam OCR", or invokes /batch-ocr.
+argument-hint: "<directory-of-pdfs> [--engine auto] [--lang zh-Hant,en] [--math] [--document-class tabular] [--dpi 150]"
 allowed-tools: Read, Grep, Glob, TaskCreate, TaskUpdate, TaskList
 ---
 
-# batch-ocr — Folder-level OCR pipeline
+# batch-ocr — 辨識整個資料夾的 PDF
 
-Wraps the boilerplate every "OCR a folder of PDFs" task otherwise re-derives. macdoc CLI handles single-file OCR; this skill orchestrates the surrounding pipeline.
+[bestOCR](https://github.com/bestLocalAI/bestOCR) 的 `bestocr` 一次辨識一份 PDF。`scripts/batch-ocr.sh` 把它用在整個資料夾上。
 
-## Why this skill exists
+| 誰做 | 做什麼 |
+|---|---|
+| `bestocr` | 分頁、選引擎、引擎失敗時換下一個、寫出整份 PDF 的文字 |
+| `batch-ocr.sh` | 逐份交給 `bestocr`、跳過已完成的、失敗的在最後重試一次、寫記錄 |
 
-實戰: 77 個轉學考 PDF batch OCR 任務累積出近 100 行 shell pipeline (SSH tunnel health check, PDF→PNG split, xargs parallel, per-page merge, retry on failure, idempotent resume, progress tracking). 每次類似任務都重刻一次。本 plugin package 這個 pipeline,把它變成 single-command workflow。
+單一檔案直接用 `bestocr run <PDF>`,不需要這個 skill。
 
-## Pipeline 三階段
+## 步驟
 
-```
-PDFs/ (input)
-  │
-  ▼  Phase 1: split (pdftoppm -r DPI)
-PDFs/{name}/page-1.png, page-2.png, ...
-  │
-  ▼  Phase 2: parallel OCR (xargs -P N | macdoc ocr)
-PDFs/{name}/page-1.md, page-2.md, ...
-  │
-  ▼  Phase 3: merge (cat per-page → per-PDF)
-PDFs/{name}.md
-```
-
-## Step 0: Bootstrap Stage Task List(強制)
+先建立這三項,完成一項就 `TaskUpdate → completed`:
 
 ```
-TaskCreate(name="ensure_tunnel",     description="Phase 0: SSH tunnel 到遠端 Ollama 建立/檢查 (per scripts/ensure-tunnel.sh)")
-TaskCreate(name="phase1_split",      description="Phase 1: pdftoppm 拆 PDFs/ 下每個 *.pdf 為 *.png 子目錄")
-TaskCreate(name="phase2_ocr",        description="Phase 2: xargs -P N | macdoc ocr 並行 OCR 每個 .png → .md")
-TaskCreate(name="phase3_merge",      description="Phase 3: 每個 PDF 的 per-page md → per-PDF md (cat 合併)")
-TaskCreate(name="report",            description="Step 4: 印 success/failure/skipped 統計 + 引導 /batch-ocr-status / /batch-ocr-resume 後續(兩個都要給 PDF 資料夾)")
+TaskCreate(name="check",  description="確認資料夾,以及 PDF 需不需要 OCR;有數學式、多欄或表格時選好選項")
+TaskCreate(name="read",   description="執行 scripts/batch-ocr.sh;結束碼 3 時把安裝方式給使用者看")
+TaskCreate(name="report", description="回報完成、失敗、CHECK 的份數與用到的引擎;有失敗時指出 /batch-ocr-resume <PDF 資料夾>")
 ```
 
-完成每一步立即 `TaskUpdate → completed`。**靜默完成 = 違規**。
+PDF 本來就有文字層時不需要 OCR。不確定時先跑 `bestocr triage <PDF>`。
 
-## Configuration (config-style frontmatter or CLI flags)
+執行的寫法見 `/batch-ocr`:資料夾寫成完整的路徑,用單引號包成一個參數。
 
-| Field | Default | Source priority |
-|-------|---------|-----------------|
-| `host` | `localhost:11500` | CLI `--host` > `.claude/.batch-ocr/config.md` > default |
-| `model` | `glm-ocr` | CLI `--model` > config > default |
-| `dpi` | `200` | CLI `--dpi` > config > default |
-| `parallel` | `4` | CLI `--parallel` > config > default |
-| `remote_host` | `kyle` | CLI `--remote-host` > config > default (用於 SSH tunnel) |
-| `tunnel_port_local` | `11500` | config > default |
-| `tunnel_port_remote` | `11434` | config > default (Ollama default port) |
+## 需要 bestocr
 
-`.claude/.batch-ocr/config.md` 範例:
+script 找 `PATH` 上的 `bestocr`,再找 `~/bin/bestocr`。兩個都不能用時,它在建立任何檔案之前以 3 結束,並印出安裝與比對雜湊的指令。安裝由使用者決定。`bestocr-mcp` 是另一個程式,不能代替。
 
-```yaml
----
-host: localhost:11500
-model: glm-ocr
-dpi: 200
-parallel: 4
-remote_host: kyle
----
-```
+## 選項
 
-## Idempotency / resume rules
-
-- 若 final `<dir>/<name>.md` 存在且非空 → skip 整個 PDF
-- 若 per-page `<dir>/<name>/page-N.md` 存在 → skip 該頁 OCR
-- `--resume` flag 強制只跑沒對應 `.md` 的 `.png`(失敗重跑)
-- 結構化 log 寫入 `<dir>/.batch-ocr/<session-id>/log` (session-id = 開始時間,例如 `20260507-143012`)
-
-## Phase 1: PDF → PNG split
-
-```bash
-for pdf in "${INPUT_DIR}"/*.pdf; do
-    base="${pdf%.pdf}"
-    name="$(basename "$base")"
-    page_dir="${INPUT_DIR}/${name}"
-
-    # Skip if final md already done
-    [ -s "${INPUT_DIR}/${name}.md" ] && continue
-
-    mkdir -p "$page_dir"
-    # page-* 只在整份 PDF 拆完之後才出現,拆到一半的下次會重拆
-    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/split" \
-        || { echo "$pdf" >> "${SESSION_DIR}/permanent_failures.log"; continue; }
-    for image in "$page_dir"/split-[0-9]*.png; do
-        mv -f "$image" "${page_dir}/page-${image##*/split-}"
-    done
-done
-```
-
-## Phase 2: Parallel OCR
-
-```bash
-# Find all PNGs that don't yet have a corresponding .md
-find "${INPUT_DIR}" -name "page-*.png" | while read png; do
-    [ -f "${png}.md" ] && continue
-    echo "$png"
-done | tr '\n' '\0' | xargs -0 -n 1 -P "${PARALLEL:-4}" bash -c '
-    macdoc ocr "$4" --output "$4.md" --host "$1" --model "$2" \
-        || { echo "FAIL: $4" >> "$3/failures.log"; }
-' _ "${HOST}" "${MODEL}" "${SESSION_DIR}"
-```
-
-當 `macdoc ocr --parallel N` (PsychQuant/macdoc#73) 落地後,此段可改為單一 `macdoc ocr-batch ... --parallel N`,移除 xargs。
-
-## Phase 3: Merge per-page → per-PDF
-
-```bash
-for pdf in "${INPUT_DIR}"/*.pdf; do
-    base="${pdf%.pdf}"
-    name="$(basename "$base")"
-    page_dir="${INPUT_DIR}/${name}"
-    output="${INPUT_DIR}/${name}.md"
-
-    [ -d "$page_dir" ] || continue
-    [ -s "$output" ] && continue  # idempotent: skip if already merged
-
-    # Sort per-page md by page number (page-1.md, page-10.md, ... 數字 sort)
-    find "$page_dir" -name 'page-*.png.md' | sort -V | while read pmd; do
-        cat "$pmd"
-        echo ""
-    done > "$output"
-done
-```
-
-## SSH tunnel health check
-
-由 `scripts/ensure-tunnel.sh` 處理。每次 OCR 前 health check,失敗自動 reconnect:
-
-```bash
-ensure_tunnel() {
-    local local_port="$1" remote_host="$2" remote_port="$3"
-    if curl -s --max-time 3 "http://localhost:${local_port}/api/tags" >/dev/null 2>&1; then
-        return 0
-    fi
-    # Kill any stale ssh listening on local_port
-    lsof -ti:"${local_port}" 2>/dev/null | xargs -r kill 2>/dev/null
-    ssh -fN -L "${local_port}:localhost:${remote_port}" "${remote_host}"
-    sleep 2
-    curl -s --max-time 3 "http://localhost:${local_port}/api/tags" >/dev/null 2>&1
-}
-```
-
-## Failure retry
-
-第一輪 OCR 跑完後,看 `${SESSION_DIR}/failures.log`:
-- 若有 failure → 自動跑第二輪只處理 failure 清單
-- 第二輪仍失敗,或 PDF 拆頁失敗 → 寫入 `${SESSION_DIR}/permanent_failures.log`,user 可後續用 `/batch-ocr-resume <dir>` 手動重試
-
-## Skill 自身的 entry point
-
-User invokes `/batch-ocr <dir>` → command 呼叫 `scripts/batch-ocr.sh`,後者引用本 SKILL.md 的 logic。
-
-## Distinct from macdoc skill
-
-| | macdoc skill | batch-ocr skill |
+| 選項 | 環境變數 | 說明 |
 |---|---|---|
-| Granularity | Single-file OCR (`macdoc ocr file.pdf`) | Folder-level pipeline |
-| SSH tunnel | docs only | active health-check + auto-reconnect |
-| Parallelism | future `--parallel` flag | current `xargs -P` wrapper |
-| Resume | manual | built-in idempotent rules |
-| Progress | none | structured log + status command |
+| `--engine` | `BATCH_OCR_ENGINE` | 預設 `auto`:由 bestOCR 選,失敗就換下一個。指定引擎時不會換 |
+| `--dpi` | `BATCH_OCR_DPI` | 沒有給時用 bestOCR 的預設值 |
+| `--lang` | | 例如 `zh-Hant,en` |
+| `--math` | | 內容有數學式:只選會輸出數學式的引擎 |
+| `--document-class` | | `multi-column`、`tabular`、`mixed`:只選會處理版面的引擎,慢很多 |
+| `--doc-type`、`--priority` | | 原樣交給 `bestocr run` |
+| `--session` | `BATCH_OCR_SESSION_ID` | 記錄的名稱,預設是開始的時間 |
+| `--resume` | | 和沒有給一樣:每次都只做還沒有文字的 PDF |
 
-互補,batch-ocr 呼叫 macdoc 作為單封 OCR 後端。
+`auto` 常會先選只輸出純文字的 `vision`。有數學式、多欄或表格時要給對應的選項。`vlm.*` 需要 `localhost:11434` 上的 Ollama,有些引擎第一次用時會下載模型。`bestocr list-engines` 列出這台 Mac 上能用的。
 
-## Migration path
+## 頁面不會送出這台 Mac
 
-當 `macdoc ocr --parallel N` 落地 (PsychQuant/macdoc#73):
-- Phase 2 從 `xargs -P` 改成 `macdoc ocr-batch ... --parallel N`
-- 失敗重試由 macdoc CLI 內建處理
-- batch-ocr 仍負責 PDF→PNG / merge / resume / status
+bestOCR 的 `cloud.*` 引擎會把頁面送給供應商。這個 script 不收 `cloud.*`,執行 `bestocr` 之前移除那三家的 API key,結果沒有寫引擎、或引擎不在本機引擎的名單裡,就整批停下、不使用那份文字。使用者要用雲端引擎時,請他自己直接用 `bestocr`。
 
-## Related
+## 檔案
 
-- `psychquant-claude-plugins#5` — macdoc skill 並行章節 (相互引用)
-- `PsychQuant/macdoc#73` — CLI `--parallel` 支援 (本 plugin 將優先使用)
+- `<dir>/<name>.md`:整份 PDF 都辨識完才會出現。頁與頁之間是一行 `---`
+- `<dir>/.batch-ocr/<session-id>/log`:記錄。`failures.log` 是第一輪失敗的,`permanent_failures.log` 是重試後仍失敗的
+- `<dir>/.batch-ocr/<session-id>/text/<name>/<name>.meta.json`:用到的引擎、版本與每頁的結果
+- `bestocr` 另外在 `~/.bestocr/runlog.jsonl` 記下每次執行,包含檔案的路徑
+
+已經有內容的 `<name>.md` 不會覆寫,其他檔案不會刪除、改名或覆寫。要重做某一份,先把它的 `<name>.md` 移到別的地方。
+
+一份 PDF 失敗,就是整份沒有文字:記錄會寫原因,結束碼是 1,下次執行會從第一頁重做。
+
+## 從 0.1.0 更新
+
+- 要安裝 `bestocr`。不再需要 `macdoc`、`pdftoppm` 與 SSH tunnel
+- `--parallel`、`--host`、`--remote-host`、`--model` 拿掉了。給了會停下並說明原因;對應的環境變數不再有作用
+- 舊版留下的 `<name>.md` 算完成。`<name>/page-*.png`、`<name>/page-*.png.md` 與舊的 `.batch-ocr/` 都不再用到,也不會被動到;確認文字沒問題之後,由使用者決定要不要刪
+- 舊版會漏掉重試才成功的頁面。`<name>.md` 旁邊的頁面檔案看得出缺頁時,記錄會有一行 `CHECK`,並列出頁面。只看得出這一種;舊版拆到一半的 PDF 沒有留下痕跡
+- 舊版只做到一半、還沒有 `<name>.md` 的 PDF,會從頭辨識

@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The agent no longer lists `Write` among the tools that Claude uses without asking (#222).
+- The file of the agent no longer has `Write` in `allowed-tools`. Nothing works differently: that field has no effect in the file of an agent (#222, #232).
 
 ### Fixed
 

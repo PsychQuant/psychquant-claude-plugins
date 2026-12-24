@@ -1,209 +1,197 @@
 #!/usr/bin/env bash
-# batch-ocr — Folder-level OCR pipeline orchestrator.
+# batch-ocr — read every PDF of a folder with bestOCR, on this Mac.
 #
-# Wraps macdoc CLI with: PDF→PNG split (pdftoppm) → parallel OCR (xargs -P)
-# → per-page md merge → idempotent resume → structured logging.
+# bestocr (https://github.com/bestLocalAI/bestOCR) reads one PDF: it makes the images of the pages, chooses the engine
+# and goes on to the next engine when one fails. It writes the text of the whole PDF or nothing. This script adds the
+# folder: it skips the PDFs that have a text, tries the ones that failed once more, and keeps a log.
+#
+# It writes <name>.md next to <name>.pdf, and its own files into <dir>/.batch-ocr/<session>/. It never deletes, renames
+# or overwrites another file.
 #
 # Usage:
-#   batch-ocr.sh <dir-of-pdfs> [--parallel N] [--host HOST] [--model M] [--dpi D] [--resume]
+#   batch-ocr.sh <dir-of-pdfs> [--engine E] [--dpi N] [--lang L] [--math] [--doc-type T] [--document-class C]
+#                [--priority P] [--session ID] [--resume]
+# Exit status: 0 every PDF has a text, 1 a PDF failed, 2 wrong arguments, 3 bestocr cannot run
 
 set -u
 set -o pipefail
+shopt -s nullglob
 
-# --- Argument parsing --------------------------------------------------------
+usage_error() {
+    echo "$1" >&2
+    exit 2
+}
+
+# --- Arguments ---------------------------------------------------------------
 INPUT_DIR=""
-PARALLEL="${BATCH_OCR_PARALLEL:-4}"
-HOST="${BATCH_OCR_HOST:-localhost:11500}"
-MODEL="${BATCH_OCR_MODEL:-glm-ocr}"
-DPI="${BATCH_OCR_DPI:-200}"
-REMOTE_HOST="${BATCH_OCR_REMOTE_HOST:-kyle}"
-RESUME=0
+ENGINE="${BATCH_OCR_ENGINE:-auto}"
+DPI="${BATCH_OCR_DPI:-}"
 SESSION_ID="${BATCH_OCR_SESSION_ID:-$(date +%Y%m%d-%H%M%S)}"
+OPTIONS=()
 
 while (( $# > 0 )); do
     case "$1" in
-        --parallel) PARALLEL="$2"; shift 2 ;;
-        --host) HOST="$2"; shift 2 ;;
-        --model) MODEL="$2"; shift 2 ;;
-        --dpi) DPI="$2"; shift 2 ;;
-        --remote-host) REMOTE_HOST="$2"; shift 2 ;;
-        --resume) RESUME=1; shift ;;
-        --session) SESSION_ID="$2"; shift 2 ;;
-        -*)
-            echo "Unknown flag: $1" >&2
-            exit 2
+        --engine|--dpi|--session|--lang|--doc-type|--document-class|--priority)
+            (( $# >= 2 )) || usage_error "$1 needs a value"
+            case "$1" in
+                --engine) ENGINE="$2" ;;
+                --dpi) DPI="$2" ;;
+                --session) SESSION_ID="$2" ;;
+                *) OPTIONS+=("$1" "$2") ;;
+            esac
+            shift 2
             ;;
+        --math) OPTIONS+=("$1"); shift ;;
+        --resume) shift ;;                  # every run reads the PDFs that have no text yet
+        --parallel) usage_error "$1 is gone: bestocr reads one PDF at a time" ;;
+        --host|--remote-host) usage_error "$1 is gone: bestocr uses the Ollama server at localhost:11434 only" ;;
+        --model) usage_error "$1 is gone: each engine of bestOCR has its own model. Choose the engine with --engine" ;;
+        -*) usage_error "Unknown flag: $1" ;;
         *)
-            if [[ -z "$INPUT_DIR" ]]; then
-                INPUT_DIR="$1"
-            else
-                echo "Unexpected extra argument: $1" >&2
-                exit 2
-            fi
+            [[ -z "$INPUT_DIR" ]] || usage_error "Unexpected extra argument: $1"
+            INPUT_DIR="$1"
             shift
             ;;
     esac
 done
 
-if [[ -z "$INPUT_DIR" ]]; then
-    echo "Usage: batch-ocr.sh <dir-of-pdfs> [options]" >&2
-    exit 2
-fi
-if [[ ! -d "$INPUT_DIR" ]]; then
-    echo "Error: '$INPUT_DIR' is not a directory" >&2
-    exit 2
+[[ -n "$INPUT_DIR" ]] || usage_error "Usage: batch-ocr.sh <dir-of-pdfs> [options]"
+[[ -d "$INPUT_DIR" ]] || usage_error "Error: '$INPUT_DIR' is not a directory"
+[[ "$SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]] || usage_error "Error: '$SESSION_ID' is not a name for a session"
+PDFS=("$INPUT_DIR"/*.pdf)
+(( ${#PDFS[@]} > 0 )) || usage_error "Error: there is no *.pdf in '$INPUT_DIR'"
+
+# No page leaves this Mac. The cloud.* engines of bestOCR send the pages to a provider: they are not accepted by name,
+# they do not get their keys, and a text of any engine that is not in this list ends the run (see read_pdf).
+LOCAL_ENGINE='^(vision|tesseract|(ext|vlm|doc)\.[A-Za-z0-9._-]+)$'
+[[ "$ENGINE" == auto || "$ENGINE" =~ $LOCAL_ENGINE ]] ||
+    usage_error "Error: '$ENGINE' is not an engine that works on this Mac. Use auto, vision, tesseract, or one of ext.*, vlm.* and doc.* (bestocr list-engines). A cloud.* engine sends the pages to a provider."
+unset ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY
+OPTIONS+=(--engine "$ENGINE")
+[[ -z "$DPI" ]] || OPTIONS+=(--dpi "$DPI")
+
+# --- bestocr -----------------------------------------------------------------
+BESTOCR="$(type -P bestocr)" || BESTOCR="${HOME:-}/bin/bestocr"
+if ! "$BESTOCR" run --help </dev/null >/dev/null 2>&1; then
+    cat >&2 <<'MESSAGE'
+Error: bestocr is not installed, or it cannot run. Nothing was read. (bestocr-mcp is another program.)
+bestocr needs a Mac with Apple silicon. To install it:
+
+  mkdir -p ~/bin
+  curl -fL -o ~/bin/bestocr.new https://github.com/bestLocalAI/bestOCR/releases/latest/download/bestocr
+  curl -fL https://github.com/bestLocalAI/bestOCR/releases/latest/download/bestocr.sha256
+  shasum -a 256 ~/bin/bestocr.new
+
+When the two checksums are the same:
+
+  chmod +x ~/bin/bestocr.new && mv ~/bin/bestocr.new ~/bin/bestocr
+MESSAGE
+    exit 3
 fi
 
-# --- Session paths -----------------------------------------------------------
+# --- Session -----------------------------------------------------------------
 SESSION_DIR="${INPUT_DIR}/.batch-ocr/${SESSION_ID}"
-mkdir -p "$SESSION_DIR"
 LOG="${SESSION_DIR}/log"
-FAILURES="${SESSION_DIR}/failures.log"
-PERMANENT="${SESSION_DIR}/permanent_failures.log"
-: > "$FAILURES"
+mkdir -p "$SESSION_DIR" && : >> "$LOG" || usage_error "Error: cannot write to '$SESSION_DIR'"
 
 log() {
-    echo "[$(date +'%Y-%m-%dT%H:%M:%S%z')] $*" | tee -a "$LOG"
+    printf '[%s] %s\n' "$(date +'%Y-%m-%dT%H:%M:%S%z')" "$*" | tee -a "$LOG"
 }
 
-# --- Phase 0: ensure SSH tunnel ---------------------------------------------
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ "$HOST" == localhost:* ]] && [[ -n "$REMOTE_HOST" ]]; then
-    LOCAL_PORT="${HOST##*:}"
-    log "Phase 0: ensure SSH tunnel localhost:${LOCAL_PORT} → ${REMOTE_HOST}"
-    "${SCRIPT_DIR}/ensure-tunnel.sh" "$LOCAL_PORT" "$REMOTE_HOST" 11434 || {
-        log "FATAL: SSH tunnel could not be established"
-        exit 3
-    }
-fi
-
-# --- Phase 1: PDF → PNG split -----------------------------------------------
-log "Phase 1: split PDFs in '$INPUT_DIR' to PNG (DPI=$DPI)"
-PHASE1_NEW=0
-PHASE1_SKIP=0
-shopt -s nullglob
-for pdf in "$INPUT_DIR"/*.pdf; do
-    base="${pdf%.pdf}"
-    name="$(basename "$base")"
-    page_dir="${INPUT_DIR}/${name}"
-    final_md="${INPUT_DIR}/${name}.md"
-
-    if [[ -s "$final_md" ]] && [[ "$RESUME" -eq 0 ]]; then
-        PHASE1_SKIP=$((PHASE1_SKIP + 1))
-        continue
+# A text that an older version of batch-ocr put together from pages can lack some: a page has no text, or got it after
+# the text was put together. This names them. Only the files of that version count: page-<number>.png and its .md.
+check_older_text() {
+    local name="$1" page missing=() read=0
+    for page in "$INPUT_DIR/$name"/page-*.png; do
+        [[ "${page##*/}" =~ ^page-[0-9]+\.png$ ]] || continue
+        [[ -f "$page.md" ]] && read=1
+        [[ -f "$page.md" && ! "$page.md" -nt "$INPUT_DIR/$name.md" ]] || missing+=("${page##*/}")
+    done
+    if (( read && ${#missing[@]} > 0 )); then
+        log "CHECK: $name.md can lack pages: ${missing[*]} (an older version of batch-ocr wrote it). To read the PDF again, move $name.md to another place first."
+        CHECKS=$((CHECKS + 1))
     fi
+}
 
-    # Images are named page-* only after pdftoppm made all of them, so a split that ended early is done again.
-    images=("$page_dir"/page-*.png)
-    unfinished=("$page_dir"/split-[0-9]*.png)
-    if (( ${#images[@]} > 0 && ${#unfinished[@]} == 0 )); then
-        # Already split — skip
-        PHASE1_SKIP=$((PHASE1_SKIP + 1))
-        continue
+# Reads one PDF. Status 1: it has no text yet.
+read_pdf() {
+    local pdf="$1" name final out output status engine note="" texts
+    name="${pdf##*/}"
+    name="${name%.pdf}"
+    final="$INPUT_DIR/$name.md"
+    out="$SESSION_DIR/text/$name"
+    log "START: $name.pdf"
+    output="$("$BESTOCR" run "$pdf" "${OPTIONS[@]}" --out "$out" </dev/null 2>&1)"
+    status=$?
+    printf '%s\n' "$output" >> "$LOG"
+    if (( status != 0 )); then
+        log "FAIL: $name.pdf — $(grep -m 1 '^Error: ' <<<"$output" || echo "bestocr ended with status $status")"
+        return 1
     fi
+    engine="$(sed -n 's/^  "engineID" : "\([^"]*\)".*/\1/p' "$out"/*.meta.json </dev/null)"
+    if [[ ! "$engine" =~ $LOCAL_ENGINE ]]; then
+        log "STOP: $name.pdf was read by ${engine:-an engine that bestocr does not name}, which is not known to work on this Mac. No other PDF is read, and this text is not used."
+        exit 1
+    fi
+    texts=("$out"/*.md)
+    if (( ${#texts[@]} != 1 )) || ! grep -q '[^-[:space:]]' "${texts[0]}"; then
+        log "FAIL: $name.pdf — $engine found no text"
+        return 1
+    fi
+    if [[ -s "$final" ]]; then
+        log "KEPT: $name.pdf — $name.md was written during this run. The text of bestocr is in ${texts[0]}"
+        return 0
+    fi
+    if ! mv -f "${texts[0]}" "$final" 2>>"$LOG"; then
+        log "FAIL: $name.pdf — cannot write $final. The text is in ${texts[0]}"
+        return 1
+    fi
+    [[ "$output" == *"repetition guard"* ]] && note=" — look at the text: parts of it repeat"
+    log "OK: $name.pdf ($engine)$note"
+}
 
-    if (( ${#unfinished[@]} > 0 )); then
-        rm -f "$page_dir"/page-[0-9]*.png "$page_dir"/split-[0-9]*.png
-    fi
-    mkdir -p "$page_dir"
-    if pdftoppm -r "$DPI" -png "$pdf" "${page_dir}/split" 2>>"$LOG"; then
-        for image in "$page_dir"/split-[0-9]*.png; do
-            mv -f "$image" "${page_dir}/page-${image##*/split-}"
-        done
-        PHASE1_NEW=$((PHASE1_NEW + 1))
+# Reads the PDFs that it gets. FAILED holds the ones without a text afterwards.
+read_pdfs() {
+    local pdf
+    FAILED=()
+    for pdf in "$@"; do
+        read_pdf "$pdf" || FAILED+=("$pdf")
+    done
+}
+
+# --- Run ---------------------------------------------------------------------
+for name in PARALLEL HOST REMOTE_HOST MODEL; do
+    variable="BATCH_OCR_$name"
+    [[ -z "${!variable:-}" ]] || log "NOTE: $variable has no effect any more"
+done
+
+CHECKS=0
+TODO=()
+for pdf in "${PDFS[@]}"; do
+    name="${pdf##*/}"
+    name="${name%.pdf}"
+    if [[ -s "$INPUT_DIR/$name.md" ]]; then
+        check_older_text "$name"
     else
-        log "FAIL Phase 1: $pdf"
-        echo "$pdf" >> "$PERMANENT"            # the retry round is for pages
+        TODO+=("$pdf")
     fi
 done
-log "Phase 1 done: ${PHASE1_NEW} split, ${PHASE1_SKIP} skipped"
+DONE=$(( ${#PDFS[@]} - ${#TODO[@]} ))
+log "PDFs: ${#PDFS[@]} in the folder, $DONE done before, ${#TODO[@]} to read"
 
-# --- Phase 2: parallel OCR --------------------------------------------------
-log "Phase 2: OCR PNGs in parallel (P=$PARALLEL, host=$HOST, model=$MODEL)"
-PHASE2_TOTAL=0
-PHASE2_PENDING_LIST=$(mktemp)
-trap 'rm -f "$PHASE2_PENDING_LIST"' EXIT
-
-while IFS= read -r png; do
-    [[ -f "${png}.md" ]] && continue
-    PHASE2_TOTAL=$((PHASE2_TOTAL + 1))
-    echo "$png"
-done < <(find "$INPUT_DIR" -name 'page-*.png' -type f) > "$PHASE2_PENDING_LIST"
-
-if [[ "$PHASE2_TOTAL" -gt 0 ]]; then
-    log "Phase 2: ${PHASE2_TOTAL} pages pending"
-    # -0 and an argument at the end: quotes in a name, or a long one, do not stop xargs
-    tr '\n' '\0' < "$PHASE2_PENDING_LIST" | xargs -0 -n 1 -P "$PARALLEL" bash -c '
-        host="$1"; model="$2"; failures="$3"; logfile="$4"; png="$5"
-        if macdoc ocr "$png" --output "${png}.md" --host "$host" --model "$model" 2>>"$logfile"; then
-            echo "[$(date +%H:%M:%S)] OK: $png" >> "$logfile"
-        else
-            echo "[$(date +%H:%M:%S)] FAIL: $png" >> "$logfile"
-            echo "$png" >> "$failures"
-        fi
-    ' _ "$HOST" "$MODEL" "$FAILURES" "$LOG"
-else
-    log "Phase 2: nothing to OCR (all pages already have .md)"
+read_pdfs ${TODO[@]+"${TODO[@]}"}
+if (( ${#FAILED[@]} > 0 )); then
+    printf '%s\n' "${FAILED[@]}" > "$SESSION_DIR/failures.log"
+    log "Retry round: ${#FAILED[@]} PDF(s)"
+    read_pdfs "${FAILED[@]}"
 fi
 
-# --- Phase 3: merge per-page → per-PDF md -----------------------------------
-log "Phase 3: merge per-page md → per-PDF md"
-PHASE3_NEW=0
-PHASE3_SKIP=0
-for pdf in "$INPUT_DIR"/*.pdf; do
-    base="${pdf%.pdf}"
-    name="$(basename "$base")"
-    page_dir="${INPUT_DIR}/${name}"
-    output="${INPUT_DIR}/${name}.md"
-
-    [[ -d "$page_dir" ]] || continue
-    if [[ -s "$output" ]] && [[ "$RESUME" -eq 0 ]]; then
-        PHASE3_SKIP=$((PHASE3_SKIP + 1))
-        continue
-    fi
-
-    pages=$(find "$page_dir" -name 'page-*.png.md' -type f 2>/dev/null | sort -V)
-    if [[ -z "$pages" ]]; then
-        # No per-page md yet — skip merge for this PDF
-        continue
-    fi
-
-    {
-        while IFS= read -r pmd; do
-            cat "$pmd"
-            echo ""
-        done <<<"$pages"
-    } > "$output"
-
-    if [[ -s "$output" ]]; then
-        PHASE3_NEW=$((PHASE3_NEW + 1))
-    fi
-done
-log "Phase 3 done: ${PHASE3_NEW} merged, ${PHASE3_SKIP} skipped"
-
-# --- Failure retry (one round) ----------------------------------------------
-if [[ -s "$FAILURES" ]]; then
-    log "Retry round: ${PERMANENT} pending"
-    cp "$FAILURES" "${FAILURES}.round1"
-    : > "$FAILURES"
-    while IFS= read -r png; do
-        [[ -f "${png}.md" ]] && continue
-        if macdoc ocr "$png" --output "${png}.md" --host "$HOST" --model "$MODEL" 2>>"$LOG"; then
-            log "RETRY OK: $png"
-        else
-            log "RETRY FAIL: $png"
-            echo "$png" >> "$PERMANENT"
-        fi
-    done < "${FAILURES}.round1"
-fi
-
-# --- Report ------------------------------------------------------------------
-log "Session ${SESSION_ID} complete."
-log "  Phase 1: ${PHASE1_NEW} split / ${PHASE1_SKIP} skipped"
-log "  Phase 2: ${PHASE2_TOTAL} pages OCRed"
-log "  Phase 3: ${PHASE3_NEW} merged / ${PHASE3_SKIP} skipped"
-if [[ -s "$PERMANENT" ]]; then
-    log "  Permanent failures: $(wc -l < "$PERMANENT") (run /batch-ocr-resume with this folder: ${INPUT_DIR})"
+log "Session $SESSION_ID ended: $(( ${#TODO[@]} - ${#FAILED[@]} )) read, $DONE done before, $CHECKS to check, ${#FAILED[@]} failed"
+if (( ${#FAILED[@]} > 0 )); then
+    printf '%s\n' "${FAILED[@]}" > "$SESSION_DIR/permanent_failures.log"
+    for pdf in "${FAILED[@]}"; do
+        log "  $pdf"
+    done
+    log "Run /batch-ocr-resume with this folder to read them again: $INPUT_DIR"
     exit 1
 fi
-exit 0

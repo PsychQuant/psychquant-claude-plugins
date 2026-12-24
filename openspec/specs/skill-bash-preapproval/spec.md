@@ -14,7 +14,7 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 
 | plugin | pre-approved |
 |---|---|
-| batch-ocr | nothing: the arguments of its script can end a process, connect to a host and write outside the folder |
+| batch-ocr | nothing: its script runs `bestocr`, which can start other programs, for any folder that the arguments name |
 | che-apple-dev | the list of devices (`device-manage`, `build-deploy`); the list of teams and of signing identities (`apple-oauth-setup`); nothing in the other two |
 | che-creative-suite | `mkdir`, `ls` |
 | che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build output there for Dropbox |
@@ -68,6 +68,27 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 - **WHEN** the test compares them with the rules of the skill
 - **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses
 
+
+<!-- @trace
+source: idd-228-batch-ocr-uses-bestocr
+updated: 2026-12-24
+code:
+  - docs/plugin-file-schemas.md
+  - plugins/batch-ocr/skills/batch-ocr/SKILL.md
+  - plugins/batch-ocr/commands/batch-ocr-status.md
+  - plugins/batch-ocr/commands/batch-ocr-resume.md
+  - plugins/batch-ocr/CHANGELOG.md
+  - plugins/che-creative-suite/CHANGELOG.md
+  - plugins/batch-ocr/scripts/batch-ocr.sh
+  - plugins/batch-ocr/commands/batch-ocr.md
+  - plugins/batch-ocr/scripts/ensure-tunnel.sh
+tests:
+  - tests/batch-ocr/test_batch_ocr.py
+  - tests/safari-browser/test_guidance.py
+  - tests/batch-ocr/test_resume.py
+  - tests/repo/test_allowed_tools.py
+-->
+
 ---
 ### Requirement: A skill writes the command that it pre-approves
 
@@ -87,11 +108,11 @@ Claude Code compares a rule with a command as text, quotation marks included. A 
 ---
 ### Requirement: Pre-approved writes are reviewed
 
-A rule for `Write`, `Edit`, `MultiEdit` or `NotebookEdit` in `allowed-tools` lets Claude write files without asking the user. Every such rule in the front matter of a Markdown file under `plugins/` SHALL be in the list of reviewed writes in `tests/repo/test_allowed_tools.py`, with the reason, and the test SHALL fail for any other. The list is empty now. A rule may be added only as `Edit(path)`. The path SHALL be made of names, after `~/`, `//`, `./` or nothing, and it may end with `/**`, `/*` or `/*` and an extension. The test SHALL fail for any other form in the list.
+A rule for `Write`, `Edit`, `MultiEdit` or `NotebookEdit` in `allowed-tools` lets Claude write files without asking the user. Every such rule in the front matter of a Markdown file under `plugins/` SHALL be in the list of reviewed writes in `tests/repo/test_allowed_tools.py`, with the reason, and the test SHALL fail for any other. The list is empty now. A rule may be added only as `Edit(path)`. The path SHALL be made of names, after `~/`, `//`, `./` or nothing, and it may end with `/**`, `/*` or `/*` and an extension. It SHALL hold a folder, `~/` or `//`: a name alone, also after `./`, can match a file of that name in every folder. The test SHALL fail for any other form in the list.
 
 This requirement is about these four tools. The tools of MCP servers, some of which write files too, are in the spec `skill-files`.
 
-`docs/plugin-file-schemas.md` SHALL say that `Edit(path)` is the way to limit the path for all of these tools, that `Write(path)` has no effect, what the path starts from, and that a path with one slash in front is not an absolute path.
+`docs/plugin-file-schemas.md` SHALL say that `Edit(path)` is the way to limit the path for all of these tools, that `Write(path)` has no effect, what the path starts from, that a path with one slash in front is not an absolute path, and that the path needs a folder.
 
 #### Scenario: A skill or command pre-approves a tool that writes files
 
@@ -119,9 +140,10 @@ Each of them fails in every way of writing a list that the rules for Bash are tr
 
 | rule | may be added |
 |---|---|
-| `Edit(out/**)`, `Edit(./out/a/**)`, `Edit(~/x y/**)`, `Edit(//tmp/a.txt)`, `Edit(..x/*.md)` | after a review |
+| `Edit(out/**)`, `Edit(./out/a/**)`, `Edit(~/x y/**)`, `Edit(//tmp/a.txt)`, `Edit(~/a.txt)`, `Edit(out/config.json)`, `Edit(..x/*.md)` | after a review |
 | `Edit(*)`, `Edit(?*)`, `Edit(.*)`, `Edit({*,.*})`, `Edit(~/**)`, `Edit(//**)`, `Edit(a*/**)`, `Edit(a/**/b)` | no: a part that is not a name |
 | `Edit(../**)`, `Edit(a/../**)`, `Edit(/out/**)`, `Edit(~/~/**)` | no: the path does not say where it leads |
+| `Edit(config.json)`, `Edit(./config.json)` | no: a name without a folder |
 | `Write`, `Edit`, `Write(out/**)` | no |
 
 ##### Example: text that is no write rule
@@ -129,3 +151,23 @@ Each of them fails in every way of writing a list that the rules for Bash are tr
 - **GIVEN** the word `Write` or `Edit` in the text of a skill, in its description, in a comment, in the command of a Bash rule, or as a part of the name of another tool
 - **WHEN** the test reads the file
 - **THEN** it finds no rule
+
+<!-- @trace
+source: idd-228-batch-ocr-uses-bestocr
+updated: 2026-12-24
+code:
+  - docs/plugin-file-schemas.md
+  - plugins/batch-ocr/skills/batch-ocr/SKILL.md
+  - plugins/batch-ocr/commands/batch-ocr-status.md
+  - plugins/batch-ocr/commands/batch-ocr-resume.md
+  - plugins/batch-ocr/CHANGELOG.md
+  - plugins/che-creative-suite/CHANGELOG.md
+  - plugins/batch-ocr/scripts/batch-ocr.sh
+  - plugins/batch-ocr/commands/batch-ocr.md
+  - plugins/batch-ocr/scripts/ensure-tunnel.sh
+tests:
+  - tests/batch-ocr/test_batch_ocr.py
+  - tests/safari-browser/test_guidance.py
+  - tests/batch-ocr/test_resume.py
+  - tests/repo/test_allowed_tools.py
+-->

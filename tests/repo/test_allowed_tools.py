@@ -25,7 +25,8 @@ IN_SAFARI = 'acts in Safari, as the user who asked for it; writes no file and ru
 FIXED = 'one fixed command that only prints'
 WRITERS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 NAME = r'(?!\.{1,2}[/)])[^\s~*?\[{\\/()][^*?\[{\\/()]*'
-EDIT_OF_A_PATH = re.compile(rf'^Edit\((?:~/|//|\./)?{NAME}(?:/{NAME})*(?:/(?:\*\*|\*(?:\.\w+)?))?\)$')     # names, then all in it
+# names, then all in it. A path without a folder would be that name in every folder.
+EDIT_OF_A_PATH = re.compile(rf'^Edit\((?!(?:\./)?[^/]*\))(?:~/|//|\./)?{NAME}(?:/{NAME})*(?:/(?:\*\*|\*(?:\.\w+)?))?\)$')
 REVIEWED_WRITES = {}            # 'Edit(path)': why the skill needs it, and why no other file is in that path
 REVIEWED = {
     **dict.fromkeys(('/usr/bin/log show *', 'cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'otool -s *', 'pgrep *',
@@ -113,12 +114,13 @@ class AllowedToolsTestCase(unittest.TestCase):
 
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / forms for the list
     def test_only_edit_with_the_name_of_a_folder_or_file_can_be_reviewed(self):
-        for rule in ('Edit(out/**)', 'Edit(./out/a/**)', 'Edit(~/x y/**)', 'Edit(//tmp/a.txt)', 'Edit(.x/*)', 'Edit(..x/*.md)'):
+        for rule in ('Edit(out/**)', 'Edit(./out/a/**)', 'Edit(~/x y/**)', 'Edit(//tmp/a.txt)', 'Edit(.x/*)', 'Edit(..x/*.md)',
+                     'Edit(out/config.json)', 'Edit(~/a.txt)'):
             self.assertRegex(rule, EDIT_OF_A_PATH)
         for rule in ('Write', 'Edit', 'Edit(*)', 'Edit(**)', 'Edit(**/a)', 'Edit(./**)', 'Edit(/**)', 'Edit(~/**)', 'Edit(//**)',
                      'Edit(~)', 'Edit(.)', 'Edit(/)', 'Edit(../**)', 'Write(out/**)', 'Edit(/out/**)', 'Edit(?*)', 'Edit(.*)',
                      'Edit({*,.*})', 'Edit( **)', 'Edit([!q]*/**)', 'Edit(a/../**)', 'Edit(a/..)', 'Edit(//?*/**)', 'Edit(~*)',
-                     'Edit(a/**/b)', 'Edit(a*/**)', 'Edit(~/~/**)'):
+                     'Edit(a/**/b)', 'Edit(a*/**)', 'Edit(~/~/**)', 'Edit(config.json)', 'Edit(./config.json)'):
             self.assertNotRegex(rule, EDIT_OF_A_PATH)
 
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / write rules that fail
