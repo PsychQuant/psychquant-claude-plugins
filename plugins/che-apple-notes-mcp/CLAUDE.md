@@ -62,7 +62,7 @@ Plugin 跑在使用者層級，需要兩個 TCC 權限：
 | 權限 | 觸發時機 | 缺的話 |
 |------|----------|--------|
 | Automation → Notes.app | 第一次呼叫任何 write tool 或 `--setup` | 無法 create/update/delete |
-| Full Disk Access（FDA） | SQLite 快讀 | Read 自動 fallback 到 AppleScript（慢 50–500×，但 `search_notes` 和 `list_notes_quick` 會 error，因為需 SQLite） |
+| Full Disk Access（FDA） | SQLite 快讀 | 只有 `list_folders`、`list_notes`、`get_note` 改問 AppleScript（慢 50–500×、欄位較少，`missing_fields` 列出缺哪些；`list_notes` 只收 `folder`、`account`、`limit`，其他 filter 回錯誤）。`search_notes`、`list_notes_quick`、`get_share_metadata` 會 error，因為需 SQLite |
 
 **FDA 無法程式觸發對話框**。使用者要手動去 System Settings → Privacy & Security → Full Disk Access 把 `~/bin/CheAppleNotesMCP` 加進去。
 

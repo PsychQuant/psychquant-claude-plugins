@@ -11,11 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+### Changed
+
+- Uses CheAppleNotesMCP 0.6.0. Several calls that reported success before are errors now: `delete_note` when the server cannot find out where the note is, `delete_folder` for a folder that has another folder in it, a number, a switch or a list that has the wrong type, a `limit` below 0, and filters of `list_notes` that do not work without Full Disk Access. Without Full Disk Access, the dates of a note are `created_at` and `modified_at` too. See the [release notes](https://github.com/PsychQuant/che-apple-notes-mcp/releases/tag/v0.6.0).
+- The skill, the commands and the README describe this behavior. They said that every read works without Full Disk Access; only `list_folders`, `list_notes` and `get_note` do, and with fewer fields.
+
 ### Fixed
 
 - The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
 - Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
-- The wrapper names the release of the binary it installs, v0.5.0. It took the version of the plugin for it, so an update of the plugin alone would have recorded a version of the binary that does not exist (#195).
+- The wrapper names the release of the binary it installs, v0.6.0 in this version. It took the version of the plugin for it, so an update of the plugin alone would have recorded a version of the binary that does not exist (#195).
 - The command that the SessionStart hook shows for a first installation installs the version that the wrapper wants and records it. It installed the latest release without a record, and the wrapper then downloaded the binary again (#193).
 - The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
 - The skill and the commands pre-approve the tools under the names that the server of this plugin has. No rule matched, so Claude Code asked for each tool. It still asks before a tool that changes, moves or deletes a note or folder, or takes a change back or makes it again (#217).
