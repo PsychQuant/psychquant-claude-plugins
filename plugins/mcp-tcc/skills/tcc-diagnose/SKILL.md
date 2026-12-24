@@ -181,6 +181,6 @@ otool -s __TEXT __info_plist <binary 路徑> | grep -c "Contents of"            
 
 ## 回報格式
 
-一張表：服務｜macOS 版本｜binary｜負責程序（量到的，或寫明是推測）｜簽章／runtime／identifier／TeamID｜entitlements｜Info.plist｜tccd 證據｜建議動作。每一列註明狀態（已驗證／他人實測／類推／未驗證）。
+一張表：服務｜macOS 版本｜binary｜負責程序（量到的，或寫明是推測）｜簽章／runtime／identifier／TeamID｜entitlements｜Info.plist｜tccd 證據｜建議動作。每一列註明狀態（已驗證／他人實測／類推／未驗證）。服務是 Accessibility 或 Full Disk Access 時，entitlements、Info.plist、tccd 證據三欄填「不適用」。
 
 **不要修改 plugin cache 內的 `evidence.md`**（更新就會消失）。觀察到新證據時，例如 Apple Events 的 tccd 日誌，把原文貼給使用者，請他在 `psychquant-claude-plugins/plugins/mcp-tcc/references/evidence.md` 回填 E5 或 E13。狀態由維護者升級，不是執行者自己升級。

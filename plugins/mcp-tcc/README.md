@@ -45,7 +45,7 @@ che-things-mcp 回 "Not authorized to send Apple events to Things3"，幫我查
 | 連得上但某個 tool 行為錯，原因未知 | `harness-devtools:mcp-debug` |
 | 已知或懷疑是 EventKit／Apple Events／Accessibility／Full Disk Access 授權 | `mcp-tcc:tcc-diagnose` |
 | 新 MCP 要碰 EventKit／Apple Events，或這類專案缺 Info.plist／entitlements | `mcp-tcc:tcc-instrument` |
-| 安裝簽章與公證 pipeline | `harness-devtools:mcp-sign-pipeline`（**先**做 `tcc-instrument` 的 Step 3，並讀它 Step 5 的流程） |
+| 安裝簽章與公證 pipeline | `harness-devtools:mcp-sign-pipeline`（用到 EventKit 或 Apple Events 的專案**先**做 `tcc-instrument` 的 Step 3；每個專案都讀它 Step 5 的流程） |
 | che-ical-mcp 自己的 Calendar 問題 | `che-ical-mcp:troubleshoot-tcc` |
 
 幾個 skill 的觸發語會重疊（`mcp-sign-pipeline` 的 description 也寫了「TCC dialog 不出現」，`mcp-debug`、`che-ical-mcp:troubleshoot-tcc` 也有「permission denied」）。分工寫在這裡與 `CLAUDE.md`，不在 description 裡。`che-ical-mcp:troubleshoot-tcc` 的 Step 4 建議 `tccutil reset Calendar com.checheng.CheICalMCP`，但同一個專案的 ical#154 記載這個形式對裸 binary 會失敗（-10814，證據 E11），兩者不一致。

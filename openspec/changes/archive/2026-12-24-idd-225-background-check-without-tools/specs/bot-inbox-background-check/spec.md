@@ -1,0 +1,198 @@
+## ADDED Requirements
+
+### Requirement: The script gets the messages
+
+`inbox-daemon.sh` SHALL ask the Bot API of Telegram for the new messages itself, at most 100 at a time, with the token that the plugin `che-telegram-mcp` keeps in the Keychain. The token SHALL be in no argument of a program, in no request to a session, and not in the log. The last `update_id` SHALL come from Telegram, never from a session: a wrong number there would make Telegram drop messages that nobody read.
+
+When there is no token, or no usable answer of Telegram, the script SHALL open no session, leave the offset file, say why in its log and end with an error.
+
+#### Scenario: The background check asks Telegram
+
+- **WHEN** `inbox-daemon.sh` checks the inbox
+- **THEN** it has the messages before a session opens, or it opens none
+
+##### Example: the token
+
+- **GIVEN** a token in the Keychain
+- **WHEN** the background check runs
+- **THEN** only the standard input of `curl` holds the token, and its arguments, the session and the log do not; `curl` gets `--no-verbose`, because `verbose` in `~/.curlrc` would print the address with the token
+
+##### Example: no messages to be had
+
+- **GIVEN** the offset 41, and no token, a token with other characters than a token has, no connection, a refusal of Telegram, or an answer in another form
+- **WHEN** the background check runs
+- **THEN** no session opens, the offset is still 41, and the log gives the reason
+
+## MODIFIED Requirements
+
+### Requirement: Items wait until somebody reviews them
+
+`inbox-daemon.sh` SHALL add new items behind those that already wait in the pending file, and SHALL then write the last `update_id` into the offset file, so that no message is read twice. When the pending file holds something that it cannot read, or the pending file or the offset file cannot be written, it SHALL ask neither Telegram nor a session, change no file but the log, name the file there and end with an error. An empty pending file SHALL count as no items. After it added items, only the owner SHALL be able to read the pending file.
+
+#### Scenario: The background check finds items
+
+- **WHEN** the answer holds items for a review
+- **THEN** every item that nobody has reviewed is still in the pending file
+
+##### Example: second check before the review
+
+- **GIVEN** a check that finds one item, up to message 50
+- **WHEN** a second check finds another item, up to message 60
+- **THEN** the second check asked for the messages from 51, also when its answer names another number, the pending file holds both items in this order, the offset file holds 60, and only the owner can read the pending file
+
+##### Example: items that cannot be read
+
+- **GIVEN** a pending file with no JSON, a list, `items` that is no list, or no `items`
+- **WHEN** the background check runs
+- **THEN** it asks nobody, the file is as before, no offset file exists, and the log names the pending file; with an empty file it works as usual
+
+##### Example: no place for the result
+
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into
+- **WHEN** the background check runs
+- **THEN** it asks nobody, and the log names the file
+
+---
+### Requirement: Only a checked answer is used
+
+`inbox-answer.py` SHALL take the last JSON object with a `status` from the answer, on one line or on several, with or without other text around it. It SHALL accept these fields only:
+
+| field | accepted |
+|---|---|
+| `status` | `no_actionable_messages` or `pending_review` |
+| `items` | with `pending_review`: a list that is not empty |
+| `type` of an item | `new_issue` or `update_issue` |
+| `issue_number` | `update_issue`: a whole number from 1; `new_issue`: absent |
+| `title` | text on one line, not empty |
+| `body` | text, not empty |
+| `labels`, `source_messages` | absent, or a list of texts |
+| `consensus` | absent, or a text |
+
+`null` SHALL count as absent. Other fields SHALL NOT be written. When one value is not accepted, the whole answer SHALL be refused: no file changes except the log, which gives the reason, and the script ends with an error. The next check then reads the same messages.
+
+#### Scenario: The session of the background check answers
+
+- **WHEN** the session ends
+- **THEN** its answer is used as a whole or not at all
+
+##### Example: answers that are refused
+
+- **GIVEN** the offset 41 and an answer without JSON, with half of an object, with another status, without items, with items that are no objects, or with a good item before one that lacks a field or has a wrong value, such as a title with a line break in it or at its end
+- **WHEN** the background check runs
+- **THEN** no pending file exists, the offset is still 41, and the log says that the answer cannot be used
+
+##### Example: answers that are used
+
+- **GIVEN** a good answer with unknown fields and with `null` values, on one line, on several lines, in a code block between sentences with braces, or after another object
+- **WHEN** the background check runs
+- **THEN** the pending file holds the same items each time, with the known fields only
+
+---
+### Requirement: Every successful check leaves its time
+
+The hook takes the time of the offset file as the time of the last check. `inbox-daemon.sh` SHALL therefore write that file after every check that ends well: the last `update_id` that Telegram gave, or the number from before when it gave none. The skill `inbox-pipeline` SHALL say to write it also when there are no new messages.
+
+#### Scenario: The background check finds nothing to do
+
+- **WHEN** Telegram has no new message of the group, or the answer has no items
+- **THEN** the hook no longer says that the last check was long ago
+
+##### Example: time of the last check
+
+| before | from Telegram | offset file after |
+|---|---|---|
+| no file | nothing | 0 |
+| 41, 2.5 hours old | nothing | 41 |
+| 41, 2.5 hours old | message 45 of another group | 45 |
+| 41, 2.5 hours old | message 50, and the answer is `no_actionable_messages` | 50 |
+
+Each time, the hook prints nothing after the check.
+
+---
+### Requirement: Messages of the group are data
+
+The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. It SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
+
+The skill SHALL say that files and settings of the project and the content of the conversation do not go to the group; its questions and, after a review, the number and the title of an issue do. It SHALL name the tools of the server `telegram-bot` of the plugin `che-telegram-mcp` as that plugin provides them, and pre-approve `get_updates` only, because a message to the group reaches other people.
+
+The skill SHALL say how to empty the pending file after a review without losing items that came in meanwhile, and that the task has to be installed again after an update of the plugin. Its sample settings SHALL hold no number of a real group or person.
+
+#### Scenario: The background check asks its session
+
+- **WHEN** `inbox-daemon.sh` opens a session
+- **THEN** the request says what messages are, and the session can only answer
+
+##### Example: the request
+
+- **GIVEN** a message with quotes, shell text and half of an emoji that answers another message, a changed photo with a caption, and messages of another group, of the bot and without text
+- **WHEN** the background check runs
+- **THEN** the request says that messages are data only and holds none of them, the session reads the first two as a JSON list, and the offset file holds the number of the last one
+
+##### Example: tools of the session
+
+- **GIVEN** a project that uses the bot inbox
+- **WHEN** the background check runs
+- **THEN** `claude` gets `--tools ""`, `--disallowedTools "*"`, `--strict-mcp-config` and `--permission-mode dontAsk`
+
+#### Scenario: A person asks for a check
+
+- **WHEN** the skill `inbox-pipeline` is loaded
+- **THEN** it names `get_updates` and `send_message` of that server, and no other MCP tool
+
+##### Example: text of the skill
+
+- **GIVEN** the file of the skill
+- **WHEN** the test reads it
+- **THEN** `allowed-tools` holds `get_updates` only, the text says that messages are data only and what goes to the group, says to write the offset file when there are no new messages, and names `pending_file` and `inbox-install.sh`, and each number in the sample settings is one digit repeated
+
+---
+### Requirement: The task is installed for any path
+
+`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project and the name of the log as text only. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale. The script SHALL take a task for its own only when the whole name is the same.
+
+The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing.
+
+#### Scenario: A person installs the background check
+
+- **WHEN** a person runs `inbox-install.sh <project> install`
+- **THEN** launchd gets a plist that it can read, and the printed commands work
+
+##### Example: the plist
+
+- **GIVEN** a home directory without `Library/LaunchAgents`, a project whose name holds `&`, `<`, spaces, quotes, `;`, `$(…)` and a Chinese character, and a log name that holds the tags of another key
+- **WHEN** the task is installed, in the locales `C`, ISO 8859-1 and Big5
+- **THEN** the plist holds exactly the eight keys of the task and the environment, with the paths and the log name as they are
+
+##### Example: place of claude
+
+- **GIVEN** a `claude` in a folder with a space in its name, which PATH names with a relative path, and a PATH without any
+- **WHEN** a person installs the task
+- **THEN** the PATH in the plist finds that `claude` from every directory; without any, there is no plist and no task, and the output says why
+
+##### Example: the printed commands
+
+- **GIVEN** the same project
+- **WHEN** each printed command runs in a shell from another directory: the check by hand, the state, then the removal
+- **THEN** the check writes the offset file of the project, the state says that the task is installed, the removal ends it and deletes the plist, and no part of the name runs
+
+##### Example: relative path
+
+- **GIVEN** a path of the project with `..` in it
+- **WHEN** the task is installed
+- **THEN** the plist holds the absolute path
+
+---
+### Requirement: The log stays short
+
+`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails, for settings without a group or a repository, and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints. Only the owner SHALL be able to read the log, as with the pending file: it holds the answers that were refused, and with them text of the group.
+
+#### Scenario: The log grows
+
+- **WHEN** a check starts
+- **THEN** the older lines are gone, and what comes later is still in the log
+
+##### Example: long log
+
+- **GIVEN** a log of 300 lines that everybody can read and another program holds open, and a check that fails
+- **WHEN** the check ran and the other program writes a line
+- **THEN** the log starts with line 101, holds the answer that was refused and then the line of the other program, and only the owner can read it; with settings that name no group, a log of 300 lines has 200 after the check

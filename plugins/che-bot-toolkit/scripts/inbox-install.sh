@@ -82,6 +82,15 @@ install() {
   fi
   chmod +x "$DAEMON_SCRIPT"
 
+  # launchd 不讀 shell 的設定，原生安裝的 claude 所在的 ~/.local/bin 不在它的 PATH：把現在找得到的那個寫進 plist（#227）
+  local claude
+  claude="$(type -P claude || true)"
+  if [ -z "$claude" ]; then
+    echo "錯誤：PATH 裡找不到 claude，背景檢查需要它。請先安裝 Claude Code，或在找得到 claude 的終端機再執行一次"
+    exit 1
+  fi
+  claude="$(CDPATH= cd -- "$(dirname -- "$claude")" && pwd)"
+
   # 如果已存在，先卸載
   if is_loaded; then
     echo "偵測到已安裝，先卸載..."
@@ -90,11 +99,11 @@ install() {
 
   # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
   mkdir -p "$(dirname "$PLIST_PATH")"
-  python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$PROJECT_DIR/$LOG_FILE" "$INTERVAL" "$HOME" <<'PY'
+  python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$PROJECT_DIR/$LOG_FILE" "$INTERVAL" "$HOME" "$claude" <<'PY'
 import plistlib
 import sys
 
-path, label, script, project, log, interval, home = sys.argv[1:]
+path, label, script, project, log, interval, home, claude = sys.argv[1:]
 task = plistlib.dumps({
     'Label': label,
     'ProgramArguments': [script, project],
@@ -102,7 +111,7 @@ task = plistlib.dumps({
     'WorkingDirectory': project,
     'StandardOutPath': log,
     'StandardErrorPath': log,
-    'EnvironmentVariables': {'PATH': '/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin', 'HOME': home},
+    'EnvironmentVariables': {'PATH': f'{claude}:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin', 'HOME': home},
     'RunAtLoad': False,
     'Nice': 10,
 }, sort_keys=False)
