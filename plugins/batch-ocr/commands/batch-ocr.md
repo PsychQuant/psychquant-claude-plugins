@@ -17,7 +17,7 @@ allowed-tools: Read, Glob
 /batch-ocr /path/to/pdfs --resume                 # 只跑失敗 / 缺 .md 的 .png
 ```
 
-執行 script:
+執行 script,資料夾用單引號包成一個參數(路徑裡的 `'` 寫成 `'\''`),有空格的路徑才能用:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" $ARGUMENTS

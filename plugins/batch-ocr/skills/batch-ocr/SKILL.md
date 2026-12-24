@@ -87,7 +87,11 @@ for pdf in "${INPUT_DIR}"/*.pdf; do
     [ -s "${INPUT_DIR}/${name}.md" ] && continue
 
     mkdir -p "$page_dir"
-    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/page"
+    # page-* 只在整份 PDF 拆完之後才出現,拆到一半的下次會重拆
+    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/split" || continue
+    for image in "$page_dir"/split-*.png; do
+        mv -f "$image" "${page_dir}/page-${image##*/split-}"
+    done
 done
 ```
 
@@ -98,10 +102,10 @@ done
 find "${INPUT_DIR}" -name "page-*.png" | while read png; do
     [ -f "${png}.md" ] && continue
     echo "$png"
-done | xargs -P "${PARALLEL:-4}" -I{} bash -c '
-    macdoc ocr "$1" --output "$1.md" --host "$2" --model "$3" \
-        || { echo "FAIL: $1" >> "$4/failures.log"; }
-' _ {} "${HOST}" "${MODEL}" "${SESSION_DIR}"
+done | tr '\n' '\0' | xargs -0 -n 1 -P "${PARALLEL:-4}" bash -c '
+    macdoc ocr "$4" --output "$4.md" --host "$1" --model "$2" \
+        || { echo "FAIL: $4" >> "$3/failures.log"; }
+' _ "${HOST}" "${MODEL}" "${SESSION_DIR}"
 ```
 
 當 `macdoc ocr --parallel N` (PsychQuant/macdoc#73) 落地後,此段可改為單一 `macdoc ocr-batch ... --parallel N`,移除 xargs。
@@ -148,7 +152,7 @@ ensure_tunnel() {
 
 第一輪 OCR 跑完後,看 `${SESSION_DIR}/failures.log`:
 - 若有 failure → 自動跑第二輪只處理 failure 清單
-- 第二輪仍失敗 → 寫入 `${SESSION_DIR}/permanent_failures.log`,user 可後續用 `/batch-ocr-resume <dir>` 手動重試
+- 第二輪仍失敗,或 PDF 拆頁失敗 → 寫入 `${SESSION_DIR}/permanent_failures.log`,user 可後續用 `/batch-ocr-resume <dir>` 手動重試
 
 ## Skill 自身的 entry point
 

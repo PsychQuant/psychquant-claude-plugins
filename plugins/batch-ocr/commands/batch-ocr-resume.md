@@ -17,7 +17,7 @@ allowed-tools: Read, Glob
 
 參數是 PDF 資料夾,不是 session-id:哪些頁面沒做完,看資料夾裡的檔案就知道。使用者沒有給資料夾時,先問是哪一個,不要執行。
 
-執行 script:
+執行 script,資料夾用單引號包成一個參數(路徑裡的 `'` 寫成 `'\''`),有空格的路徑才能用:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" --resume $ARGUMENTS
@@ -25,6 +25,6 @@ allowed-tools: Read, Glob
 
 ## 行為
 
-- 只跑沒有對應 `.md` 的頁面,已經成功的不重跑;還沒拆頁的 PDF 會先拆
+- 只跑沒有對應 `.md` 的頁面,已經成功的不重跑;還沒拆頁或只拆到一半的 PDF 會先拆
 - 重新合併每個 PDF 的 `<name>.md`
 - 記錄寫入新的 `<directory-of-pdfs>/.batch-ocr/<session-id>/log`。先前 session 的記錄不會更動,也不會被讀取

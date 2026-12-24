@@ -12,7 +12,14 @@ import unittest
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[2] / 'plugins/batch-ocr'
-PDFTOPPM = '#!/bin/bash\nfor n in 1 2; do echo png > "${@: -1}-$n.png"; done\n'
+# Writes the images of two pages, or of the first page only as long as the file "half" is there.
+PDFTOPPM = '''#!/bin/bash
+for n in 1 2; do
+  echo png > "${@: -1}-$n.png"
+  [[ -e "$FAKES/half" ]] && exit 1
+done
+exit 0
+'''
 # Writes down every page it gets, and fails for page 2 as long as the file "broken" is there.
 MACDOC = '''#!/bin/bash
 echo "$2" >> "$FAKES/calls"
@@ -63,6 +70,39 @@ class ResumeTestCase(unittest.TestCase):
         self.assertEqual((self.pdfs / 'a.md').read_text(), 'text of page-1.png\n\ntext of page-2.png\n\n')
         self.assertEqual(sorted(os.listdir(self.pdfs / '.batch-ocr')), ['one', 'two'])
 
+    # spectra-scenario: batch-ocr-resume / A PDF is split into pages / the split ended early
+    def test_a_pdf_that_was_split_in_part_is_split_again(self):
+        (self.fakes / 'half').touch()
+        first = self.run_command('batch-ocr', shlex.quote(str(self.pdfs)), 'one')
+        self.assertEqual(first.returncode, 1, first.stderr)
+        self.assertFalse((self.pdfs / 'a.md').exists())
+
+        (self.fakes / 'half').unlink()
+        again = self.run_command('batch-ocr-resume', shlex.quote(str(self.pdfs)), 'two')
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual((self.pdfs / 'a.md').read_text(), 'text of page-1.png\n\ntext of page-2.png\n\n')
+        self.assertEqual(sorted(os.listdir(self.pdfs / 'a')),
+                         ['page-1.png', 'page-1.png.md', 'page-2.png', 'page-2.png.md'])
+
+    # spectra-scenario: batch-ocr-resume / A PDF is split into pages / the script was stopped while it named the pages
+    def test_a_split_that_was_stopped_between_two_pages_is_done_again(self):
+        (self.pdfs / 'a').mkdir()
+        for name in ('page-1.png', 'split-2.png'):
+            (self.pdfs / 'a' / name).touch()
+        result = self.run_command('batch-ocr-resume', shlex.quote(str(self.pdfs)), 'one')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.pdfs / 'a.md').read_text(), 'text of page-1.png\n\ntext of page-2.png\n\n')
+
+    # spectra-scenario: batch-ocr-resume / A person runs the failed pages again / names of folders and PDFs
+    def test_any_name_of_a_folder_and_a_pdf(self):
+        folder = self.root / ("che's \"$HOME\" `x` {} 考古題" + '長' * 60)
+        folder.mkdir()
+        name = "student's \"exam\" 100% \\n" + '題' * 60
+        (folder / f'{name}.pdf').touch()
+        result = self.run_command('batch-ocr-resume', shlex.quote(str(folder)), 'one')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual((folder / f'{name}.md').read_text(), 'text of page-1.png\n\ntext of page-2.png\n\n')
+
     # spectra-scenario: batch-ocr-resume / A person runs the failed pages again / no folder, or a session id
     def test_without_a_folder_nothing_runs(self):
         for arguments, message in (('', 'Usage: batch-ocr.sh <dir-of-pdfs>'),
@@ -87,6 +127,8 @@ class ResumeTestCase(unittest.TestCase):
                 self.assertIn('<directory-of-pdfs>/.batch-ocr/', text)
                 self.assertIn('使用者沒有給資料夾時,先問是哪一個', text)
                 self.assertNotRegex(text, r'(?<!<directory-of-pdfs>/)\.batch-ocr/<')
+        for name in ('batch-ocr', 'batch-ocr-resume'):
+            self.assertIn('資料夾用單引號包成一個參數', command_file(name))
         self.assertNotIn('session-id', command_file('batch-ocr-resume').split('\n---\n')[0])
 
 
