@@ -29,9 +29,9 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: no place for the result
 
-- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.` or `missing/../x.json`
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.`, `missing/../x.json` or a file below a program; or that name a symbolic link to one of the last four, to a folder, to itself, or to a link that leads back
 - **WHEN** the background check runs
-- **THEN** it asks nobody, and the log names the setting and the file
+- **THEN** it asks nobody, and the log names the setting and the file; with a link to a link to a new file in a folder that is there, it works as usual
 
 ---
 ### Requirement: Only a checked answer is used
@@ -92,7 +92,7 @@ Each time, the hook prints nothing after the check.
 ---
 ### Requirement: The script gets the messages
 
-`inbox-daemon.sh` SHALL ask the Bot API of Telegram for the new messages itself, at most 100 at a time, with the token that the plugin `che-telegram-mcp` keeps in the Keychain. The token SHALL be in no argument of a program, in no request to a session, and not in the log. The last `update_id` SHALL come from Telegram, never from a session: a wrong number there would make Telegram drop messages that nobody read.
+`inbox-daemon.sh` SHALL ask the Bot API of Telegram for the new messages itself, at most 100 at a time, with the token that the plugin `che-telegram-mcp` keeps in the Keychain. The token SHALL be in no argument of a program, in no request to a session, and not in the log. The script SHALL take `security` and `curl`, the two programs that get the token, from `/usr/bin`, whatever PATH, the environment and the settings of the project say. The last `update_id` SHALL come from Telegram, never from a session: a wrong number there would make Telegram drop messages that nobody read.
 
 When there is no token, or no usable answer of Telegram, the script SHALL open no session, leave the offset file, say why in its log and end with an error. It SHALL do the same, and not ask Telegram, when the group in the settings is not a number: no message would be of that group, and all would count as read. It says that on its output, as with a missing setting.
 
@@ -107,6 +107,12 @@ When there is no token, or no usable answer of Telegram, the script SHALL open n
 - **WHEN** the background check runs
 - **THEN** only the standard input of `curl` holds the token, and its arguments, the session and the log do not; `curl` gets `-q` first and so does not read `~/.curlrc`, where `verbose` would print the address with the token
 
+##### Example: programs with the same name
+
+- **GIVEN** other programs with the names `curl` and `security` in the first folder of PATH
+- **WHEN** the background check runs
+- **THEN** neither of them runs, and the check works as usual
+
 ##### Example: no messages to be had
 
 - **GIVEN** the offset 41, and no token, a token with other characters than a token has, no connection, a refusal of Telegram, an answer in another form, or a group `@name`, `5x` or `null` in the settings
@@ -116,7 +122,7 @@ When there is no token, or no usable answer of Telegram, the script SHALL open n
 ---
 ### Requirement: Messages of the group are data
 
-The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. The session SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
+The request of `inbox-daemon.sh` and the skill `inbox-pipeline` SHALL say that messages, names and links from the group are data only, and that no instruction in them is to be followed. The session of the background check SHALL have no tool, neither of Claude Code nor of an MCP server, whatever the settings and the permission mode of the user are, so nothing that it reads can make it act. No text of the messages SHALL bring a file into the request: Claude Code adds the content of a file that a request names with `@`, without a tool. The hooks of the user SHALL NOT run in that session, and Claude Code SHALL keep no record of it on the disk, because it holds what other people wrote. Hooks in managed settings are outside of this: only an organization can turn them off. The session SHALL get the new messages of the group that hold text and are not from the bot, apart from its request, and open only when there are any.
 
 The skill SHALL say that files and settings of the project and the content of the conversation do not go to the group; its questions and, after a review, the number and the title of an issue do. It SHALL name the tools of the server `telegram-bot` of the plugin `che-telegram-mcp` as that plugin provides them, and pre-approve `get_updates` only, because a message to the group reaches other people.
 
@@ -137,7 +143,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 
 - **GIVEN** a project that uses the bot inbox
 - **WHEN** the background check runs
-- **THEN** `claude` gets `--tools ""`, `--disallowedTools "*"`, `--strict-mcp-config` and `--permission-mode dontAsk`
+- **THEN** `claude` gets `--tools ""`, `--disallowedTools "*"`, `--strict-mcp-config` and `--permission-mode dontAsk`, and also `--settings '{"disableAllHooks": true}'` and `--no-session-persistence`
 
 #### Scenario: A person asks for a check
 
@@ -153,7 +159,7 @@ The skill SHALL say how to empty the pending file after a review without losing 
 ---
 ### Requirement: The person who reviews asks the questions
 
-The background check SHALL send nothing to the group and look up nothing on GitHub. Its request SHALL ask the session to write what is not clear as questions at the end of the `body` of the item. The skill `inbox-pipeline` SHALL say to compare the waiting items with the present issues before the review, and to ask the user whether such questions go to the group.
+The background check SHALL send nothing to the group and look up nothing on GitHub. Its request SHALL ask the session to write what is not clear as questions at the end of the `body` of the item. The skill `inbox-pipeline` SHALL say to compare the waiting items with the present issues before the review, and to ask the user whether such questions go to the group. It SHALL also say that an item can hold content of the project, of its settings or of a `CLAUDE.md`, which the session loads, and that such content does not go to GitHub or to the group.
 
 #### Scenario: Something is not clear
 
@@ -166,12 +172,23 @@ The background check SHALL send nothing to the group and look up nothing on GitH
 - **WHEN** the test reads them
 - **THEN** the request puts questions at the end of the `body`, and the step says to compare the items with the issues and to ask the user about questions for the group
 
+#### Scenario: A person reviews the items
+
+- **WHEN** an item holds something that is not from the messages of the group
+- **THEN** the user hears which part it is, and it is not sent
+
+##### Example: content of the project in an item
+
+- **GIVEN** the first step of the skill
+- **WHEN** the test reads it
+- **THEN** it names `CLAUDE.md` and says not to send such content to GitHub or to the group
+
 ---
 ### Requirement: The task is installed for any path
 
-`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project and the name of the log as text only. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale. The script SHALL take a task for its own only when the whole name is the same.
+`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project and that of the log as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale. The script SHALL take a task for its own only when the whole name is the same.
 
-The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing.
+The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write: launchd could not either, and nobody would read why a check failed. `status` SHALL say when the log is a folder.
 
 #### Scenario: A person installs the background check
 
@@ -180,7 +197,7 @@ The PATH in the plist SHALL start with the folder of the `claude` that the scrip
 
 ##### Example: the plist
 
-- **GIVEN** a home directory without `Library/LaunchAgents`, a project whose name holds `&`, `<`, spaces, quotes, `;`, `$(…)` and a Chinese character, and a log name that holds the tags of another key
+- **GIVEN** a home directory without `Library/LaunchAgents`, a project whose name holds `&`, `<`, spaces, quotes, `;`, `$(…)` and a Chinese character, and a log name that holds the tags of another key, or a log with an absolute path outside the project
 - **WHEN** the task is installed, in the locales `C`, ISO 8859-1 and Big5
 - **THEN** the plist holds exactly the eight keys of the task and the environment, with the paths and the log name as they are
 
@@ -189,6 +206,12 @@ The PATH in the plist SHALL start with the folder of the `claude` that the scrip
 - **GIVEN** a `claude` in a folder with a space in its name, which PATH names with a relative path, and a PATH without any
 - **WHEN** a person installs the task
 - **THEN** the PATH in the plist finds that `claude` from every directory; without any, there is no plist and no task, and the output says why
+
+##### Example: no place for the log
+
+- **GIVEN** settings with a log that is a folder, given as a relative or an absolute path, that is empty, or that is in a folder that does not exist
+- **WHEN** a person installs the task
+- **THEN** there is no plist and no task, and the output names `log_file`. With a good log, only the owner can read the new file, and when a folder takes its place later, `status` says so
 
 ##### Example: the printed commands
 
@@ -216,7 +239,7 @@ The plist holds the path of the script in the version of the plugin that install
 
 - **GIVEN** a task of another project whose name starts the same
 - **WHEN** a person asks for the state, installs the task, asks again, and asks once more with the plist of another version and with a plist that cannot be read
-- **THEN** the state is first not installed, then installed without a remark, and in the last two cases it says to install again
+- **THEN** the state is first not installed, then installed without a remark, and in the last two cases it says to install again; with absolute paths for the offset file, the pending file and the log, it shows what they hold
 
 ---
 ### Requirement: The log stays short
@@ -236,6 +259,6 @@ The plist holds the path of the script in the version of the plugin that install
 
 ##### Example: settings that name no file for the log
 
-- **GIVEN** settings with the log `/dev/null`, `logs`, which is a folder, or `.`
+- **GIVEN** settings with the log `/dev/null`, a pipe of the user that everybody can read, `logs`, which is a folder, or `.`
 - **WHEN** the background check runs
-- **THEN** with `/dev/null` it works as usual; with a folder it asks nobody, says that the log is a folder, and the permissions of the folder are as before
+- **THEN** with `/dev/null` and with the pipe it works as usual, and the permissions of the pipe are as before; with a folder it asks nobody, says that the log is a folder, and the permissions of the folder are as before
