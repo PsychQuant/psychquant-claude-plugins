@@ -160,7 +160,7 @@ The plist holds the path of the script in the version of the plugin that install
 ---
 ### Requirement: The log stays short
 
-`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints.
+`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails, for settings without a group or a repository, and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints.
 
 #### Scenario: The log grows
 
@@ -171,4 +171,4 @@ The plist holds the path of the script in the version of the plugin that install
 
 - **GIVEN** a log of 300 lines that another program holds open, and a check that fails
 - **WHEN** the check ran and the other program writes a line
-- **THEN** the log starts with line 101, and holds the answer that was refused and then the line of the other program
+- **THEN** the log starts with line 101, and holds the answer that was refused and then the line of the other program; with settings that name no group, a log of 300 lines has 200 after the check
