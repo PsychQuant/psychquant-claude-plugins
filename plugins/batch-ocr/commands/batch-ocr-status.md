@@ -31,7 +31,10 @@ allowed-tools: Read, Glob
 | `Retry round: 1 PDF(s)` | 第一輪失敗的份數。這一行之後是重試 |
 | `CHECK: a.md can lack pages: …` | 舊版留下的 `a.md` 可能缺頁 |
 | `STOP: a.pdf …` | 用到了不在這台 Mac 上的引擎,整批停下 |
+| `NOTE: …` | 設了已經沒有作用的環境變數 |
 | `Session … ended: …` | 跑完了,後面是總計。沒有這一行就是還在跑,或中途被停掉 |
+| `  /path/to/pdfs/a.pdf` | 在 `Session … ended` 之後:重試後仍然失敗的 PDF,一行一份 |
+| `Run /batch-ocr-resume …` | 再跑一次要用的指令與資料夾 |
 
 沒有時間的行是 `bestocr` 自己印的。
 

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`batch-ocr` uses `bestocr` of [bestOCR](https://github.com/bestLocalAI/bestOCR) in place of `macdoc ocr`**, which macdoc 0.17.0 removed. Install `bestocr` first (a Mac with Apple silicon); without it the script stops before it does anything, and says how to install it. `macdoc`, `pdftoppm` and an SSH tunnel are no longer needed. (#228)
 - `bestocr` reads a whole PDF, so a PDF has all of its text or none. There are no files for single pages any more. (#228)
 - The pages stay on this Mac: `cloud.*` engines are not accepted, and `bestocr` does not get the API keys of the providers. (#228)
+- `--session` and `BATCH_OCR_SESSION_ID` take a new name only, with letters, digits, `-` and `_`. A name that is there stops the script, so the files of an earlier run stay as they are. (#232)
 - `/batch-ocr-resume` and `/batch-ocr-status` take the folder of the PDFs. They asked for a session id, which does not tell where the session is, so `/batch-ocr-resume` always failed. `batch-ocr.sh` names the folder when PDFs are left. (#221)
 - The skill no longer pre-approves every Bash command. Claude Code asks before it runs `batch-ocr.sh`, as it already did for the commands: their rules matched nothing and are gone. (#147)
 - The skill and `/batch-ocr` no longer let Claude write files without asking. The script writes the files. (#222)

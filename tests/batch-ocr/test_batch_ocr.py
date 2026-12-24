@@ -6,6 +6,7 @@ Run: python3 tests/batch-ocr/test_batch_ocr.py
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -70,19 +71,20 @@ class BatchOcrTestCase(unittest.TestCase):
             (self.fakes / name).write_text('#!/bin/bash\ntouch "$FAKES/connected"\nexit 1\n')
             (self.fakes / name).chmod(0o755)
         self.addCleanup(lambda: self.assertFalse((self.fakes / 'connected').exists()))
+        self.sessions = iter(('one', 'two', *(f'session-{number}' for number in range(3, 99))))
         for name in ('a', 'b'):
             (self.pdfs / f'{name}.pdf').write_text('pdf')
 
-    def run_command(self, name, arguments, session='one', **env):
+    def run_command(self, name, arguments, **env):
         """Runs the command line that the file of the command shows, as Claude Code fills it in."""
         line = re.search(r'^```bash\n(.*?)\n```$', command_file(name), re.M | re.S)[1]
         line = line.replace('${CLAUDE_PLUGIN_ROOT}', str(PLUGIN)).replace('$ARGUMENTS', arguments)
         env = {'PATH': f'{self.fakes}:/usr/bin:/bin', 'HOME': str(self.root), 'FAKES': str(self.fakes),
-               'TMPDIR': str(self.root), 'BATCH_OCR_SESSION_ID': session, **env}
+               'TMPDIR': str(self.root), 'BATCH_OCR_SESSION_ID': next(self.sessions), **env}
         return subprocess.run(['/bin/bash', '-c', line], cwd=self.root, env=env, capture_output=True, text=True)
 
-    def ocr(self, options='', session='one', **env):
-        return self.run_command('batch-ocr', f'{shlex.quote(str(self.pdfs))} {options}', session, **env)
+    def ocr(self, options='', **env):
+        return self.run_command('batch-ocr', f'{shlex.quote(str(self.pdfs))} {options}', **env)
 
     def calls(self):
         """The PDFs that bestocr got, in order."""
@@ -100,7 +102,7 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertTrue((self.pdfs / '.batch-ocr/one/text/a/a.meta.json').is_file())
 
         (self.pdfs / 'c.pdf').write_text('pdf')
-        self.assertEqual(self.ocr(session='two').returncode, 0)
+        self.assertEqual(self.ocr().returncode, 0)
         self.assertEqual(self.calls(), ['a', 'b', 'c'])
 
     # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / options for bestocr
@@ -119,21 +121,44 @@ class BatchOcrTestCase(unittest.TestCase):
 
     # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / options that are gone
     def test_options_that_are_gone_stop_the_script(self):
-        for option, why in (('--parallel 4', 'one PDF at a time'), ('--host kyle:1', 'localhost:11434'),
-                            ('--remote-host kyle', 'localhost:11434'), ('--model glm-ocr', '--engine')):
+        for option, why in (('--parallel 4', 'one PDF at a time'), ('--host other-mac:1', 'localhost:11434'),
+                            ('--remote-host other-mac', 'localhost:11434'), ('--model glm-ocr', '--engine')):
             with self.subTest(option=option):
                 result = self.ocr(option)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(option.split()[0], result.stderr)
                 self.assertIn(why, result.stderr)
-        for option in ('--dpi', '--engine', '--session', '--session ../x', '--unknown'):
+        for option in ('--dpi', '--engine', '--session', '--unknown'):
             with self.subTest(option=option):
                 self.assertEqual(self.ocr(option).returncode, 2)
         self.assertEqual(self.calls(), [])
         self.assertEqual(sorted(os.listdir(self.pdfs)), ['a.pdf', 'b.pdf'])
-        result = self.ocr(BATCH_OCR_HOST='kyle:1', BATCH_OCR_PARALLEL='4')
+        result = self.ocr(BATCH_OCR_HOST='other-mac:1', BATCH_OCR_PARALLEL='4')
         self.assertEqual(result.returncode, 0)
         self.assertRegex(result.stdout, r'NOTE: BATCH_OCR_PARALLEL .*\n.*NOTE: BATCH_OCR_HOST ')
+
+    # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / sessions that cannot be used
+    def test_a_session_that_cannot_be_used_stops_the_script(self):
+        old = self.pdfs / '.batch-ocr/old/text/a/a.md'
+        old.parent.mkdir(parents=True)
+        old.write_text('kept')
+        for how in ('option', 'variable'):
+            for name in ('../x', 'run.1', 'a b', 'old'):
+                with self.subTest(name=name, how=how):
+                    result = (self.ocr(f'--session {shlex.quote(name)}') if how == 'option'
+                              else self.ocr(BATCH_OCR_SESSION_ID=name))
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(name, result.stderr)
+        (self.pdfs / '.batch-ocr').chmod(0o555)
+        self.addCleanup((self.pdfs / '.batch-ocr').chmod, 0o755)
+        result = self.ocr()
+        self.assertEqual(result.returncode, 2)
+        self.assertRegex(result.stderr, 'cannot make .*/.batch-ocr/')
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(sorted(os.listdir(self.pdfs)), ['.batch-ocr', 'a.pdf', 'b.pdf'])
+        self.assertEqual([str(one.relative_to(self.pdfs)) for one in self.pdfs.rglob('*') if one.is_file()
+                          and one.suffix != '.pdf'], ['.batch-ocr/old/text/a/a.md'])
+        self.assertEqual(old.read_text(), 'kept')
 
     # spectra-scenario: batch-ocr-resume / bestocr cannot run / not installed, and not able to start
     def test_without_bestocr_nothing_starts(self):
@@ -168,6 +193,8 @@ class BatchOcrTestCase(unittest.TestCase):
                     self.assertEqual(result.returncode, 2)
                     self.assertIn('on this Mac', result.stderr)
         self.assertEqual(self.calls(), [])
+        self.assertEqual(self.ocr(BATCH_OCR_ENGINE='').returncode, 0)
+        self.assertRegex((self.fakes / 'calls').read_text(), '--engine auto')
 
     # spectra-scenario: batch-ocr-resume / No page leaves this Mac / keys of the providers
     def test_bestocr_does_not_get_the_keys_of_the_cloud_engines(self):
@@ -209,7 +236,7 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertEqual((self.pdfs / '.batch-ocr/one/permanent_failures.log').read_text(), f'{self.pdfs}/a.pdf\n')
 
         (self.fakes / 'calls').unlink()
-        again = self.run_command('batch-ocr-resume', shlex.quote(str(self.pdfs)), 'two')
+        again = self.run_command('batch-ocr-resume', shlex.quote(str(self.pdfs)))
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(self.calls(), ['a'])
         self.assertEqual((self.pdfs / 'a.md').read_text(), 'text of a\n')
@@ -238,8 +265,8 @@ class BatchOcrTestCase(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f'mine: {name}')
         before, session = files(self.pdfs), (self.pdfs / '.batch-ocr/old/log').read_text()
-        for command, number in (('batch-ocr', 'one'), ('batch-ocr-resume', 'two')):
-            self.assertEqual(self.run_command(command, shlex.quote(str(self.pdfs)), number).returncode, 0)
+        for command in ('batch-ocr', 'batch-ocr-resume'):
+            self.assertEqual(self.run_command(command, shlex.quote(str(self.pdfs))).returncode, 0)
         self.assertEqual(files(self.pdfs), {**before, 'a.md': b'text of a\n'})
         self.assertEqual((self.pdfs / '.batch-ocr/old/log').read_text(), session)
         self.assertEqual(self.calls(), ['a'])
@@ -250,8 +277,20 @@ class BatchOcrTestCase(unittest.TestCase):
         result = self.ocr()
         self.assertEqual(result.returncode, 0)
         self.assertEqual((self.pdfs / 'a.md').read_text(), 'mine')
-        self.assertRegex(result.stdout, r'KEPT: a\.pdf')
+        self.assertRegex(result.stdout, rf'KEPT: a\.pdf .*{re.escape(str(self.pdfs))}/\.batch-ocr/one/text/a/a\.md')
         self.assertEqual((self.pdfs / '.batch-ocr/one/text/a/a.md').read_text(), 'text of a\n')
+
+    # spectra-scenario: batch-ocr-resume / Files of the user and of an older version / a symbolic link without a text
+    def test_a_symbolic_link_stays(self):
+        (self.root / 'empty.md').touch()
+        for name, target in (('a', 'not-there.md'), ('b', 'empty.md')):
+            (self.pdfs / f'{name}.md').symlink_to(self.root / target)
+        result = self.ocr()
+        self.assertEqual(result.returncode, 1)
+        self.assertRegex(result.stdout, r'FAIL: a\.pdf .*a\.md is a symbolic link')
+        self.assertEqual(self.calls(), [])
+        self.assertTrue((self.pdfs / 'a.md').is_symlink() and (self.pdfs / 'b.md').is_symlink())
+        self.assertFalse((self.root / 'not-there.md').exists())
 
     # spectra-scenario: batch-ocr-resume / Files of the user and of an older version / a text that lacks pages
     def test_a_text_of_an_older_version_that_lacks_pages_is_named(self):
@@ -271,13 +310,20 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertRegex(result.stdout, r'1 to check')
         self.assertEqual(files(self.pdfs), before)
 
+        shutil.copytree(self.pdfs, self.root / 'copy')                          # what the line says: read it again
+        (self.pdfs / 'a.md').rename(self.root / 'old a.md')
+        self.assertRegex(self.ocr().stdout, r'OK: a\.pdf')
+        self.assertNotIn('CHECK', self.ocr().stdout)
+        shutil.rmtree(self.pdfs)
+        shutil.copytree(self.root / 'copy', self.pdfs)
+
         (pages / 'page-2.png.md').write_text('page 2')
         os.utime(pages / 'page-2.png.md', (150, 150))
         os.utime(self.pdfs / 'a.md', (300, 300))                                # whole
-        self.assertNotIn('CHECK', self.ocr(session='two').stdout)
+        self.assertNotIn('CHECK', self.ocr().stdout)
         for name in ('page-1.png.md', 'page-2.png.md', 'page-3.png.md'):        # images of the user, not of batch-ocr
             (pages / name).unlink()
-        self.assertNotIn('CHECK', self.ocr(session='three').stdout)
+        self.assertNotIn('CHECK', self.ocr().stdout)
 
     # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / names of folders and PDFs
     def test_any_name_of_a_folder_and_a_pdf(self):
@@ -323,15 +369,18 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertNotIn('session-id', command_file('batch-ocr-resume').split('\n---\n')[0])
 
     # spectra-scenario: batch-ocr-resume / A person asks how a session went / lines of the log
-    def test_the_status_command_names_the_lines_that_the_script_writes(self):
+    def test_the_status_command_explains_each_line_of_the_log(self):
         (self.fakes / 'fail').write_text('2')
-        self.ocr()
+        self.ocr(BATCH_OCR_HOST='other-mac:1')
         log = (self.pdfs / '.batch-ocr/one/log').read_text()
-        status = command_file('batch-ocr-status')
-        for line in ('PDFs: 2 in the folder, 0 done before, 2 to read', 'START: a.pdf', 'OK: b.pdf', 'FAIL: a.pdf',
-                     'Retry round: 1 PDF', 'Session one ended'):
-            self.assertIn(line, log)
-            self.assertIn(re.match(r'\w+(?: round)?', line)[0], status)
+        rows = re.findall(r'^\| `(  /|Retry round|\w+)', command_file('batch-ocr-status'), re.M)
+        kind = re.compile('|'.join(map(re.escape, rows)))
+        lines = re.findall(r'^\[\d{4}-[^]]*\] (.*)$', log, re.M)
+        self.assertGreater(len(lines), 9)
+        for line in lines:
+            self.assertRegex(line, rf'^(?:{kind.pattern})')
+        for text in re.findall(r'\blog "([^"]*)', (PLUGIN / 'scripts/batch-ocr.sh').read_text()):   # also what this run lacks
+            self.assertRegex(text.replace('  $pdf', '  /a.pdf'), rf'^(?:{kind.pattern})')
 
     # spectra-scenario: batch-ocr-resume / A person asks how a session went / options that the texts show
     def test_the_texts_show_only_options_that_the_script_takes(self):

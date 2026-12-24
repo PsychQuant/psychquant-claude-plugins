@@ -45,13 +45,14 @@ script 找 `PATH` 上的 `bestocr`,再找 `~/bin/bestocr`。兩個都不能用�
 | `--engine` | `BATCH_OCR_ENGINE` | 預設 `auto`:由 bestOCR 選,失敗就換下一個。指定引擎時不會換 |
 | `--dpi` | `BATCH_OCR_DPI` | 沒有給時用 bestOCR 的預設值 |
 | `--lang` | | 例如 `zh-Hant,en` |
-| `--math` | | 內容有數學式:只選會輸出數學式的引擎 |
-| `--document-class` | | `multi-column`、`tabular`、`mixed`:只選會處理版面的引擎,慢很多 |
-| `--doc-type`、`--priority` | | 原樣交給 `bestocr run` |
-| `--session` | `BATCH_OCR_SESSION_ID` | 記錄的名稱,預設是開始的時間 |
+| `--math` | | 內容有數學式:`auto` 只選會輸出數學式的引擎 |
+| `--document-class` | | `multi-column`、`tabular`、`mixed`:`auto` 只選會處理版面的引擎,慢很多 |
+| `--priority` | | `quality`、`speed`、`balanced`:`auto` 先選哪一種 |
+| `--doc-type` | | 寫進結果的文件種類,例如 `exam` |
+| `--session` | `BATCH_OCR_SESSION_ID` | 記錄的名稱,預設是開始的時間。不能用已經有的 |
 | `--resume` | | 和沒有給一樣:每次都只做還沒有文字的 PDF |
 
-`auto` 常會先選只輸出純文字的 `vision`。有數學式、多欄或表格時要給對應的選項。`vlm.*` 需要 `localhost:11434` 上的 Ollama,有些引擎第一次用時會下載模型。`bestocr list-engines` 列出這台 Mac 上能用的。
+`--math`、`--document-class` 與 `--priority` 只在 `auto` 時有作用。`auto` 常會先選只輸出純文字的 `vision`。有數學式、多欄或表格時要給對應的選項。`vlm.*` 需要 `localhost:11434` 上的 Ollama,有些引擎第一次用時會下載模型。`bestocr list-engines` 列出這台 Mac 上能用的。
 
 ## 頁面不會送出這台 Mac
 
@@ -64,7 +65,7 @@ bestOCR 的 `cloud.*` 引擎會把頁面送給供應商。這個 script 不收 `
 - `<dir>/.batch-ocr/<session-id>/text/<name>/<name>.meta.json`:用到的引擎、版本與每頁的結果
 - `bestocr` 另外在 `~/.bestocr/runlog.jsonl` 記下每次執行,包含檔案的路徑
 
-已經有內容的 `<name>.md` 不會覆寫,其他檔案不會刪除、改名或覆寫。要重做某一份,先把它的 `<name>.md` 移到別的地方。
+已經有內容的 `<name>.md` 不會覆寫(它是連到空檔或不存在的檔案的捷徑時算失敗),其他檔案不會刪除、改名或覆寫。要重做某一份,先把它的 `<name>.md` 移到別的地方。
 
 一份 PDF 失敗,就是整份沒有文字:記錄會寫原因,結束碼是 1,下次執行會從第一頁重做。
 

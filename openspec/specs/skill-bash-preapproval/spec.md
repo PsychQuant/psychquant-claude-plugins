@@ -81,11 +81,9 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
@@ -164,10 +162,8 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->

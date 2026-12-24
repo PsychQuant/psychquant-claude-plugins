@@ -23,6 +23,9 @@ allowed-tools: Read, Glob
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" --resume $ARGUMENTS
 ```
 
+- 結束碼 3 是沒有可用的 `bestocr`,什麼都還沒做。把 script 印出的安裝方式給使用者看,由使用者決定要不要裝。
+- PDF 很多時會跑很久,在背景執行。用 `/batch-ocr-status <directory-of-pdfs>` 看進度。
+
 ## 行為
 
 - 只跑沒有 `<name>.md` 的 PDF,每一份都從第一頁開始。它和再跑一次 `/batch-ocr` 做的事相同

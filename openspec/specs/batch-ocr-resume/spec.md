@@ -23,9 +23,9 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 
 ##### Example: lines of the log
 
-- **GIVEN** the log of a run in which one PDF worked and one failed
-- **WHEN** the test compares it with the text of `/batch-ocr-status`
-- **THEN** the text explains each kind of line
+- **GIVEN** the log of a run in which one PDF worked and one failed, with a variable that has no effect, and the lines that `batch-ocr.sh` can write
+- **WHEN** the test compares them with the table of `/batch-ocr-status`
+- **THEN** the table has a row for each kind of line
 
 ##### Example: options that the texts show
 
@@ -46,11 +46,9 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
@@ -58,6 +56,8 @@ tests:
 ### Requirement: Each PDF of the folder is read once
 
 `batch-ocr.sh` SHALL give each `*.pdf` of the folder that has no text yet to `bestocr run`, one at a time, and SHALL put the text next to it as `<name>.md`. A PDF whose `<name>.md` is not empty SHALL be skipped. `--resume` SHALL change nothing about this. The options `--engine`, `--dpi`, `--lang`, `--math`, `--doc-type`, `--document-class` and `--priority` SHALL reach `bestocr`. For `--parallel`, `--host`, `--remote-host` and `--model` the script SHALL stop with status 2 and say why they are gone, and it SHALL say in the log that their variables have no effect. A folder and a PDF SHALL work with any name that has no line break in it and does not start with `.` or `-`.
+
+The script SHALL end with status 2, before it reads a PDF or writes a file, when it cannot use its arguments, the folder or the session. The name of a session has letters, digits, `-` and `_` only, and the folder has no session with that name yet.
 
 #### Scenario: A person reads a folder of PDFs
 
@@ -81,10 +81,16 @@ tests:
 | given | result |
 |---|---|
 | `--parallel`, `--host`, `--remote-host`, `--model` | status 2, and the reason for that option |
-| `--dpi`, `--engine` or `--session` without a value, a session named `../x`, an unknown option | status 2 |
+| `--dpi`, `--engine` or `--session` without a value, an unknown option | status 2 |
 | the variables `BATCH_OCR_HOST` and `BATCH_OCR_PARALLEL` | a note for each, and the folder is read |
 
 With status 2 no PDF is read and no file is written.
+
+##### Example: sessions that cannot be used
+
+- **GIVEN** the session `../x`, `run.1`, `a b` or one that is there, as an option or in `BATCH_OCR_SESSION_ID`; or a folder `.batch-ocr` that cannot be written
+- **WHEN** the folder runs
+- **THEN** the script ends with status 2 and names the session, no PDF is read, and the session that is there has the same files
 
 ##### Example: names of folders and PDFs
 
@@ -115,11 +121,9 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
@@ -158,11 +162,9 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
@@ -207,11 +209,9 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
@@ -262,20 +262,18 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->
 
 ---
 ### Requirement: Files that are there do not change
 
-`batch-ocr.sh` SHALL write only `<name>.md` for a PDF without a text, and its own files in `.batch-ocr/<session-id>/`. It SHALL NOT delete or rename a file of the user, or overwrite one that is not empty: not a text that comes while the PDF is read, not the images and texts of pages that an older version left, and not an earlier session.
+`batch-ocr.sh` SHALL write only `<name>.md` for a PDF without a text, and its own files in `.batch-ocr/<session-id>/`. It SHALL NOT delete or rename a file of the user, or overwrite one that is not empty: not a text that comes while the PDF is read, not a symbolic link, not the images and texts of pages that an older version left, and not an earlier session. A PDF whose `<name>.md` is a symbolic link to a file that is empty or not there SHALL count as failed, and `bestocr` SHALL NOT read it.
 
-An older version put the text of a PDF together from `<name>/page-<number>.png.md`. When a page has an image but no text, or a text that is newer than `<name>.md`, while at least one page has a text, the log SHALL name `<name>.md` and these pages, and say how to read the PDF again.
+An older version put the text of a PDF together from `<name>/page-<number>.png.md`. When a page has an image but no text, or a text that is newer than `<name>.md`, while at least one page has a text and no earlier session put `<name>.md` into its place, the log SHALL name `<name>.md` and these pages, and say how to read the PDF again.
 
 #### Scenario: Files of the user and of an older version
 
@@ -294,11 +292,17 @@ An older version put the text of a PDF together from `<name>/page-<number>.png.m
 - **WHEN** `bestocr` ends
 - **THEN** that file stays, and the log says where the other text is
 
+##### Example: a symbolic link without a text
+
+- **GIVEN** `a.md` that links to a file that is not there, and `b.md` that links to an empty file
+- **WHEN** the folder runs
+- **THEN** the status is 1, the log says why, `bestocr` reads neither PDF, and both links are the same
+
 ##### Example: a text that lacks pages
 
 - **GIVEN** `a.md` of an older version, page 2 without a text, and a text of page 3 that is newer than `a.md`
 - **WHEN** the folder runs
-- **THEN** the log names `a.md` with pages 2 and 3, and no file changes. It names nothing when all texts of the pages are older than `a.md`, or when there are images but no text of a page
+- **THEN** the log names `a.md` with pages 2 and 3, and no file changes. It names nothing after `a.md` was moved away and the PDF was read again, when all texts of the pages are older than `a.md`, or when there are images but no text of a page
 
 <!-- @trace
 source: idd-228-batch-ocr-uses-bestocr
@@ -312,10 +316,8 @@ code:
   - plugins/che-creative-suite/CHANGELOG.md
   - plugins/batch-ocr/scripts/batch-ocr.sh
   - plugins/batch-ocr/commands/batch-ocr.md
-  - plugins/batch-ocr/scripts/ensure-tunnel.sh
 tests:
   - tests/batch-ocr/test_batch_ocr.py
   - tests/safari-browser/test_guidance.py
-  - tests/batch-ocr/test_resume.py
   - tests/repo/test_allowed_tools.py
 -->

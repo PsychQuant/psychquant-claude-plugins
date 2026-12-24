@@ -5,8 +5,8 @@
 # and goes on to the next engine when one fails. It writes the text of the whole PDF or nothing. This script adds the
 # folder: it skips the PDFs that have a text, tries the ones that failed once more, and keeps a log.
 #
-# It writes <name>.md next to <name>.pdf, and its own files into <dir>/.batch-ocr/<session>/. It never deletes, renames
-# or overwrites another file.
+# It writes <name>.md next to <name>.pdf, and its own files into <dir>/.batch-ocr/<session>/, which is new in each run. It
+# never deletes, renames or overwrites another file.
 #
 # Usage:
 #   batch-ocr.sh <dir-of-pdfs> [--engine E] [--dpi N] [--lang L] [--math] [--doc-type T] [--document-class C]
@@ -57,7 +57,7 @@ done
 
 [[ -n "$INPUT_DIR" ]] || usage_error "Usage: batch-ocr.sh <dir-of-pdfs> [options]"
 [[ -d "$INPUT_DIR" ]] || usage_error "Error: '$INPUT_DIR' is not a directory"
-[[ "$SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]] || usage_error "Error: '$SESSION_ID' is not a name for a session"
+[[ "$SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]] || usage_error "Error: '$SESSION_ID' is not a name for a session: use letters, digits, - and _"
 PDFS=("$INPUT_DIR"/*.pdf)
 (( ${#PDFS[@]} > 0 )) || usage_error "Error: there is no *.pdf in '$INPUT_DIR'"
 
@@ -92,16 +92,21 @@ fi
 # --- Session -----------------------------------------------------------------
 SESSION_DIR="${INPUT_DIR}/.batch-ocr/${SESSION_ID}"
 LOG="${SESSION_DIR}/log"
-mkdir -p "$SESSION_DIR" && : >> "$LOG" || usage_error "Error: cannot write to '$SESSION_DIR'"
+[[ ! -e "$SESSION_DIR" ]] || usage_error "Error: there is a session '$SESSION_ID' in this folder. Use another name"
+{ mkdir -p "$INPUT_DIR/.batch-ocr" && mkdir "$SESSION_DIR"; } || usage_error "Error: cannot make '$SESSION_DIR'"
 
 log() {
     printf '[%s] %s\n' "$(date +'%Y-%m-%dT%H:%M:%S%z')" "$*" | tee -a "$LOG"
 }
 
 # A text that an older version of batch-ocr put together from pages can lack some: a page has no text, or got it after
-# the text was put together. This names them. Only the files of that version count: page-<number>.png and its .md.
+# the text was put together. This names them. Only the files of that version count: page-<number>.png and its .md. A text
+# that this version put into its place left only its .meta.json in the session.
 check_older_text() {
-    local name="$1" page missing=() read=0
+    local name="$1" meta page missing=() read=0
+    for meta in "$INPUT_DIR"/.batch-ocr/*/text/"$name"/*.meta.json; do
+        [[ -e "${meta%.meta.json}.md" ]] || return 0
+    done
     for page in "$INPUT_DIR/$name"/page-*.png; do
         [[ "${page##*/}" =~ ^page-[0-9]+\.png$ ]] || continue
         [[ -f "$page.md" ]] && read=1
@@ -120,6 +125,10 @@ read_pdf() {
     name="${name%.pdf}"
     final="$INPUT_DIR/$name.md"
     out="$SESSION_DIR/text/$name"
+    if [[ -L "$final" ]]; then
+        log "FAIL: $name.pdf — $name.md is a symbolic link to a file that is empty or not there"
+        return 1
+    fi
     log "START: $name.pdf"
     output="$("$BESTOCR" run "$pdf" "${OPTIONS[@]}" --out "$out" </dev/null 2>&1)"
     status=$?
