@@ -1,6 +1,6 @@
 ---
 description: 顯示最近一次或指定 batch-ocr session 的進度統計 (success/failure/skip/ETA)
-argument-hint: "[session-id]  # 留白 = 最近一次 session"
+argument-hint: "<directory-of-pdfs> [session-id]"
 allowed-tools: Read, Glob
 ---
 
@@ -11,14 +11,14 @@ allowed-tools: Read, Glob
 ## 使用方式
 
 ```
-/batch-ocr-status                # 最近 session
-/batch-ocr-status 20260507-1430  # 指定 session
+/batch-ocr-status /path/to/pdfs                  # 最近 session
+/batch-ocr-status /path/to/pdfs 20260507-143012  # 指定 session
 ```
 
 ## 報表內容
 
 ```
-Session: 20260507-1430
+Session: 20260507-143012
 ─────────────────────
 Input directory: /path/to/pdfs
 PDFs total:      77
@@ -37,4 +37,6 @@ Elapsed:         1h 15m
 ETA:             ~18 min (linear extrapolation)
 ```
 
-執行 logic:scan `.batch-ocr/<session>/log` 統計 success / failure / skip lines,計算 ETA = elapsed / done × pending。
+每個 session 的記錄都在 PDF 資料夾裡。使用者沒有給資料夾時,先問是哪一個。沒有給 session-id 時用名稱最大的那一個,名稱就是開始的時間。
+
+執行 logic:scan `<directory-of-pdfs>/.batch-ocr/<session-id>/log` 統計 success / failure / skip lines,計算 ETA = elapsed / done × pending。

@@ -193,7 +193,7 @@ log "  Phase 1: ${PHASE1_NEW} split / ${PHASE1_SKIP} skipped"
 log "  Phase 2: ${PHASE2_TOTAL} pages OCRed"
 log "  Phase 3: ${PHASE3_NEW} merged / ${PHASE3_SKIP} skipped"
 if [[ -s "$PERMANENT" ]]; then
-    log "  Permanent failures: $(wc -l < "$PERMANENT") (run /batch-ocr-resume)"
+    log "  Permanent failures: $(wc -l < "$PERMANENT") (run /batch-ocr-resume with this folder: ${INPUT_DIR})"
     exit 1
 fi
 exit 0

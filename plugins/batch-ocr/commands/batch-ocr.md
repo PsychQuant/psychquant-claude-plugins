@@ -23,4 +23,4 @@ allowed-tools: Read, Glob
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" $ARGUMENTS
 ```
 
-完成後跑 `/batch-ocr-status` 看統計,或 `/batch-ocr-resume` 重試 permanent_failures。
+完成後跑 `/batch-ocr-status <directory-of-pdfs>` 看統計,或 `/batch-ocr-resume <directory-of-pdfs>` 重跑失敗的頁面。

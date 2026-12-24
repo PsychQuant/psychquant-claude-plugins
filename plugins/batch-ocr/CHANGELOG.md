@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The skill no longer pre-approves every Bash command. Claude Code asks before it runs `batch-ocr.sh`, as it already did for the commands: their rules matched nothing and are gone. (#147)
+- `/batch-ocr-resume` and `/batch-ocr-status` take the folder of the PDFs. They asked for a session id, which does not tell where the session is, so `/batch-ocr-resume` always failed. `batch-ocr.sh` names the folder when pages are left. (#221)
 - The skill and `/batch-ocr` no longer let Claude write files without asking. The script writes the files. (#222)
 
 ## [0.1.0] - 2026-05-07
