@@ -385,6 +385,19 @@ class SavingFilesGuidanceTests(unittest.TestCase):
         # `--window N` keeps its positional meaning; the skill must say why the id exists.
         self.assertMentions(text, 'z-order')
 
+    def test_pauses_come_from_the_cli(self):
+        # spectra-scenario: safari-browser-pacing / An agent goes through many pages / the section about pauses
+        # #134: a formula in Python waited exactly 2 seconds in every fifth pause and had no upper limit.
+        text = self.section('Pacing')
+        commands = [' '.join(line.split('#')[0].split()) for block in code_blocks(text) for line in block.splitlines()]
+        self.assertEqual(commands, ['safari-browser wait --jitter cauchy',
+                                    'safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000'])
+        self.assertMentions(text, 'v2.9.0', '2 to 60 seconds', '--scale', '`--timeout` does not apply',
+                            '--allow-long-wait', 'Do not use `--seed`', 'stop and tell the user')
+        self.assertIn('safari-browser wait --jitter cauchy', self.section('Wait'))
+        for old in ('random.random', 'sleep $(', 'anti-bot', 'detect bots', 'human-like'):
+            self.assertNotIn(old, self.body.lower())
+
     def test_limitations_name_both_outcomes_of_a_named_profile_tab(self):
         self.assertMentions(self.section('Limitations'), 'pdf-cache', 'default profile', 'safari-browser#243',
                             'copy of the same URL', 'reported as success', 'loaded into its cache',
