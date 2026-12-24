@@ -10,7 +10,7 @@ How the plugin `mcp-tcc` finds the program whose permissions macOS checks, and h
 
 The plugin `mcp-tcc` SHALL have a script that takes process numbers and prints, for each one, the process whose permissions macOS checks: itself, or the number and path of another one. The script SHALL only read, and SHALL work without root. It uses a function of macOS that is not documented; when that function is missing, the script SHALL say so instead of giving an answer. Each process SHALL get one line: a control character in a path is printed as text.
 
-The skill `tcc-diagnose` SHALL use this script to find the program to authorize, and SHALL use the chain of parent processes only to find the right process number, or when nothing could be measured, and then call the result a guess. Of the commands that start with `swift`, the skills SHALL run only this script without asking for permission, and no skill SHALL allow every command.
+The skill `tcc-diagnose` SHALL use this script to find the program to authorize, and SHALL use the chain of parent processes only to find the right process number, or when nothing could be measured, and then call the result a guess.
 
 #### Scenario: The script names the responsible process
 
@@ -34,17 +34,6 @@ The skill `tcc-diagnose` SHALL use this script to find the program to authorize,
 - **GIVEN** a running program whose path has a line break, text that looks like an answer, and a terminal escape
 - **WHEN** the script gets its number
 - **THEN** it prints one line, with the line break and the escape written as `\n` and `\u{1B}`
-
-#### Scenario: The skill measures
-
-- **WHEN** `tcc-diagnose` looks for the program to authorize
-- **THEN** it runs the script without a question, and nothing else that starts with `swift`
-
-##### Example: one script without a question
-
-- **GIVEN** both skills
-- **WHEN** their lists of allowed tools are read
-- **THEN** `tcc-diagnose` allows `swift` only with the path of the script, as the skill runs it, `tcc-instrument` does not allow it, and neither allows `Bash` or `Bash(*)`
 
 #### Scenario: The script cannot tell
 
@@ -74,7 +63,7 @@ The skill `tcc-diagnose` SHALL use this script to find the program to authorize,
 
 Every reference `E<number>` in the skills, the README and the CLAUDE.md of the plugin SHALL be a row of `references/evidence.md`, and every row SHALL have one of four states: seen by the author, measured by others, inferred, or not verified.
 
-The scope of the plugin SHALL be four permissions: EventKit, Apple Events, Accessibility and Full Disk Access. For the last two the skills SHALL say only which program to authorize and how a server can use its own permission, and SHALL say that nobody has seen the result of authorizing a server for Full Disk Access.
+The scope of the plugin SHALL be four permissions: EventKit, Apple Events, Accessibility and Full Disk Access. For the last two the skills SHALL say which program to authorize and how a server can use its own permission, SHALL say nothing about a key or a log line as if it were known, and SHALL say that nobody has seen the result of authorizing a server for Full Disk Access.
 
 #### Scenario: A claim is looked up
 
@@ -107,9 +96,10 @@ The skills SHALL give this advice, each with its row of the table:
 - An error text of a server names the responsible process that it measured, or says that it could not measure, and does not name a fixed program such as a terminal.
 - A dialog appears only in the foreground. The one exception that somebody has seen is EventKit in a background session, for a server that is its own responsible process.
 - On macOS 27 an executable without an app bundle cannot be added by hand to the list for Accessibility. The user is asked to run its `--setup` instead only when it is the server itself and its `--setup` switches to its own permission first, and is told that nobody has recorded whether this works.
+- The command `--setup` gets the permission for the server only when the server switches to its own permission first. Otherwise the terminal that runs it gets the permission. For Accessibility the skills SHALL NOT ask the user to run it then. `tcc-instrument` says this in one place, and every step that has the user run `--setup` for a new permission points to it.
 - A permission that is given to a host also serves the other programs that the host is responsible for.
 
-The skills SHALL NOT ask a project that needs only Accessibility or Full Disk Access for an Info.plist, for entitlements or for log lines: nobody has data about them for these two. When such a project ships a signed program, the skills SHALL say how to sign it without entitlements, and SHALL check only the hardened runtime and the team of the signature.
+The skills SHALL NOT ask a project that needs only Accessibility or Full Disk Access for an Info.plist, for entitlements or for log lines: nobody has data about them for these two. Such a project signs its program in the same steps as the others. Each check of an Info.plist or of entitlements SHALL say itself that it is for a project that has them, and what is left for this project is the hardened runtime and the team of the signature.
 
 #### Scenario: Somebody follows the advice
 
@@ -128,11 +118,17 @@ The skills SHALL NOT ask a project that needs only Accessibility or Full Disk Ac
 - **WHEN** it is read
 - **THEN** it has both conditions for `--setup`, says that the result is not recorded, and says who gets the permission otherwise
 
-##### Example: a project without the steps for a key
+##### Example: who gets the permission of setup
 
 - **GIVEN** the skill `tcc-instrument`
+- **WHEN** a step has the user run `--setup`
+- **THEN** it points to the place that says who gets the permission, and that place says not to run it for Accessibility when the server does not switch first
+
+##### Example: a project without the steps for a key
+
+- **GIVEN** both skills
 - **WHEN** a project needs only Accessibility or Full Disk Access
-- **THEN** the minimum asks only the projects with EventKit or Apple Events for an Info.plist and entitlements, and Step 5 has a part for this project that signs without entitlements and checks only the runtime and the team
+- **THEN** the minimum, each check of an Info.plist or of entitlements, each `--entitlements`, and each row of `tcc-diagnose` that leads to those steps says which projects it is for
 
 ---
 ### Requirement: A server switches to its own permission
