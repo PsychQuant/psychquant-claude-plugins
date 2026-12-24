@@ -272,7 +272,7 @@ The plist holds the path of the script in the version of the plugin that install
 ---
 ### Requirement: One check of a project at a time
 
-While `inbox-daemon.sh` checks a project, a second start for the same project SHALL ask nobody, change no file but the log, say so there and end with status 0. The project SHALL count as the same by its full path as the system names it, however a person writes it, and not by the name of its folder. A check that ended in any way SHALL not stop a later one, also when a program that it started still runs.
+While `inbox-daemon.sh` checks a project, a second start for the same project SHALL ask nobody, change no file but the log, say so there and end with status 0. The project SHALL count as the same by its full path as the system names it, however a person writes it, and not by the name of its folder. A check that ended in any way SHALL not stop a later one, also when one of its programs that waits for an answer still runs: `security`, `curl`, `claude`, or the one that shows the notification. Its other programs end by themselves at once.
 
 The file that marks a running check SHALL be in `~/Library/Application Support/bot-inbox/`, a folder that only the user can read and write, and SHALL hold nothing. When the script cannot make it, it SHALL ask nobody and end with an error. A file that an older version left in `/tmp` SHALL have no effect, and the script SHALL not delete it: other accounts can write there.
 

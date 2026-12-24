@@ -396,6 +396,8 @@ class Daemon(BotInboxTestCase):
                     subprocess.run(['/bin/sh', '-c', 'chflags 0 "$1"; chmod -N "$1"', 'sh', folder], check=True)
                 self.assertFalse((self.root / 'request').exists())
                 self.assertIn('pending_file（locked folder/x.json）', self.log().splitlines()[-2])
+                self.run_daemon()
+                (self.root / 'request').unlink()
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
