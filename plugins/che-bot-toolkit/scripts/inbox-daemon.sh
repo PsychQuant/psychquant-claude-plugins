@@ -24,9 +24,9 @@ ANSWER_SCRIPT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/inbox-answer.py"
 PROJECT_DIR="${1:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
 shift 2>/dev/null || true
 
-# -P：從捷徑進來時，log 與通知也用資料夾本來的名稱，和定時任務看到的一樣
-cd -P -- "$PROJECT_DIR" || { echo "無法進入 $PROJECT_DIR"; exit 1; }
-PROJECT_DIR=$PWD
+# log 與通知用系統記的路徑，不是捷徑的名稱，也不照打進去的大小寫
+cd -- "$PROJECT_DIR" || { echo "無法進入 $PROJECT_DIR"; exit 1; }
+PROJECT_DIR=$(/bin/pwd -P)
 
 CONFIG_FILE=".bot-inbox-config.json"
 if [ ! -f "$CONFIG_FILE" ]; then
@@ -236,9 +236,10 @@ case "$STATUS" in
     echo "$(date): 有 $ITEM_COUNT 個待審核項目" >> "$LOG_FILE"
 
     # macOS 通知
-    # AppleScript 讀不到自己的標準輸入，它執行的 cat 讀得到編號 3 的輸入
+    # AppleScript 讀不到自己的標準輸入，它執行的 cat 讀得到編號 3 的輸入。專案名稱在第二行，所以裡面的換行改成空白
+    PROJECT_NAME=${PROJECT_DIR##*/}
     osascript -e 'set texts to do shell script "cat <&3"' \
       -e 'display notification (paragraph 1 of texts) with title "Bot Inbox" subtitle (paragraph 2 of texts)' \
-      3<<<"有 $ITEM_COUNT 個來自 Telegram 的待審核項目"$'\n'"${PWD##*/} — 開啟 Claude Code 審核" >/dev/null 2>&1 9>&- || true
+      3<<<"有 $ITEM_COUNT 個來自 Telegram 的待審核項目"$'\n'"${PROJECT_NAME//[$'\n\r']/ } — 開啟 Claude Code 審核" >/dev/null 2>&1 9>&- || true
     ;;
 esac

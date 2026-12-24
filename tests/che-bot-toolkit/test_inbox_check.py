@@ -56,7 +56,7 @@ class BotInboxTestCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()             # as the system names it: /var is a link
         self.project, self.tools = self.root / f'a "project" {self.root.name}', self.root / 'tools'
         self.scripts, self.system = self.root / 'scripts', self.root / 'system'
         for folder in (self.project, self.tools, self.system):
@@ -258,13 +258,16 @@ class Daemon(BotInboxTestCase):
         self.tool('osascript', f"""n=0; for a in "$@"; do shift; case "$a" in
     'display notification '*) a="return ${{a#display notification }}"; a="${{a% with title*}} & linefeed & ${{a##* subtitle }}" ;;
 esac; set -- "$@" "$a"; done; exec {real} "$@" > "{self.root}/shown" """)
-        for locale in ('C', 'en_US.UTF-8'):
-            with self.subTest(locale=locale):
-                (self.project / 'my offset').unlink(missing_ok=True)
-                (self.project / '.bot-inbox-pending.json').unlink(missing_ok=True)
-                self.run_daemon(LC_ALL=locale)
-                self.assertEqual((self.root / 'shown').read_text(encoding='utf-8'),
-                                 f'有 1 個來自 Telegram 的待審核項目\n{self.project.name} — 開啟 Claude Code 審核\n')
+        for name in (self.project.name, 'a\nb\rc\r\n王'):
+            self.project = self.project.rename(self.root / name)
+            shown = name.replace('\n', ' ').replace('\r', ' ')
+            for locale in ('C', 'en_US.UTF-8'):
+                with self.subTest(locale=locale, name=name):
+                    (self.project / 'my offset').unlink(missing_ok=True)
+                    (self.project / '.bot-inbox-pending.json').unlink(missing_ok=True)
+                    self.run_daemon(LC_ALL=locale)
+                    self.assertEqual((self.root / 'shown').read_bytes().decode(),
+                                     f'有 1 個來自 Telegram 的待審核項目\n{shown} — 開啟 Claude Code 審核\n')
 
     # spectra-scenario: bot-inbox-background-check / A program of the background check runs / arguments of the programs
     def test_arguments_of_the_programs(self):
@@ -294,6 +297,10 @@ esac; set -- "$@" "$a"; done; exec {real} "$@" > "{self.root}/shown" """)
         self.assertEqual([message['message_id'] for message in json.loads(self.given()[1])], [50])
         self.assertIn('Secret project — ', (self.root / 'shown').read_text(encoding='utf-8'))
         self.assertIn(f'開始檢查 ({self.project.resolve()})', self.log())
+        by_hand = str(self.root / 'SECRET project')
+        if os.path.exists(by_hand):                                     # a disk that does not tell the case of letters apart
+            self.run_script(DAEMON, by_hand)
+            self.assertEqual(self.log().count(f'開始檢查 ({self.project})'), 2)
         arguments = log.read_text(encoding='utf-8')
         for name in ('claude', 'curl', 'osascript', 'python3', 'security', 'touch'):
             self.assertIn(f'{name}\n', arguments)                       # the log of the arguments holds them
@@ -812,6 +819,8 @@ esac""")
         for path in (self.root / 'link', *filter(os.path.exists, [str(self.project).swapcase()])):
             self.install(str(path), 'install')                          # the same project, so the same task
             self.assertEqual(self.tasks(), (labels, labels))
+            task = plistlib.loads((self.loaded / self.label).read_bytes())
+            self.assertEqual(task['WorkingDirectory'], str(self.project))       # a link can lead to another project later
         self.install(str(self.project), 'uninstall')
         self.assertEqual(self.tasks(), (labels - {self.label},) * 2)
         self.assertIn('launchd: 未安裝', self.install(str(self.project), 'status'))
@@ -871,9 +880,11 @@ esac""")
     def test_task_that_is_not_touched(self):
         other = self.another('other')
         name = self.old_task(other)
-        plist = lambda folder, program='/old version/scripts/inbox-daemon.sh': plistlib.dumps({'ProgramArguments': [program], 'WorkingDirectory': folder})
+        plist = lambda folder, program='/old version/scripts/inbox-daemon.sh', label=name: plistlib.dumps(
+            {'Label': label, 'ProgramArguments': [program], 'WorkingDirectory': folder})
         for content, reason in ((None, str(other)), (b'<plist><string>a & b</string>', '讀不出'), (plistlib.dumps([1]), '讀不出'),
-                                (plist(5), '讀不出'), (plist('.'), '讀不出'), (plist(str(self.project), '/bin/my backup'), '讀不出')):
+                                (plist(5), '讀不出'), (plist('.'), '讀不出'), (plist(str(self.project), '/bin/my backup'), '讀不出'),
+                                (plist(str(self.project), label='my.inbox'), '讀不出')):
             with self.subTest(content=content):
                 if content is not None:
                     (self.agents / f'{name}.plist').write_bytes(content)

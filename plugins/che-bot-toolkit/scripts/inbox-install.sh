@@ -12,12 +12,13 @@ set -euo pipefail
 
 # 專案目錄：如果第一個參數是目錄就用它，否則用 pwd
 if [ -d "${1:-}" ]; then
-  # launchd 與印出的指令都需要絕對路徑
-  PROJECT_DIR="$(CDPATH= cd -- "$1" && pwd)"
+  GIVEN_DIR="$(CDPATH= cd -- "$1" && pwd)"
   shift
 else
-  PROJECT_DIR="$(pwd)"
+  GIVEN_DIR="$(pwd)"
 fi
+# launchd 與印出的指令都需要絕對路徑。問系統，不問 bash：捷徑之後可能指到別的專案，bash 也會照打進去的大小寫（#245）
+PROJECT_DIR="$(cd -- "$GIVEN_DIR" && /bin/pwd -P)"
 
 CONFIG_FILE="$PROJECT_DIR/.bot-inbox-config.json"
 if [ ! -f "$CONFIG_FILE" ]; then
@@ -55,8 +56,8 @@ AGENTS="$HOME/Library/LaunchAgents"
 # 任務名稱用專案完整路徑的雜湊，和 inbox-daemon.sh 的 lock 相同，所以同名的專案各有自己的任務（#245）
 PLIST_NAME="com.bot-inbox.$(cd -- "$PROJECT_DIR" && python3 -I -c 'import hashlib, os; print(hashlib.sha256(os.getcwdb()).hexdigest())')"
 PLIST_PATH="$AGENTS/$PLIST_NAME.plist"
-# 較早的版本用資料夾名稱取的名字；固定語系，因為名稱在每個語系都要相同
-OLD_NAME="com.bot-inbox.$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')"
+# 較早的版本用資料夾或捷徑的名稱取的名字；固定語系，因為名稱在每個語系都要相同
+OLD_NAME="com.bot-inbox.$(basename -- "$GIVEN_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')"
 
 # daemon 腳本：plugin 目錄下的 scripts/inbox-daemon.sh
 PLUGIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -101,8 +102,9 @@ for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
     try:
         with open(os.path.join(agents, file), 'rb') as plist:
             task = plistlib.load(plist)
-        # a task that runs something else is none of ours, whatever its name is
-        folder = task['WorkingDirectory'] if os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' else None
+        # a task that runs something else, or that launchd knows under another name, is none of ours
+        ours = os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' and task['Label'] == label
+        folder = task['WorkingDirectory'] if ours else None
     except Exception:       # whatever is in the file: nobody knows whose it is
         folder = None
     if not isinstance(folder, str) or not os.path.isabs(folder):
