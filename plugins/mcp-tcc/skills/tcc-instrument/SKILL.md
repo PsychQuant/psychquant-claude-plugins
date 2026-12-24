@@ -300,7 +300,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
 1. 過了 Step 5 步驟 5 的閘門；有做 Step 2 的，`otool` 也對。
 2. 請使用者觸發授權：先照 Step 4 的「`--setup` 取得的授權記在誰身上」判斷能不能跑，能跑就在前景的終端機 app 跑 `<Binary> --setup`，對話框按 Allow。沒有 `--setup` 時，EventKit 與 Apple Events 在實際 host 內呼叫一個讀取型工具，讓對話框出現。Accessibility 另見 Step 4 的「沒有驗證的部分」。
 3. 再從實際的 host（Claude Code 或 Claude Desktop）內，用**讀取型**工具呼叫一次。
-4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。Accessibility 與 Full Disk Access 沒有資料。發生時轉介 `tcc-diagnose` 的 Step 4、5（受上面的往返上限限制）。
+4. **換簽章身分後**（ad-hoc → Developer ID），舊的授權 row 可能綁在舊簽章上。這在 EventKit 已觀察到：entitlement 缺時，`--setup` 不彈窗，日誌出現 `Failed to match existing code requirement` [E4]；而且 code requirement 不符時，只在 Terminal 跑 `--setup` 會 no-op [E24]。entitlement 到位後預期會重新彈窗，但未驗證 [E13]。Apple Events 的 host 層授權在換簽章後仍有效 [E42]，binary 層沒有證據 [E31]。發生時：EventKit 與 Apple Events 轉介 `tcc-diagnose` 的 Step 4、5；Accessibility 與 Full Disk Access 沒有換簽章的資料，也沒有 Step 4 的日誌可看，轉介它的 Step 2、5。都受上面的往返上限限制。
 5. 若觀察到新證據，例如 Apple Events 的 tccd 日誌或 healing 結果，把原文貼給使用者，請他在 `psychquant-claude-plugins/plugins/mcp-tcc/references/evidence.md` 回填 E5 或 E13。**不要改 plugin cache 內的檔案**，也不要自己升級證據狀態。
 
 ## 不做的事

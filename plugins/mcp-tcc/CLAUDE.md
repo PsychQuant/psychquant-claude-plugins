@@ -44,7 +44,7 @@ MCP 開發時的 macOS TCC 授權：出問題時一層一層查，開發時把�
 | 連得上但某個 tool 行為錯，原因未知 | `harness-devtools:mcp-debug` |
 | 已知或懷疑是 EventKit／Apple Events／Accessibility／Full Disk Access 授權 | `mcp-tcc:tcc-diagnose` |
 | 新 MCP 要碰 EventKit／Apple Events，或這類專案缺 Info.plist／entitlements | `mcp-tcc:tcc-instrument` |
-| 安裝簽章與公證 pipeline | `harness-devtools:mcp-sign-pipeline`（**先**做 `tcc-instrument` 的 Step 3，並讀它 Step 5 的流程） |
+| 安裝簽章與公證 pipeline | `harness-devtools:mcp-sign-pipeline`（用到 EventKit 或 Apple Events 的專案**先**做 `tcc-instrument` 的 Step 3；每個專案都讀它 Step 5 的流程） |
 | che-ical-mcp 自己的 Calendar 問題 | `che-ical-mcp:troubleshoot-tcc`（專屬版，本 plugin 是它的一般化） |
 
 同一個症狀可能同時觸發 `tcc-diagnose`、`che-ical-mcp:troubleshoot-tcc`、`mcp-debug`，甚至 `mcp-sign-pipeline`（它的 description 也寫了「TCC dialog 不出現」）。Calendar／Reminders 且專案是 che-ical-mcp 時用 ical 專屬的，其餘 EventKit／Apple Events 用 `tcc-diagnose`。`mcp-sign-pipeline` 若先被觸發，`tcc-instrument` 的先決警告就沒載入，這是已知風險，只能靠使用者與 README 提醒。

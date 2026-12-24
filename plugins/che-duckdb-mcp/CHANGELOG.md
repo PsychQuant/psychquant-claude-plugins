@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The skill lets Claude use nine tools without a question: those that read the documentation, `db_list_tables` and `db_info`. Claude Code now asks before the other five. It allowed every tool of the server, also `db_execute`, which can delete tables (#226).
+
 ### Fixed
 
 - The wrapper names the release of the binary it installs, v2.3.0. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).

@@ -40,7 +40,10 @@ REVIEWED = {f'mcp__plugin_{server}__{tool}' for server, tools in {
                              'zotero_list_groups zotero_search zotero_search_by_doi zotero_semantic_search zotero_to_apa '
                              'zotero_to_biblatex_apa zotero_add_item_by_doi zotero_create_collection '
                              'zotero_create_item import_publications_to_zotero',
-    'che-duckdb-mcp_duckdb': '*',               # in use before this test was written: #226
+    # Not here, by what the server does: `db_query` and `db_describe` also run a second statement, which can drop a table or
+    # write a file, `db_connect` can create a file and replaces the connection, `refresh_docs` writes its file anew (#226).
+    'che-duckdb-mcp_duckdb': 'search_docs list_sections get_section list_functions get_function_docs get_sql_syntax '
+                             'get_doc_info db_list_tables db_info',
 }.items() for tool in tools.split()}
 
 
