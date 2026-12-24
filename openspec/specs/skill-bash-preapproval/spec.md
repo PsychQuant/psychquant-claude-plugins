@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The skills and commands of the plugins let Claude run some Bash commands without asking the user, and write no file. This spec says which ones, and how a new rule is reviewed.
+The skills and commands of the plugins let Claude run some Bash commands without asking the user. This spec says which ones, how a new rule is reviewed, and that rules for the tools that write files are reviewed in the same way.
 
 ## Requirements
 
