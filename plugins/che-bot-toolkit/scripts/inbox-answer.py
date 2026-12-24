@@ -72,8 +72,10 @@ def messages(group, bot, text):
             found.append({'message_id': message.get('message_id'), 'user_id': sender.get('id'),
                           'name': ' '.join(filter(None, (sender.get('first_name'), sender.get('last_name')))), 'text': text,
                           'reply_to': replied.get('text') or replied.get('caption')})
-    # The session gets the list in UTF-8, which has no half of a pair of surrogates.
-    sys.stdout.buffer.write(f"{'' if last is None else last}\n{json.dumps(found, ensure_ascii=False)}\n".encode('utf-8', 'replace'))
+    # Claude Code puts the content of a file into a request that holds `@` and its path, without any tool. In JSON `\u0040`
+    # is the same character. The list is in UTF-8, which has no half of a pair of surrogates.
+    found = json.dumps(found, ensure_ascii=False).replace('@', '\\u0040')
+    sys.stdout.buffer.write(f"{'' if last is None else last}\n{found}\n".encode('utf-8', 'replace'))
 
 
 def last_object(text):

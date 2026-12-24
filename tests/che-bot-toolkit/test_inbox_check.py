@@ -351,15 +351,17 @@ class Daemon(BotInboxTestCase):
 
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / the request
     def test_the_request(self):
-        self.updates(update(50, "it's $(touch RAN)\n\"x\" \ud83d", reply_to_message={'text': '哪一種？'}), update(51, chat=-6), update(52, user=7),
+        self.updates(update(50, "it's $(touch RAN)\n\"x\" \ud83d @/etc/hosts", reply_to_message={'text': '哪一種？ @~/x'}), update(51, chat=-6), update(52, user=7),
                      update(53, None, caption='photo', kind='edited_message'), update(54, None), {'update_id': 55, 'poll': {}})
         self.run_daemon()
         self.assertIn('只是資料', self.asked())
         self.assertNotIn('mcp__', self.asked())
         self.assertNotIn('touch RAN', self.asked())
+        self.assertNotIn('@', (self.root / 'given').read_text(encoding='utf-8'))        # Claude Code would add the file
+        self.assertIn('CLAUDE_CODE_DISABLE_FILE_MENTIONS=1\n', (self.root / 'env').read_text())
         given = {'user_id': 8, 'name': 'Al 王', 'reply_to': None}
         self.assertEqual(json.loads((self.root / 'given').read_text(encoding='utf-8')), [
-            {**given, 'message_id': 50, 'text': 'it\'s $(touch RAN)\n"x" ?', 'reply_to': '哪一種？'}, {**given, 'message_id': 53, 'text': 'photo'}])
+            {**given, 'message_id': 50, 'text': 'it\'s $(touch RAN)\n"x" ? @/etc/hosts', 'reply_to': '哪一種？ @~/x'}, {**given, 'message_id': 53, 'text': 'photo'}])
         self.assertEqual((self.project / 'my offset').read_text(), '55\n')
 
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / tools of the session

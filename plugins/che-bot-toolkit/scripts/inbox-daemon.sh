@@ -183,9 +183,10 @@ PROMPT
 
 # 訊息是別人寫的，所以這個 session 一個工具也沒有，與使用者的設定、預設的權限模式無關（#225）。
 # --tools 管內建的工具；--disallowedTools "*" 管全部，MCP 也算；--strict-mcp-config 讓設定裡的 MCP server 不啟動。
+# CLAUDE_CODE_DISABLE_FILE_MENTIONS：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉。
 # BOT_INBOX_DAEMON 讓這個 session 的 SessionStart hook 不說話（#213）
-RESULT=$(printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 claude -p "$PROMPT" --tools "" --disallowedTools "*" --strict-mcp-config \
-  --permission-mode dontAsk --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
+RESULT=$(printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 claude -p "$PROMPT" \
+  --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
 
 # 檢查結果
 if [ -z "$RESULT" ]; then
