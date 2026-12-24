@@ -275,7 +275,7 @@ ical 用 EventKit。Apple Events 的參考實作是 che-things-mcp 1.7.0：`Sour
    codesign -dv <複本路徑> 2>&1 | grep -E "Signature|TeamIdentifier|flags|Identifier="
    codesign -d --entitlements - <複本路徑> 2>&1
    ```
-   **通過的條件**：(a) `flags` 含 `runtime`，且有 `TeamIdentifier`；有做 Step 3 的還要 (b) entitlements 列出 Step 3 的每個 key，值皆為 `true`；(c) `plutil -p Sources/{{Target}}/Entitlements.plist` 也是 `=> true`。適用的任何一項不成立，就停止，不要公證。
+   **通過的條件**：(a) `flags` 含 `runtime`，且有 `TeamIdentifier`；有做 Step 3 的還要 (b) 與 (c)：(b) entitlements 列出 Step 3 的每個 key，值皆為 `true`，(c) `plutil -p Sources/{{Target}}/Entitlements.plist` 也是 `=> true`。適用的任何一項不成立，就停止，不要公證。
 6. **公證**：會把 binary 上傳到 Apple 的服務、耗時數分鐘，**執行前先問使用者**。Developer ID 憑證與 notarytool profile 是使用者自己準備的，不替他申請或建立；`DEVELOPER_ID` 與 `NOTARY_PROFILE` 由他提供。實際指令要在**同一次呼叫**裡設定環境變數，下一次呼叫會消失：
    ```bash
    DEVELOPER_ID=<使用者提供> NOTARY_PROFILE=<使用者提供> ENTITLEMENTS=<Entitlements.plist 的絕對路徑> make release-signed
