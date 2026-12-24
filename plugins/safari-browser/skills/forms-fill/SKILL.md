@@ -47,12 +47,13 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```bash
    : "${TEXT_REF:?Use a current text-control reference}" "${ANSWER?Use the user's prepared answer}"
    safari-browser fill "$TEXT_REF" "$ANSWER" --url "$FORM"
-   safari-browser snapshot --page --url "$FORM"
+   safari-browser get value "$TEXT_REF" --url "$FORM"
    ```
-   Expected: the intended question shows that answer.
+   Expected: the whole answer. Do not read it from `snapshot --page`: that shows no text of a paragraph question, and only the beginning of a long short answer.
 
-3. Choose an option by its `<label>`, not by the element with `role="radio"`: in the session of 2026-10-19 a click on that element, and the mouse events sent by hand, changed nothing, and a click on the label around it did. `CHOICE` is a selector for the label of this option in this question, `CHOICE_STATE` one for the option itself; both have to match exactly one element:
+3. Choose an option by its `<label>`, not by the element with `role="radio"`: in the session of 2026-10-19 a click on that element, and the mouse events sent by hand, changed nothing, and a click on the label around it did. The snapshot does not list these elements, so read the question first with `get html` and take the selectors from there. `CHOICE` is a selector for the label of this option in this question, `CHOICE_STATE` one for the option itself; both have to match exactly one element:
    ```bash
+   safari-browser get html 'form' --url "$FORM"
    : "${CHOICE:?A selector for the label of the option}" "${CHOICE_STATE:?A selector for the element with role=radio in it}"
    safari-browser get count "$CHOICE" --url "$FORM"
    safari-browser get count "$CHOICE_STATE" --url "$FORM"
@@ -82,8 +83,10 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```bash
    : "${FORM:?Set FORM to the verified host and path}"
    safari-browser snapshot --page --url "$FORM"
+   safari-browser get html 'form' --url "$FORM"
+   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i]' --url "$FORM"
    ```
-   Expected: the fields, their names and the button that sends the form are known. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
+   Expected: the fields, their names and the button that sends the form are known. The snapshot prints no names, no pictures and no frames, so a CAPTCHA can be missing in it; look at the HTML (with a selector for the form itself when the page has several), and take a count above 0 as one that is there. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
 
 2. Fill, choose and check each field with the command for its kind. The selectors are examples; take them from the page:
    ```bash
@@ -100,12 +103,13 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    > The form is filled in and checked. Please enter the code, look the answers over and send it. Tell me when it is sent; I will check the result.
    Without one, send the form as in step 6 above: only if the request authorizes it, with one click on the observed button.
 
-4. Read the result in the window, not by the address of the form, because the answer often has another one:
+4. Read the result in the tab that has it. The answer often has another address than the form, and it can be in a new tab, so list the tabs of the window again:
    ```bash
-   : "${WINDOW_ID:?The window_id of the form from documents --json}"
-   safari-browser snapshot --page --window-id "$WINDOW_ID"
+   safari-browser documents --json
+   : "${WINDOW_ID:?The window_id of the form}" "${TAB:?The tab_in_window of the form or of its answer, with the same host}"
+   safari-browser snapshot --page --window-id "$WINDOW_ID" --tab-in-window "$TAB"
    ```
-   Expected: the page says that the form was received, with a number or a summary. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form.
+   Expected: the page is one of the host of the form; without `--tab-in-window` it would be the tab that the person looks at. It says that the form was received, with a number or a summary. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form.
 
 ## Error handling
 

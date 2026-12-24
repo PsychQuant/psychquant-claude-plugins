@@ -84,7 +84,43 @@ class PackagingTests(unittest.TestCase):
         ordinary = body.split('### An ordinary HTML form')[1].split('\n## ')[0]
         self.assertLess(ordinary.index('CAPTCHA'), ordinary.index('safari-browser fill'))
         self.assertIn('belongs to the user', ordinary)
-        self.assertIn('--window-id "$WINDOW_ID"', ordinary)
+        google = body.split('### Google Forms')[1].split('### An ordinary')[0]
+        inspect, fill, send, result = re.split(r'^\d\. ', ordinary, flags=re.M)[1:]
+        # The snapshot prints no names, pictures or frames.
+        self.assertIn("safari-browser get html 'form'", inspect)
+        self.assertRegex(inspect, r'safari-browser get count .*iframe\[src\*="captcha" i\].*\[name\*="captcha" i\].*img\[')
+        # With a CAPTCHA the user sends the form; without one, only what the request authorizes.
+        self.assertIn('If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together', send)
+        self.assertNotIn('safari-browser click', send)
+        self.assertIn('Without one, send the form as in step 6 above: only if the request authorizes it', send)
+        self.assertRegex(body.split('## Error handling')[1], r'A CAPTCHA, .*: the user does it, and sends the form')
+        # Every answer is read back by the next command that is no count or wait.
+        for steps, pairs in ((google, 2), (fill, 3)):
+            commands = [line.split()[1:] for line in steps.splitlines() if line.strip().startswith('safari-browser ') and line.split()[1] != 'wait']
+            changes = [(one, after) for one, after in zip(commands, commands[1:] + [['nothing']])
+                       if one[0] in ('fill', 'select') or one[0] == 'click' and one[1] != '"$NEXT_REF"']
+            self.assertEqual(len(changes), pairs)
+            for one, after in changes:
+                self.assertIn(' '.join(after[:2]), {'fill': ('get value',), 'select': ('get value',), 'click': ('get attr', 'is checked')}[one[0]], one)
+        self.assertIn('safari-browser documents --json', result)
+        self.assertIn('--window-id "$WINDOW_ID" --tab-in-window "$TAB"', result)
+
+    PLAYBOOKS_FOR_A_KIND_OF_PAGE = {'forms-fill'}   # a closed list, in playbook-skills of the safari-browser repository
+
+    def test_each_playbook_has_a_name_that_the_convention_has(self):
+        names = {path.parent.name for path in PLUGIN.glob('skills/*/SKILL.md')} - {'safari-browser'}
+        for name in names - self.PLAYBOOKS_FOR_A_KIND_OF_PAGE:
+            self.assertRegex(name, r'^safari-[a-z0-9]+(-[a-z0-9]+)+$')
+        self.assertLessEqual(self.PLAYBOOKS_FOR_A_KIND_OF_PAGE, names)
+        self.assertEqual([str(path) for path in PLUGIN.glob('skills/*/*/SKILL.md')], [])
+
+    def test_the_main_skill_lists_every_playbook(self):
+        section = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('\n## Playbooks\n')[1].split('\n## ')[0]
+        for text in ('`safari-<site>-<action>/SKILL.md`', '`<kind>-<action>/SKILL.md`', '~/.claude/skills/safari-<site>-<action>/SKILL.md'):
+            self.assertIn(text, section)
+        for path in PLUGIN.glob('skills/*/SKILL.md'):
+            if path.parent.name != 'safari-browser':
+                self.assertIn(f'`{path.parent.name}`', section)
 
     # safari-browser#275: the skills named here were retired on 2026-10-06
     def test_no_skill_names_the_retired_plaud_transcriber_or_the_old_form_playbook(self):
