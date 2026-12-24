@@ -14,4 +14,6 @@ Show:
 - Folder names as a list
 - Note counts if easy to obtain (or skip — keep it fast)
 
-Hide folders where `is_hidden` is true (system containers).
+Hide folders where `is_hidden` is true (system containers). Without Full Disk Access the folders do not have this field.
+
+If a second text follows the list, it names accounts whose folders are not in it. Say so at the end.

@@ -21,7 +21,7 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The release of the binary to install. The plugin has a version number of its own (#190).
-DESIRED_VERSION="0.5.0"
+DESIRED_VERSION="0.6.0"
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""

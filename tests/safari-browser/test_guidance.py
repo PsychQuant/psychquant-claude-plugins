@@ -118,7 +118,8 @@ class PackagingTests(unittest.TestCase):
                      f'| a ` b | `{command}` |', f'one ` alone\n***\nrun `{command}`', f'one ` alone\n> run `{command}`',
                      f'> one ` alone\n>\n> run `{command}`', f'> - one ` alone\n> - run `{command}`',
                      '> run `safari-browser\nexec x`', '- ```bash\n  safari-browser exec x\n  ```', f'```x``` one, `{command}`',
-                     f'a \\\\`{command}`', '> ```bash\n> safari-browser \\\n>   exec x\n> ```'):
+                     f'a \\\\`{command}`', f'a \\``{command}`', '> run `safari-browser\nexec x and\n> more` text',
+                     '> ```bash\n> safari-browser \\\n>   exec x\n> ```'):
             with self.subTest(text=text):
                 self.assertEqual(subcommands(text), ['exec'])
         self.assertEqual(subcommands('One line `safari-browser\nopen <url>` and prose about safari-browser exec.'), ['open'])
@@ -136,6 +137,9 @@ class PackagingTests(unittest.TestCase):
 
 
 SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
+NEW_BLOCK = r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)'          # a line that starts one
+# A backslash and what it escapes, the backticks around a code span and its text, or backticks without a partner.
+CODE_SPAN = r'\\[^\n]|(`+)(?!`)(.+?)(?<!`)\1(?!`)|`+'
 
 
 def subcommands(markdown):
@@ -143,21 +147,22 @@ def subcommands(markdown):
     lines, depth = [], 0
     for line in markdown.splitlines():                          # the lines of a quotation without `>`
         mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
-        lines += [''] * (mark.count('>') > depth) + [line[len(mark):]]
-        depth = mark.count('>')
+        goes_on = not mark and lines and lines[-1].strip() and not re.match(NEW_BLOCK + r'|[ \t]*(```|~~~)', line)
+        level = depth if goes_on else mark.count('>')           # a paragraph goes on without its `>`
+        lines += [''] * (level > depth) + [line[len(mark):]]
+        depth = level
     blocks, prose = split_code('\n'.join(lines))
     parts = ['']        # backticks pair up inside one paragraph, list item, cell of a table or heading
     for line in prose.splitlines():
-        if re.match(r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)', line):
+        if re.match(NEW_BLOCK, line):
             parts.append('')
         parts[-1] += line + '\n'
         if re.match(r'[ \t]*\|', line):
             parts[-1:] = re.split(r'(?<!\\)\|', line)
         if re.match(r'[ \t]*(#{1,6}[ \t]|\|)', line):
             parts.append('')
-    # A backtick after a backslash is only a character, and in a code block a backslash joins the next line.
-    code_span = r'(?<![`\\])(?:\\\\)*(`+)(?!`)(.+?)(?<!`)\1(?!`)'
-    spans = [span for part in parts for _, span in re.findall(code_span, part, re.S)]
+    spans = [span for part in parts for _, span in re.findall(CODE_SPAN, part, re.S)]
+    # in a code block a backslash joins the next line
     code = [block.replace('\\\n', '') for block in blocks] + [span.replace('\n', ' ') for span in spans]
     return re.findall(rf'safari-browser ({SUBCOMMAND})', re.sub(r'[ \t]+', ' ', '\n'.join(code)))
 

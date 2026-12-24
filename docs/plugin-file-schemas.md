@@ -351,7 +351,7 @@ model: haiku
 ### `allowed-tools` 的寫檔工具
 
 - 不寫沒有路徑的 `Write`、`Edit`、`MultiEdit`、`NotebookEdit`：`Write` 連專案以外的檔案都不詢問就寫，`Write(*)` 可以寫專案裡的任何檔案。拿掉之後 Claude Code 照常詢問，不會變成不能寫。
-- 真的需要時用 `Edit(路徑)`，它涵蓋每一種寫檔工具；`Write(路徑)` 沒有作用。`Edit(out/**)` 從目前的目錄算起，`Edit(~/…)` 從家目錄，`Edit(//…)` 是絕對路徑；一個斜線的 `Edit(/…)` 不是，不要用。
+- 真的需要時用 `Edit(路徑)`，它涵蓋每一種寫檔工具；`Write(路徑)` 沒有作用。`Edit(out/**)` 從目前的目錄算起，`Edit(~/…)` 從家目錄，`Edit(//…)` 是絕對路徑；一個斜線的 `Edit(/…)` 不是，不要用。路徑裡要有資料夾：只寫檔名的 `Edit(config.json)` 會比對到每一層的同名檔案。
 - 這種規則要加進 `tests/repo/test_allowed_tools.py` 的 `REVIEWED_WRITES` 並寫明理由，否則測試會失敗。測試只收寫出資料夾或檔案名稱的路徑，最後可以接 `/**`、`/*` 或 `/*.png` 這種寫法。
 
 ### `allowed-tools` 的 MCP 工具
