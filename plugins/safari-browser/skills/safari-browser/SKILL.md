@@ -482,7 +482,7 @@ syncing exits 0 with a note on stderr. That is a configuration state, not a fail
 
 The read-only helper `scripts/recall.py` next to this SKILL.md collects JSON in memory, retains source clues and diagnostics, and produces sorted candidate pages with coverage metadata. It never opens URLs or writes browser-data temp files. Resolve `${CLAUDE_SKILL_DIR}` to this skill's directory before invoking it; see the reference for examples and verification limits.
 
-For Google Forms, use the sibling `safari-google-fill` playbook. It verifies section changes and hands inaccessible file picking to the user before checking the attachment and submission state.
+To fill a form, Google Forms or an ordinary HTML form, use the sibling `forms-fill` playbook. It checks every answer, and hands CAPTCHAs and file pickers to the user before it checks what was sent.
 
 ## Common Patterns
 
@@ -553,4 +553,4 @@ Use between every `safari-browser` command when operating sensitive sites. Never
 
 ## Playbooks
 
-Site-specific operation guides live as sibling skills named `safari-<site>-<action>/SKILL.md` — Claude Code auto-surfaces them by description when the user's intent matches. Available playbooks: `safari-plaud-upload`, `safari-github-star`, and `safari-google-fill` (Google Forms). To add a personal playbook (private site, custom flow), drop a `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md` using the same convention; Claude loads user-local skills natively and no custom precedence is added by this plugin. Contribution guide: `plugins/safari-browser/skills/CONTRIBUTING-PLAYBOOKS.md`. Authoritative spec: `openspec/specs/playbook-skills/spec.md` in the safari-browser repo.
+Operation guides live as sibling skills named `safari-<site>-<action>/SKILL.md`, or `<kind>-<action>/SKILL.md` for a kind of page that many sites have — Claude Code auto-surfaces them by description when the user's intent matches. Available playbooks: `safari-plaud-upload`, `safari-github-star`, and `forms-fill` (Google Forms and ordinary HTML forms; `safari-google-fill` until 2.13.0). To add a personal playbook (private site, custom flow), drop a `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md` using the same convention; Claude loads user-local skills natively and no custom precedence is added by this plugin. Contribution guide: `plugins/safari-browser/skills/CONTRIBUTING-PLAYBOOKS.md`. Authoritative spec: `openspec/specs/playbook-skills/spec.md` in the safari-browser repo.

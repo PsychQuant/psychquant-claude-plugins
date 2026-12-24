@@ -21,8 +21,8 @@ Trigger phrases:
 - "send this file to Plaud for transcription"
 
 Do NOT trigger for:
-- Querying Plaud transcription status → use `plaud-transcriber:plaud-status` instead.
-- Downloading transcripts → use `plaud-transcriber:plaud-download` instead.
+- Querying Plaud transcription status → no skill does this at present; the Plaud web app shows it.
+- Downloading transcripts → the `plaud-mcp-connector` plugin does this.
 - Chrome / non-Safari browser automation → use a Chrome-based tool.
 
 ## Preconditions

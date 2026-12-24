@@ -64,7 +64,7 @@ class CommandExampleTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_new_skill_matches_authoritative_playbook_contract(self):
-        path = PLUGIN / 'skills/safari-google-fill/SKILL.md'
+        path = PLUGIN / 'skills/forms-fill/SKILL.md'
         source = path.read_text()
         front, body = source.split('---', 2)[1:]
         self.assertEqual(re.findall(r'^(\w[\w-]*):', front, re.M), ['name', 'description', 'allowed-tools'])
@@ -78,11 +78,25 @@ class PackagingTests(unittest.TestCase):
         for section in re.split(r'^## .*$', body, flags=re.M)[1:]:
             self.assertTrue(section.strip())
 
+    def test_the_form_playbook_covers_both_kinds_and_leaves_captchas_to_the_user(self):
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        self.assertEqual(re.findall(r'^### (.*)$', body, re.M), ['Google Forms', 'An ordinary HTML form'])
+        ordinary = body.split('### An ordinary HTML form')[1].split('\n## ')[0]
+        self.assertLess(ordinary.index('CAPTCHA'), ordinary.index('safari-browser fill'))
+        self.assertIn('belongs to the user', ordinary)
+        self.assertIn('--window-id "$WINDOW_ID"', ordinary)
+
+    # safari-browser#275: the skills named here were retired on 2026-10-06
+    def test_no_skill_names_the_retired_plaud_transcriber_or_the_old_form_playbook(self):
+        for path in PLUGIN.glob('skills/**/*.md'):
+            text = path.read_text().replace('`safari-google-fill` until 2.13.0', '')
+            self.assertNotRegex(text, r'plaud-transcriber|safari-google-fill', path)
+
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.13.0')
+        self.assertEqual(plugin['version'], '2.14.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
