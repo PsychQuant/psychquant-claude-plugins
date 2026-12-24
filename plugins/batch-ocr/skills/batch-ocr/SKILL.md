@@ -88,8 +88,9 @@ for pdf in "${INPUT_DIR}"/*.pdf; do
 
     mkdir -p "$page_dir"
     # page-* 只在整份 PDF 拆完之後才出現,拆到一半的下次會重拆
-    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/split" || continue
-    for image in "$page_dir"/split-*.png; do
+    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/split" \
+        || { echo "$pdf" >> "${SESSION_DIR}/permanent_failures.log"; continue; }
+    for image in "$page_dir"/split-[0-9]*.png; do
         mv -f "$image" "${page_dir}/page-${image##*/split-}"
     done
 done

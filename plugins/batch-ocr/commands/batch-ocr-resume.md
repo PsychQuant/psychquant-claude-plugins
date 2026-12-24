@@ -17,7 +17,7 @@ allowed-tools: Read, Glob
 
 參數是 PDF 資料夾,不是 session-id:哪些頁面沒做完,看資料夾裡的檔案就知道。使用者沒有給資料夾時,先問是哪一個,不要執行。
 
-執行 script,資料夾用單引號包成一個參數(路徑裡的 `'` 寫成 `'\''`),有空格的路徑才能用:
+執行 script。先把資料夾寫成完整的路徑(不用 `~`、`$HOME`),再用單引號包成一個參數(路徑裡的 `'` 寫成 `'\''`):
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" --resume $ARGUMENTS

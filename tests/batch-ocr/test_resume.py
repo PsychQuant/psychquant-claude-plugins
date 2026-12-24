@@ -87,8 +87,12 @@ class ResumeTestCase(unittest.TestCase):
     # spectra-scenario: batch-ocr-resume / A PDF is split into pages / the script was stopped while it named the pages
     def test_a_split_that_was_stopped_between_two_pages_is_done_again(self):
         (self.pdfs / 'a').mkdir()
-        for name in ('page-1.png', 'split-2.png'):
+        for name in ('page-1.png', 'split-2.png', 'split-3.png'):       # it had three pages then
             (self.pdfs / 'a' / name).touch()
+        (self.fakes / 'half').touch()                                   # and the next split fails, too
+        self.assertEqual(self.run_command('batch-ocr', shlex.quote(str(self.pdfs)), 'zero').returncode, 1)
+        self.assertFalse((self.pdfs / 'a.md').exists())
+        (self.fakes / 'half').unlink()
         result = self.run_command('batch-ocr-resume', shlex.quote(str(self.pdfs)), 'one')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.pdfs / 'a.md').read_text(), 'text of page-1.png\n\ntext of page-2.png\n\n')
@@ -128,7 +132,8 @@ class ResumeTestCase(unittest.TestCase):
                 self.assertIn('使用者沒有給資料夾時,先問是哪一個', text)
                 self.assertNotRegex(text, r'(?<!<directory-of-pdfs>/)\.batch-ocr/<')
         for name in ('batch-ocr', 'batch-ocr-resume'):
-            self.assertIn('資料夾用單引號包成一個參數', command_file(name))
+            for part in ('把資料夾寫成完整的路徑', '用單引號包成一個參數'):
+                self.assertIn(part, command_file(name))
         self.assertNotIn('session-id', command_file('batch-ocr-resume').split('\n---\n')[0])
 
 

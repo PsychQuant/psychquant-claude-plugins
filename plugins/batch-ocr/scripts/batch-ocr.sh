@@ -95,16 +95,19 @@ for pdf in "$INPUT_DIR"/*.pdf; do
 
     # Images are named page-* only after pdftoppm made all of them, so a split that ended early is done again.
     images=("$page_dir"/page-*.png)
-    unfinished=("$page_dir"/split-*.png)
+    unfinished=("$page_dir"/split-[0-9]*.png)
     if (( ${#images[@]} > 0 && ${#unfinished[@]} == 0 )); then
         # Already split — skip
         PHASE1_SKIP=$((PHASE1_SKIP + 1))
         continue
     fi
 
+    if (( ${#unfinished[@]} > 0 )); then
+        rm -f "$page_dir"/page-[0-9]*.png "$page_dir"/split-[0-9]*.png
+    fi
     mkdir -p "$page_dir"
     if pdftoppm -r "$DPI" -png "$pdf" "${page_dir}/split" 2>>"$LOG"; then
-        for image in "$page_dir"/split-*.png; do
+        for image in "$page_dir"/split-[0-9]*.png; do
             mv -f "$image" "${page_dir}/page-${image##*/split-}"
         done
         PHASE1_NEW=$((PHASE1_NEW + 1))
