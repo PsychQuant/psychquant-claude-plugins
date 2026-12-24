@@ -43,11 +43,6 @@ LOG_FILE=$(read_config "log_file" ".bot-inbox-daemon.log")
 # 成員列表（JSON 字串）
 MEMBERS_JSON=$(python3 -I -X utf8 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1], "rb")).get("members", [])))' "$CONFIG_FILE" 2>/dev/null || echo "[]")
 
-if [ -z "$TELEGRAM_GROUP_ID" ] || [ -z "$GITHUB_REPO" ]; then
-  echo "錯誤：config 缺少 telegram_group_id 或 github_repo"
-  exit 1
-fi
-
 # Lock file（用專案名避免衝突）
 PROJECT_SLUG=$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')
 LOCK_FILE="/tmp/bot-inbox-daemon-${PROJECT_SLUG}.lock"
@@ -68,6 +63,11 @@ trap 'rm -f "$LOCK_FILE"' EXIT
 if [ -s "$LOG_FILE" ]; then
   LAST_LINES=$(tail -n 200 -- "$LOG_FILE")
   printf '%s\n' "$LAST_LINES" > "$LOG_FILE"
+fi
+
+if [ -z "$TELEGRAM_GROUP_ID" ] || [ -z "$GITHUB_REPO" ]; then
+  echo "錯誤：config 缺少 telegram_group_id 或 github_repo"
+  exit 1
 fi
 
 echo "$(date): 開始檢查 ($PROJECT_DIR)" >> "$LOG_FILE"

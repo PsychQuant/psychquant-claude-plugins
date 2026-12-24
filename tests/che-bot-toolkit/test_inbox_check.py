@@ -309,7 +309,10 @@ class Daemon(BotInboxTestCase):
         lines = self.log().splitlines()
         self.assertEqual((lines[0], lines[199], lines[-1]), ('line 101', 'line 300', 'later'))
         self.assertIn('Invalid API key', lines)
-        self.assertEqual([p.name for p in self.project.iterdir() if p.name.endswith('.tmp')], [])
+        self.config(log_file=log.name)                                  # neither a group nor a repository
+        log.write_text('x\n' * 300)
+        self.assertIn('缺少 telegram_group_id', self.run_daemon(code=1))
+        self.assertEqual(len(self.log().splitlines()), 200)
 
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / the request
     def test_the_request(self):
