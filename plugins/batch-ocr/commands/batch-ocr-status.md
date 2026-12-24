@@ -15,7 +15,11 @@ allowed-tools: Read, Glob
 /batch-ocr-status /path/to/pdfs 20260507-143012  # 指定 session
 ```
 
-每個 session 的記錄都在 PDF 資料夾裡。使用者沒有給資料夾時,先問是哪一個。沒有給 session-id 時用名稱最大的那一個,名稱就是開始的時間。
+每個 session 的記錄都在 PDF 資料夾裡。使用者沒有給資料夾時,先問是哪一個。沒有給 session-id 時,用最近開始的那一個:
+
+1. 用 Glob 找 `<directory-of-pdfs>/.batch-ocr/*/log`
+2. 每個 `log` 只讀第一行,行首是開始的時間
+3. 用時間最晚的那一個。不看 session 的名稱:使用者可以用 `--session` 自己取。時間相同時,用名稱後面編號最大的(`-10` 比 `-2` 大,沒有編號的最小)
 
 ## 做法
 

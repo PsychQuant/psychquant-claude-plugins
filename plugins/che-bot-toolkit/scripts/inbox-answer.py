@@ -48,13 +48,20 @@ def waiting(path):
 
 def check(pending, offset):
     """Says before anybody is asked that a result could not be written: the same messages would come again each time."""
-    for setting, path in (('pending_file', pending), ('offset_file', offset)):
-        # As the shell reads the path: realpath drops a slash at the end, and a `..` behind a folder that does not exist.
-        folder = os.path.dirname(os.path.realpath(path) if os.path.islink(path) else path) or '.'
-        fits = os.path.basename(path) not in ('', '.', '..') and os.access(folder, os.W_OK | os.X_OK)
+    for setting, name in (('pending_file', pending), ('offset_file', offset)):
+        # As the system reads the path, one link after the other: realpath drops a slash at the end and a `..` behind a
+        # folder that does not exist, and says nothing about a link that leads back to itself.
+        path = name
+        for _ in range(32):                             # macOS follows no more
+            if os.path.islink(path):
+                path = os.path.join(os.path.dirname(path), os.readlink(path))
+        folder = os.path.dirname(path) or '.'
+        fits = (not os.path.islink(path) and os.path.basename(path) not in ('', '.', '..')
+                and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK))
         if os.path.exists(path):
-            fits = os.path.isfile(path) and (os.access(path, os.W_OK) if setting == 'offset_file' else fits)    # `write` replaces it
-        fail_unless(fits, f'{setting}（{path}）不是可以寫入的檔案，或它的資料夾不存在、不能寫入')
+            fits = (os.path.isfile(path) and not os.path.islink(path)
+                    and (os.access(path, os.W_OK) if setting == 'offset_file' else fits))    # `write` replaces it
+        fail_unless(fits, f'{setting}（{name}）不是可以寫入的檔案，或它的資料夾不存在、不能寫入')
     waiting(pending)
 
 

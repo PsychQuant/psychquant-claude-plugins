@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The background check gets the messages from Telegram itself, with the bot token that `che-telegram-mcp` keeps in the Keychain, and opens a session of Claude only when there are new ones. That session can use no tool at all, whatever your settings allow, so no text of the group can make it do something. It no longer asks questions in the group and does not look at GitHub: open questions are at the end of an item, for the person who reviews it. You no longer need to allow `get_updates` and `send_message` for it (#225).
 - Only the owner can read the log of the background check, because it can hold text of the group (#229).
+- The hooks that you set up do not run in the session of the background check, and Claude Code keeps no record of that session on the disk, because it holds messages of the group. Only the hooks of an organization, in its managed settings or in a plugin that these turn on, still run (#238).
+- That session does not read your auto memory or the state of git, and it writes no auto memory: a message of the group could ask for your notes, or end up in them (#238).
+- The background check uses `curl` and `security` of macOS, also when the folder of `claude` holds programs with these names (#238).
+- The skill tells the person who reviews to look for content in an item that is not from the group, such as that of the project or of a `CLAUDE.md`, and not to send it (#238).
 
 ### Fixed
 
@@ -29,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inbox-install.sh` no longer takes the task of another project, whose name starts the same, for its own (#219).
 - `inbox-install.sh` puts the folder of the `claude` that it finds into the task, so the background check also works with the native installation in `~/.local/bin`. When it finds none, it says so and installs nothing (#227).
 - The number of the last message comes from Telegram. A session that named a wrong one could make Telegram drop messages that nobody had read (#225).
-- The background check stops before it reads messages when the pending file or the offset file cannot be written, for example because the folder does not exist or the setting names a folder (#229). It also stops when `telegram_group_id` is not a number: with a name such as `@group` no message would match (#225).
+- The background check stops before it reads messages when the pending file or the offset file cannot be written, for example because the folder does not exist, or the setting names a folder (#229) or a symbolic link that leads back to itself (#238). It also stops when `telegram_group_id` is not a number: with a name such as `@group` no message would match (#225).
+- `inbox-install.sh` takes an absolute path of the log, the offset file or the pending file as it is. It put the folder of the project in front. It installs nothing when the log cannot be written or is a pipe, because then nobody could read why a check failed (#238).
 - After an update of the plugin, run `inbox-install.sh … install` again: the task runs the script of the version that installed it. `status` now says when that is needed (#218).
 
 ## [0.1.0] - (date unknown — please fill in)

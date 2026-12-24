@@ -49,10 +49,10 @@ script 找 `PATH` 上的 `bestocr`,再找 `~/bin/bestocr`。兩個都不能用�
 | `--document-class` | | `multi-column`、`tabular`、`mixed`:`auto` 只選會處理版面的引擎,慢很多 |
 | `--priority` | | `quality`、`speed`、`balanced`:`auto` 先選哪一種 |
 | `--doc-type` | | 寫進結果的文件種類,例如 `exam` |
-| `--session` | `BATCH_OCR_SESSION_ID` | 記錄的名稱,預設是開始的時間。不能用已經有的 |
+| `--session` | `BATCH_OCR_SESSION_ID` | 記錄的名稱,預設是開始的時間,同一秒再跑時加上 `-2`、`-3`。自己取的不能用已經有的 |
 | `--resume` | | 和沒有給一樣:每次都只做還沒有文字的 PDF |
 
-`--math`、`--document-class` 與 `--priority` 只在 `auto` 時有作用。`auto` 常會先選只輸出純文字的 `vision`。有數學式、多欄或表格時要給對應的選項。`vlm.*` 需要 `localhost:11434` 上的 Ollama,有些引擎第一次用時會下載模型。`bestocr list-engines` 列出這台 Mac 上能用的。
+`--math`、`--document-class` 與 `--priority` 只在 `auto` 時有作用。`bestocr` 不收的值會讓每份 PDF 都失敗,原因在記錄裡。`auto` 常會先選只輸出純文字的 `vision`。有數學式、多欄或表格時要給對應的選項。`vlm.*` 需要 `localhost:11434` 上的 Ollama,有些引擎第一次用時會下載模型。`bestocr list-engines` 列出這台 Mac 上能用的。
 
 ## 頁面不會送出這台 Mac
 

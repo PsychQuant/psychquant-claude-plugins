@@ -39,9 +39,17 @@ read_config() {
   python3 -I -X utf8 -c 'import json, sys; print(json.load(open(sys.argv[1], "rb")).get(sys.argv[2], sys.argv[3]))' "$CONFIG_FILE" "$1" "$2" 2>/dev/null || echo "$2"
 }
 
-OFFSET_FILE=$(read_config "offset_file" ".bot-inbox-offset")
-PENDING_FILE=$(read_config "pending_file" ".bot-inbox-pending.json")
-LOG_FILE=$(read_config "log_file" ".bot-inbox-daemon.log")
+# 相對路徑從專案資料夾算起，和在專案裡執行的 inbox-daemon.sh 一樣；絕對路徑照原樣用（#238）
+in_project() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *)  printf '%s\n' "$PROJECT_DIR/$1" ;;
+  esac
+}
+
+OFFSET_FILE=$(in_project "$(read_config "offset_file" ".bot-inbox-offset")")
+PENDING_FILE=$(in_project "$(read_config "pending_file" ".bot-inbox-pending.json")")
+LOG_FILE=$(in_project "$(read_config "log_file" ".bot-inbox-daemon.log")")
 
 # 用專案名稱產生唯一的 plist 名；固定語系，因為名稱在每個語系都要相同
 PROJECT_SLUG=$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')
@@ -91,6 +99,12 @@ install() {
   fi
   claude="$(CDPATH= cd -- "$(dirname -- "$claude")" && pwd)"
 
+  # launchd 打不開 log 時，背景檢查說明原因的那一行會遺失，所以先試著打開（#238）。沒有人讀的 pipe 打開時會一直等，所以不收
+  if [ -p "$LOG_FILE" ] || ! (umask 077; : >> "$LOG_FILE") 2>/dev/null; then
+    echo "錯誤：log_file（$LOG_FILE）不是可以寫入的檔案，或它的資料夾不存在"
+    exit 1
+  fi
+
   # 如果已存在，先卸載
   if is_loaded; then
     echo "偵測到已安裝，先卸載..."
@@ -99,7 +113,7 @@ install() {
 
   # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
   mkdir -p "$(dirname "$PLIST_PATH")"
-  python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$PROJECT_DIR/$LOG_FILE" "$INTERVAL" "$HOME" "$claude" <<'PY'
+  python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$LOG_FILE" "$INTERVAL" "$HOME" "$claude" <<'PY'
 import plistlib
 import sys
 
@@ -125,7 +139,7 @@ PY
   echo ""
   echo "已安裝！每 ${INTERVAL} 秒（$(( INTERVAL / 60 )) 分鐘）檢查一次"
   echo "Plist: $PLIST_PATH"
-  echo "Log:   $PROJECT_DIR/$LOG_FILE"
+  echo "Log:   $LOG_FILE"
   echo ""
   echo "管理指令："
   echo "  狀態：  $(print_command "$INSTALL_SCRIPT" "$PROJECT_DIR" status)"
@@ -178,25 +192,27 @@ status() {
   fi
 
   # Offset
-  if [ -f "$PROJECT_DIR/$OFFSET_FILE" ]; then
-    echo "Offset:  $(cat "$PROJECT_DIR/$OFFSET_FILE")"
+  if [ -f "$OFFSET_FILE" ]; then
+    echo "Offset:  $(cat "$OFFSET_FILE")"
   else
     echo "Offset:  (未初始化)"
   fi
 
   # Pending
-  if [ -f "$PROJECT_DIR/$PENDING_FILE" ]; then
-    ITEMS=$(python3 -I -X utf8 -c 'import json, sys; print(len(json.load(open(sys.argv[1], "rb")).get("items", [])))' "$PROJECT_DIR/$PENDING_FILE" 2>/dev/null || echo "?")
+  if [ -f "$PENDING_FILE" ]; then
+    ITEMS=$(python3 -I -X utf8 -c 'import json, sys; print(len(json.load(open(sys.argv[1], "rb")).get("items", [])))' "$PENDING_FILE" 2>/dev/null || echo "?")
     echo "Pending: $ITEMS 個待審核項目"
   else
     echo "Pending: (無)"
   fi
 
   # Log 最後幾行
-  if [ -f "$PROJECT_DIR/$LOG_FILE" ]; then
+  if [ -d "$LOG_FILE" ]; then
+    echo "Log:     錯誤：log_file 是資料夾，背景檢查不會執行"
+  elif [ -f "$LOG_FILE" ]; then
     echo ""
     echo "=== 最近 Log ==="
-    tail -5 "$PROJECT_DIR/$LOG_FILE"
+    tail -5 "$LOG_FILE"
   fi
 }
 
