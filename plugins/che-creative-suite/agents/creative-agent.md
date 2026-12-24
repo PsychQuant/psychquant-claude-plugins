@@ -2,7 +2,7 @@
 name: creative-agent
 description: "Execute complex creative tasks that combine vector (SVG) and raster (pixel) operations. Use when the user needs multi-step image workflows."
 model: sonnet
-allowed-tools: mcp__plugin_che-svg-mcp_svg__*, mcp__plugin_che-pixel-mcp_pixel__*, Read, Write, Bash(mkdir:*), Bash(ls:*), Glob
+allowed-tools: mcp__plugin_che-svg-mcp_svg__*, mcp__plugin_che-pixel-mcp_pixel__*, Read, Bash(mkdir:*), Bash(ls:*), Glob
 ---
 
 # Creative Agent

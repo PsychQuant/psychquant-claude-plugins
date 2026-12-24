@@ -1,9 +1,13 @@
-"""Which Bash commands the skills and commands of the plugins run without asking the user (#147).
+"""Which Bash commands the skills and commands of the plugins run, and which files they write, without asking the user
+(#147, #222).
 
 `allowed-tools` lets Claude run a command without a permission prompt. A rule that is too wide (`Bash`, `Bash(npm *)`)
 lets it run any program. So every Bash rule under plugins/ must be in REVIEWED. Before you add one, check that no
 argument of the command can run another program, or write a file to a place of the caller's choice. If one can, leave
 the rule out: Claude Code then asks the user. The same goes for a program of the plugin.
+
+`Write` or `Edit` without a path lets Claude write any file. So every rule for a tool that writes files must be in
+REVIEWED_WRITES. Only `Edit(path)` limits the path, for all of these tools; `Write(path)` has no effect.
 
 Run: python3 tests/repo/test_allowed_tools.py
 """
@@ -19,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 READS = 'only reads and prints; Claude Code checks a redirection to a file on its own'
 IN_SAFARI = 'acts in Safari, as the user who asked for it; writes no file and runs no program on this Mac'
 FIXED = 'one fixed command that only prints'
+WRITERS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+REVIEWED_WRITES = {}            # 'Edit(path)': why the skill needs it, and why no other file is in that path
 REVIEWED = {
     **dict.fromkeys(('cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'tr *', 'wc *'), READS),
     'mkdir *': 'makes empty directories; Claude Code asks for one outside the project',
@@ -38,15 +44,29 @@ REVIEWED = {
 MCP_TCC = {'/usr/bin/log show *', 'codesign -d --entitlements *', 'codesign -dv *', 'git status *', 'grep *', 'ls *',
            'otool -s *', 'pgrep *', 'plutil -p *', 'ps *', 'sqlite3 -readonly -safe *', 'sw_vers *'}
 
+# ways to write one rule into the list
+FORMS = ('%s', 'Read, %s', 'Read %s', '"%s"', "'Read, %s'", '[Read, %s]', '[Read,\n"%s"]', '\n  - Read\n  - %s',
+         '\n- %s', '\n  - "%s"\n  - Read', '\n\n  - %s', '\n  # Bash\n  - %s', '>\n  Read,\n  %s')
 
-def bash_rules(text):
-    """The Bash rules in the front matter of one file, whatever way of writing a list it uses. '' is plain `Bash`."""
+
+def tool_rules(text):
+    """(tool, what is between its parentheses) for each rule in the front matter of one file, whatever way of writing a
+    list it uses."""
     front = re.match(r'\ufeff?---[ \t]*\n(.*?)\n---[ \t]*(\n|$)', text.replace('\r\n', '\n'), re.S)
     field = re.search(r'^["\']?allowed-tools["\']?[ \t]*:((?:(?!^["\']?[\w-]+["\']?[ \t]*:).*\n?)*)',     # up to the next key
                       front[1] if front else '', re.M)
     value = re.sub(r'(^|\s)#.*', '', field[1]) if field else ''
-    rules = [rule or '' for rule in re.findall(r'(?<![\w-])Bash(?![\w-])(?:\(([^)]*)\))?', value)]
-    return [re.sub(r':\*$', ' *', rule) for rule in rules]          # at the end, `:*` means the same as ` *`
+    return re.findall(r'(?<![\w-])([\w-]+)(?:\(([^)]*)\))?', value)
+
+
+def bash_rules(text):
+    """The Bash rules of one file. '' is plain `Bash`."""
+    return [re.sub(r':\*$', ' *', rule) for tool, rule in tool_rules(text) if tool == 'Bash']  # at the end, `:*` is ` *`
+
+
+def write_rules(text):
+    """The rules of one file for a tool that writes files, as they are written."""
+    return [f'{tool}({path})' if path else tool for tool, path in tool_rules(text) if tool in WRITERS]
 
 
 def not_reviewed(root, names):
@@ -69,10 +89,8 @@ class AllowedToolsTestCase(unittest.TestCase):
     def test_a_rule_that_is_not_reviewed_is_found(self):
         rules = ('Bash', 'Bash(*)', 'Bash(:*)', 'Bash(npm:*)', 'Bash(sed *)', 'Bash(git *)', 'Bash(safari-browser *)',
                  'Bash(ls:*, cat:*)', 'Bash(ls*)', 'Bash(codesign -dv *)', 'Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)')
-        forms = ('%s', 'Read, %s', 'Read %s', '"%s"', "'Read, %s'", '[Read, %s]', '[Read,\n"%s"]', '\n  - Read\n  - %s',
-                 '\n- %s', '\n  - "%s"\n  - Read', '\n\n  - %s', '\n  # Bash\n  - %s', '>\n  Read,\n  %s')
         with tempfile.TemporaryDirectory() as tmp:
-            for rule, form, end in itertools.product(rules, forms, ('\n', '\r\n')):
+            for rule, form, end in itertools.product(rules, FORMS, ('\n', '\r\n')):
                 with self.subTest(rule=rule, form=form, end=end):
                     text = f'---\nname: x\nallowed-tools: {form % rule}\nmodel: haiku\n---\nBody\n'
                     (Path(tmp) / 'x.md').write_bytes(text.replace('\n', end).encode())
@@ -85,6 +103,29 @@ class AllowedToolsTestCase(unittest.TestCase):
                      '---\nallowed-tools:\n  - Read  # not Bash\n---\n'):
             with self.subTest(text=text):
                 self.assertEqual(bash_rules(text), [])
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / no write is pre-approved in this repository
+    def test_every_rule_for_writing_files_is_reviewed(self):
+        rules = [(name, rule) for name in self.names for rule in write_rules((ROOT / name).read_text(encoding='utf-8'))]
+        self.assertEqual([one for one in rules if one[1] not in REVIEWED_WRITES], [])
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / write rules that fail
+    def test_a_rule_for_writing_files_is_found(self):
+        rules = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Write(*)', 'Edit(*)', 'Write(docs/**)', 'Edit(docs/**)',
+                 'Edit(//tmp/**)', 'Edit(~/x y/**)')
+        for rule, form, end in itertools.product(rules, FORMS, ('\n', '\r\n')):
+            with self.subTest(rule=rule, form=form, end=end):
+                text = f'---\nname: x\nallowed-tools: {form % rule}\nmodel: haiku\n---\nBody\n'.replace('\n', end)
+                self.assertEqual(write_rules(text), [rule])
+                self.assertNotIn(rule, REVIEWED_WRITES)
+
+    # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / text that is no write rule
+    def test_other_text_is_no_rule_for_writing_files(self):
+        for text in ('Write', '---\ndescription: Write\n---\nallowed-tools: Edit\n',
+                     '---\nallowed-tools: Read, TodoWrite, mcp__x__Edit, Bash(grep Write *)\ndescription: Edit\n---\n',
+                     '---\nallowed-tools:\n  - Read  # not Write\n---\n'):
+            with self.subTest(text=text):
+                self.assertEqual(write_rules(text), [])
 
     # spectra-scenario: skill-bash-preapproval / A skill pre-approves a program of its plugin / rule and command agree
     def test_the_rule_for_a_program_of_the_plugin_is_the_command_in_the_text(self):
