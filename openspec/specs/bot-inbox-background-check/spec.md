@@ -35,7 +35,7 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: no place for the result
 
-- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.`, `missing/../x.json` a file below a program, or a name of 256 characters; or that name a symbolic link to one of the last four, to a folder, to itself, or to a link that leads back, or the first of 33 links to a file that is there
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, a name of 256 characters, `x.json/`, `x.json/.`, `missing/../x.json` or a file below a program; or that name a symbolic link to one of the last four, to a folder, to itself, or to a link that leads back, or the first of 33 links to a file that is there
 - **WHEN** the background check runs
 - **THEN** it asks nobody, and the log names the setting and the file; with a link to a link to a new file in a folder that is there, for either setting, it works as usual
 

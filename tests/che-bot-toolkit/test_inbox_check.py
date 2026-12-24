@@ -297,11 +297,13 @@ class Daemon(BotInboxTestCase):
                 (self.root / 'request').unlink(missing_ok=True)
                 self.run_daemon()
                 self.assertTrue(hold.exists() and (self.root / 'request').exists())         # the program still waits
+                self.assertEqual((self.project / 'my offset').read_text(), '50\n')
 
     # spectra-scenario: bot-inbox-background-check / Two checks start / place of the lock
     def test_place_of_the_lock(self):
         folder = self.root / 'Library/Application Support/bot-inbox'
         self.run_daemon()
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
         folder.chmod(0o755)
         self.run_daemon()
         lock, = folder.iterdir()
@@ -339,7 +341,7 @@ class Daemon(BotInboxTestCase):
         (self.project / 'folder').mkdir()
         self.tool('program', '', self.project)
         links = {'loop': 'loop', 'there': 'and back', 'and back': 'there', 'to a slash': 'x.json/', 'to a dot': 'x.json/.', 'to nowhere': 'missing/../x.json',
-                 'to a program': 'program/x.json', 'to a folder': 'folder',
+                 'to a program': 'program/x.json', 'to a folder': 'folder', 'to a long name': 'a' * 256,
                  **{f'{n} of 33': f'{n + 1} of 33' for n in range(1, 33)}, '33 of 33': 'my file'}       # macOS follows 32
         (self.project / 'my file').write_text('')
         for name, target in links.items():
@@ -394,10 +396,11 @@ class Daemon(BotInboxTestCase):
                     self.run_daemon(code=1)
                 finally:
                     subprocess.run(['/bin/sh', '-c', 'chflags 0 "$1"; chmod -N "$1"', 'sh', folder], check=True)
-                self.assertFalse((self.root / 'request').exists())
+                self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
                 self.assertIn('pending_file（locked folder/x.json）', self.log().splitlines()[-2])
                 self.run_daemon()
-                (self.root / 'request').unlink()
+                for name in ('request', 'prompt'):
+                    (self.root / name).unlink()
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):

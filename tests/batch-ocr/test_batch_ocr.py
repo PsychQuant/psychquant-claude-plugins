@@ -154,9 +154,9 @@ class BatchOcrTestCase(unittest.TestCase):
                     self.assertIn(name, result.stderr)
         (self.pdfs / '.batch-ocr').chmod(0o555)
         self.addCleanup((self.pdfs / '.batch-ocr').chmod, 0o755)
-        result = self.ocr()
+        result = self.ocr(BATCH_OCR_SESSION_ID='one')
         self.assertEqual(result.returncode, 2)
-        self.assertRegex(result.stderr, 'cannot make .*/.batch-ocr/')
+        self.assertRegex(result.stderr, r'cannot make .*/\.batch-ocr/one')
         self.assertEqual(self.calls(), [])
         self.assertEqual(sorted(os.listdir(self.pdfs)), ['.batch-ocr', 'a.pdf', 'b.pdf'])
         self.assertEqual([str(one.relative_to(self.pdfs)) for one in self.pdfs.rglob('*') if one.is_file()
@@ -470,7 +470,8 @@ case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; e
         sessions.symlink_to(self.root / 'elsewhere')
         self.assertEqual(look(), [str(sessions)])
         self.assertLess(text.index(line), text.index('用 Glob 找'))
-        for part in ('印出 `.batch-ocr` 本身時停下', '印出某個 session 的資料夾或它的 `log` 時,不讀那一個'):
+        for part in ('沒有印出東西:照下面做', '說找不到 `.batch-ocr` 時,這個資料夾還沒有執行過', '印出 `.batch-ocr` 本身時停下', '告訴使用者它是捷徑',
+                     '印出某個 session 的資料夾或它的 `log` 時,不讀那一個,並告訴使用者', '使用者指定的就是它時停下'):
             self.assertIn(part, text)
 
     # spectra-scenario: batch-ocr-resume / A person asks how a session went / options that the texts show
