@@ -8,7 +8,7 @@
 
 ### Requirement: The commands take the folder of the PDFs
 
-A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr-resume` SHALL run `batch-ocr.sh --resume` for the folder: it runs the pages that have no text yet and no other page, merges each PDF again, and keeps the earlier sessions. When pages are left at the end, `batch-ocr.sh` SHALL name the folder to run again. A folder and a PDF SHALL work with any name that has no line break in it, and `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to put the folder in single quotation marks.
+A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr-resume` SHALL run `batch-ocr.sh --resume` for the folder: it runs the pages that have no text yet and no other page, merges each PDF again, and keeps the earlier sessions. When pages are left at the end, `batch-ocr.sh` SHALL name the folder to run again. A folder and a PDF SHALL work with any name that has no line break in it and does not start with `.` or `-`. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks.
 
 #### Scenario: A person runs the failed pages again
 
@@ -50,7 +50,7 @@ In both cases it ends with status 2, and it runs no page and writes no file.
 ---
 ### Requirement: A PDF is split as a whole
 
-`batch-ocr.sh` SHALL take a PDF as split only when all of its images were made. A split that failed or was stopped SHALL be done again in the next run. A PDF whose split failed SHALL count as a failure of the run, SHALL NOT be handed to the OCR in place of a page, and SHALL get no text from the images that were made.
+`batch-ocr.sh` SHALL take a PDF as split only when all of its images were made. A split that failed or was stopped SHALL be done again in the next run, after the images of the first try are deleted. A PDF whose split failed SHALL count as a failure of the run, SHALL NOT be handed to the OCR in place of a page, and SHALL get no text from the images that were made.
 
 #### Scenario: A PDF is split into pages
 
@@ -65,6 +65,6 @@ In both cases it ends with status 2, and it runs no page and writes no file.
 
 ##### Example: the script was stopped while it named the pages
 
-- **GIVEN** a folder of a PDF where the image of page 1 has its name and the image of page 2 does not
-- **WHEN** the folder runs again
-- **THEN** the PDF is split again, and its text holds both pages
+- **GIVEN** a PDF of two pages, and in its folder an image of page 1 with its name and images of page 2 and 3 without
+- **WHEN** the folder runs again, first with a split that fails, then with one that works
+- **THEN** the first of these runs ends with status 1 and writes no text for the PDF, and the second one writes the text of the two pages
