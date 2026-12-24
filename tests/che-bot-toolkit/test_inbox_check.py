@@ -256,8 +256,14 @@ class Daemon(BotInboxTestCase):
         first, rest = fake.read_text().split('\n', 1)
         fake.write_text(f'{first}\nif [ "$HOLD" = "{hold}" ]; then touch "$HOLD"; n=0; '
                         f'while [ -e "$HOLD" ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n + 1)); done; fi\n{rest}')
+        ended, alive = os.pipe()
+        os.dup2(alive, 20)                                              # not a number that the script uses
+        os.close(alive)
         check = subprocess.Popen(['/bin/bash', str(self.scripts / DAEMON), str(self.project)], stdin=subprocess.DEVNULL, cwd=self.root,
-                                 env={'PATH': f'{self.tools}:{os.environ["PATH"]}', 'HOME': str(self.root), 'HOLD': str(hold)})
+                                 env={'PATH': f'{self.tools}:{os.environ["PATH"]}', 'HOME': str(self.root), 'HOLD': str(hold)}, pass_fds=(20,))
+        os.close(20)
+        self.addCleanup(os.close, ended)
+        self.addCleanup(os.read, ended, 1)                              # ends with the last program that the check started
         self.addCleanup(check.wait)
         self.addCleanup(hold.unlink, missing_ok=True)
         while not hold.exists():

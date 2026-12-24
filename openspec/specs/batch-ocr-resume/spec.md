@@ -19,7 +19,7 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 
 - **GIVEN** the files of the two commands
 - **WHEN** the test reads the hint for the arguments, the calls that they show and, for `/batch-ocr` and `/batch-ocr-resume`, what they say about the path and about status 2
-- **THEN** the folder comes first in all of them, and each path of a session starts with it
+- **THEN** the folder comes first in all of them, each path of a session starts with it, and `/batch-ocr` and `/batch-ocr-resume` both say to write the full path in single quotation marks and to pass on the reason with status 2
 
 ##### Example: the newest session
 
