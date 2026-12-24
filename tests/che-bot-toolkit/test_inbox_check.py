@@ -1,7 +1,10 @@
-"""Behavior tests for plugins/che-bot-toolkit: the SessionStart hook and the scripts (#208, #213, #215, #218, #219, #225, #227, #229).
+"""Behavior tests for plugins/che-bot-toolkit: the SessionStart hook and the scripts (#208, #213, #215, #218, #219, #225, #227, #229,
+#238).
 
 Everything runs as a real process in a throwaway project that uses the bot inbox. Nothing goes to Telegram and no token is
-read: `curl`, `security`, `claude`, `osascript` and `launchctl` are fakes that only write down how they were called.
+read: `curl`, `security`, `claude`, `osascript` and `launchctl` are fakes that only write down how they were called. The scripts
+name `curl` and `security` with their full path, so the tests run a copy of the scripts that names the fakes. Never run
+`inbox-daemon.sh` of the plugin itself here: it reads the token of the person and asks Telegram.
 
 Run: python3 tests/che-bot-toolkit/test_inbox_check.py
 """
@@ -9,6 +12,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,8 +22,8 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[2] / 'plugins/che-bot-toolkit'
 HOOK = PLUGIN / 'hooks/inbox-check.sh'
-INSTALL = PLUGIN / 'scripts/inbox-install.sh'
-DAEMON = PLUGIN / 'scripts/inbox-daemon.sh'
+INSTALL, DAEMON = 'inbox-install.sh', 'inbox-daemon.sh'          # in the copy of the scripts
+OF_THE_SYSTEM = ('curl', 'security')
 ANSWER = PLUGIN / 'scripts/inbox-answer.py'
 BOT = 'mcp__plugin_che-telegram-mcp_telegram-bot__'
 HOUR = 3600
@@ -51,8 +55,16 @@ class BotInboxTestCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.project, self.tools = self.root / f'a "project" {self.root.name}', self.root / 'tools'
-        self.project.mkdir()
-        self.tools.mkdir()
+        self.scripts, self.system = self.root / 'scripts', self.root / 'system'
+        for folder in (self.project, self.tools, self.system):
+            folder.mkdir()
+        shutil.copytree(PLUGIN / 'scripts', self.scripts)
+        daemon = (self.scripts / DAEMON).read_text()
+        for name in OF_THE_SYSTEM:
+            self.assertEqual(daemon.count(f'/usr/bin/{name} '), 1, name)
+            daemon = daemon.replace(f'/usr/bin/{name} ', f'{self.system / name} ')
+            self.tool(name, 'touch RAN', self.tools)     # before all others on PATH, as next to `claude`: never used
+        (self.scripts / DAEMON).write_text(daemon)
         for place in (self.root, self.project):         # Python must not take a module from where the script runs
             (place / 'json.py').write_text('open("RAN", "w")')
         self.config(offset_file='my offset')
@@ -60,12 +72,13 @@ class BotInboxTestCase(unittest.TestCase):
     def config(self, **settings):
         (self.project / '.bot-inbox-config.json').write_text(json.dumps(settings))
 
-    def tool(self, name, text):
-        (self.tools / name).write_text(f'#!/bin/sh\n{text}\n')
-        (self.tools / name).chmod(0o755)
+    def tool(self, name, text, folder=None):
+        file = (folder or (self.system if name in OF_THE_SYSTEM else self.tools)) / name
+        file.write_text(f'#!/bin/sh\n{text}\n')
+        file.chmod(0o755)
 
     def run_script(self, script, *args, code=0, **extra):
-        result = subprocess.run(['/bin/bash', str(script), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+        result = subprocess.run(['/bin/bash', str(self.scripts / script), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
                                 cwd=self.root, env={'PATH': f'{self.tools}:{os.environ["PATH"]}', 'HOME': str(self.root),
                                                     'CLAUDE_PROJECT_DIR': str(self.project), **extra})
         self.assertEqual((result.returncode, result.stderr), (code, ''))
@@ -105,7 +118,7 @@ class TextOfTheProject(BotInboxTestCase):
     def test_names_of_the_pending_file(self):
         for name in ("it's pending.json", 'a "b" $HOME `id`.json', *AS_CODE):
             for script, args in ((HOOK, ()), (INSTALL, (str(self.project), 'status'))):
-                with self.subTest(name=name, script=script.name):
+                with self.subTest(name=name, script=str(script)):
                     self.tool('launchctl', 'exit 0')
                     self.config(pending_file=name)
                     self.two_items(name)
@@ -125,7 +138,7 @@ class TextOfTheProject(BotInboxTestCase):
             (self.project / '待審.json').write_text('{"items": ["項目", 2]}', encoding=encoding)
             for script, args in ((HOOK, ()), (INSTALL, (str(self.project), 'status'))):
                 for locale in ('C', *(OTHER_LOCALES if encoding == 'utf-8' else ())):
-                    with self.subTest(encoding=encoding, script=script.name, locale=locale):
+                    with self.subTest(encoding=encoding, script=str(script), locale=locale):
                         self.assertIn('2 個待審核項目', self.run_script(script, *args, LC_ALL=locale))
 
     # spectra-scenario: bot-inbox-session-check / The settings hold unusual text / settings that cannot be read
@@ -257,14 +270,24 @@ class Daemon(BotInboxTestCase):
         locked.chmod(0o500)
         self.addCleanup(locked.chmod, 0o700)
         (self.project / 'folder').mkdir()
+        self.tool('program', '', self.project)
+        links = {'loop': 'loop', 'there': 'and back', 'and back': 'there', 'to a slash': 'x.json/', 'to nowhere': 'missing/../x.json',
+                 'to a program': 'program/x.json', 'to a folder': 'folder'}
+        for name, target in links.items():
+            (self.project / name).symlink_to(target)
         for setting in ('pending_file', 'offset_file'):
-            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json'):
+            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json', 'program/x.json', *links):
                 with self.subTest(setting=setting, name=name):
                     (self.project / '.bot-inbox-daemon.log').unlink(missing_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', **{setting: name})
                     self.run_daemon(code=1)
                     self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
                     self.assertIn(f'{setting}（{name}）', self.log())
+        for name, target in (('to a new file', 'folder/new'), ('one more', 'to a new file')):
+            (self.project / name).symlink_to(target)
+        self.config(telegram_group_id=-5, github_repo='o/r', offset_file='one more')
+        self.run_daemon()
+        self.assertEqual((self.project / 'folder/new').read_text(), '50\n')
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -357,6 +380,14 @@ class Daemon(BotInboxTestCase):
         (self.project / 'logs').mkdir()
         self.config(telegram_group_id=-5, github_repo='o/r', log_file='/dev/null')
         self.run_daemon()
+        os.mkfifo(self.project / 'pipe', 0o644)                         # its owner can change its permissions, unlike those of /dev/null
+        (self.project / 'pipe').chmod(0o644)
+        reader = os.open(self.project / 'pipe', os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        self.config(telegram_group_id=-5, github_repo='o/r', log_file='pipe')
+        self.run_daemon()
+        self.assertIn('沒有需要處理的訊息', os.read(reader, 10000).decode())
+        self.assertEqual((self.project / 'pipe').stat().st_mode & 0o777, 0o644)
         for name in ('logs', '.'):
             with self.subTest(name=name):
                 folder = self.project / name
@@ -387,7 +418,23 @@ class Daemon(BotInboxTestCase):
     def test_tools_of_the_session(self):
         self.run_daemon()
         self.assertEqual((self.root / 'flags').read_text().splitlines(), [
-            '--tools', '', '--disallowedTools', '*', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--output-format', 'text', '--max-turns', '30'])
+            '--tools', '', '--disallowedTools', '*', '--strict-mcp-config', '--permission-mode', 'dontAsk',
+            '--settings', '{"disableAllHooks": true}', '--no-session-persistence', '--output-format', 'text', '--max-turns', '30'])
+
+    # spectra-scenario: bot-inbox-background-check / The background check asks Telegram / programs with the same name
+    def test_programs_with_the_same_name(self):
+        for name in OF_THE_SYSTEM:
+            found = subprocess.run(['/bin/bash', '-c', f'type -P {name}'], env={'PATH': f'{self.tools}:/usr/bin'}, capture_output=True, text=True)
+            self.assertEqual(found.stdout, f'{self.tools / name}\n')
+        self.run_daemon()                                               # fails when one of them ran
+        self.assertTrue((self.root / 'request').exists() and (self.root / 'keychain').exists())
+
+    # spectra-scenario: bot-inbox-background-check / A person reviews the items / content of the project in an item
+    def test_content_of_the_project_in_an_item(self):
+        skill = (PLUGIN / 'skills/inbox-pipeline/SKILL.md').read_text(encoding='utf-8')
+        review = skill.split('### Step 0', 1)[1].split('### Step 1', 1)[0]
+        for part in ('CLAUDE.md', '不是群組訊息裡的', '不要送到 GitHub 或群組'):
+            self.assertIn(part, review)
 
     # spectra-scenario: bot-inbox-background-check / Something is not clear / where questions go
     def test_where_questions_go(self):
@@ -467,18 +514,36 @@ esac""")
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / the plist
     def test_the_plist(self):
         for locale in ('C', *OTHER_LOCALES):
-            for log in ('.bot-inbox-daemon.log', 'x</string><key>Evil</key><string>y'):
+            for log in ('.bot-inbox-daemon.log', 'x</string><key>Evil</key><string>y', f'{self.root}/my logs/x.log'):
                 with self.subTest(log=log, locale=locale):
+                    place = log if log.startswith('/') else f'{self.project}/{log}'
+                    Path(place).parent.mkdir(parents=True, exist_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
-                    self.install(LC_ALL=locale)
+                    self.assertIn(f'Log:   {place}\n', self.install(LC_ALL=locale))
                     loaded = plistlib.loads((self.root / 'loaded').read_bytes())
                     self.assertEqual(loaded, plistlib.loads(self.plist.read_bytes()))
                     environment = loaded.pop('EnvironmentVariables')
                     self.assertEqual(environment, {'HOME': str(self.root), 'PATH': f'{self.tools}:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin'})
                     self.assertEqual(loaded, {
-                        'Label': self.label, 'ProgramArguments': [str(DAEMON), str(self.project)], 'StartInterval': 600,
-                        'WorkingDirectory': str(self.project), 'StandardOutPath': f'{self.project}/{log}',
-                        'StandardErrorPath': f'{self.project}/{log}', 'RunAtLoad': False, 'Nice': 10})
+                        'Label': self.label, 'ProgramArguments': [str(self.scripts / DAEMON), str(self.project)], 'StartInterval': 600,
+                        'WorkingDirectory': str(self.project), 'StandardOutPath': place, 'StandardErrorPath': place,
+                        'RunAtLoad': False, 'Nice': 10})
+
+    # spectra-scenario: bot-inbox-background-check / A person installs the background check / no place for the log
+    def test_no_place_for_the_log(self):
+        (self.project / 'logs').mkdir()
+        for log in ('logs', str(self.root), '', 'missing/x.log', '/missing/x.log'):
+            with self.subTest(log=log):
+                self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
+                self.assertIn('log_file', self.install(code=1))
+                self.assertFalse(self.plist.exists() or (self.root / 'loaded').exists())
+        self.config(telegram_group_id=-5, github_repo='o/r')
+        self.install()
+        log = self.project / '.bot-inbox-daemon.log'
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        log.unlink()
+        log.mkdir()                                                     # launchd has no place for what the script prints
+        self.assertIn('log_file 是資料夾', self.install(str(self.project), 'status'))
 
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / place of claude
     def test_place_of_claude(self):
@@ -526,6 +591,13 @@ esac""")
         said = self.install(str(self.project), 'status')
         self.assertIn('launchd: 已安裝', said)
         self.assertNotIn('重新執行 install', said)
+        files = {'offset_file': '41\n', 'pending_file': '{"items": [1, 2]}', 'log_file': 'last line\n'}
+        for setting, text in files.items():
+            (self.root / setting).write_text(text)
+        self.config(**{setting: str(self.root / setting) for setting in files})         # absolute paths, as for the background check
+        said = self.install(str(self.project), 'status')
+        for part in ('Offset:  41\n', 'Pending: 2 個待審核項目\n', 'last line\n'):
+            self.assertIn(part, said)
         task = plistlib.loads(self.plist.read_bytes())
         task['ProgramArguments'][0] = '/old version/scripts/inbox-daemon.sh'
         for content in (plistlib.dumps(task), b'<plist><string>a & b</string>'):

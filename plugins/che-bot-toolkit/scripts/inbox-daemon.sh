@@ -122,16 +122,17 @@ fi
 
 # 訊息由這支程式向 Telegram 拿，編號也從這裡來，不靠 session 回報（#225）。
 # token 與 che-telegram-mcp 用的是 Keychain 裡同一筆；從標準輸入交給 curl，別的程式才不會在程序清單裡看到；
-# -q 不讀 ~/.curlrc：裡面若有 verbose，含 token 的網址會印進 log
+# -q 不讀 ~/.curlrc：裡面若有 verbose，含 token 的網址會印進 log。
+# 拿得到 token 的這兩個程式用系統的，不從 PATH 找：claude 的資料夾排在最前面，裡面可能有同名的程式（#238）
 get_updates() {
   local token
-  token=$(security find-generic-password -a che-telegram-bot-mcp -s TELEGRAM_BOT_TOKEN -w 2>/dev/null) || true
+  token=$(/usr/bin/security find-generic-password -a che-telegram-bot-mcp -s TELEGRAM_BOT_TOKEN -w 2>/dev/null) || true
   if ! [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
     echo "Keychain 裡沒有可用的 bot token，請照 che-telegram-mcp 的 README 設定" >&2
     return 1
   fi
   printf 'url = "https://api.telegram.org/bot%s/getUpdates?offset=%s&limit=100&timeout=0"\n' "$token" "$((OFFSET + 1))" |
-    curl -q -sS --max-time 60 -K -
+    /usr/bin/curl -q -sS --max-time 60 -K -
 }
 
 if ! UPDATES=$(get_updates 2>>"$LOG_FILE") ||
@@ -193,9 +194,11 @@ PROMPT
 # 訊息是別人寫的，所以這個 session 一個工具也沒有，與使用者的設定、預設的權限模式無關（#225）。
 # --tools 管內建的工具；--disallowedTools "*" 管全部，MCP 也算；--strict-mcp-config 讓設定裡的 MCP server 不啟動。
 # CLAUDE_CODE_DISABLE_FILE_MENTIONS：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉。
-# BOT_INBOX_DAEMON 讓這個 session 的 SessionStart hook 不說話（#213）
+# disableAllHooks 與 --no-session-persistence：使用者的 hook 看不到這些訊息，磁碟上也不留這個 session 的紀錄（#238）。
+# 組織以 managed settings 設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）
 RESULT=$(printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 claude -p "$PROMPT" \
-  --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
+  --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk \
+  --settings '{"disableAllHooks": true}' --no-session-persistence --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
 
 # 檢查結果
 if [ -z "$RESULT" ]; then
