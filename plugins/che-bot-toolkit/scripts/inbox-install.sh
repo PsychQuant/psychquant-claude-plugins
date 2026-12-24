@@ -84,9 +84,9 @@ find_tasks() {
   while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder; do
     case "$kind" in
       own)     TASKS+=("$name") ;;
-      other)   NOTES+="$name 是另一個同名專案（$folder）的任務，沒有動它"$'\n' ;;
-      unknown) NOTES+="$name 的 plist 讀不出是哪個專案的，沒有動它。確定不需要時，用這兩個指令移除："$'\n'"$(removal "$name")"$'\n' ;;
-      gone)    NOTES+="$name 的專案資料夾（$folder）現在找不到，沒有動它。專案已經搬走或刪除時，用這兩個指令移除："$'\n'"$(removal "$name")"$'\n' ;;
+      other)   NOTES+="$name 是另一個同名專案（${folder}）的任務，沒有動它"$'\n' ;;
+      unknown) NOTES+="$name 的 plist 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
+      gone)    NOTES+="$name 的專案資料夾（${folder}）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
     esac
   done < <(python3 -I -X utf8 - "$AGENTS" "$PROJECT_DIR" "$PLIST_NAME" "$OLD_NAME" <<'PY'
 import os
@@ -100,7 +100,9 @@ for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
         continue
     try:
         with open(os.path.join(agents, file), 'rb') as plist:
-            folder = plistlib.load(plist)['WorkingDirectory']
+            task = plistlib.load(plist)
+        # a task that runs something else is none of ours, whatever its name is
+        folder = task['WorkingDirectory'] if os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' else None
     except Exception:       # whatever is in the file: nobody knows whose it is
         folder = None
     if not isinstance(folder, str) or not os.path.isabs(folder):
@@ -113,10 +115,17 @@ for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
         sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in (kind, label, folder)))
 PY
   )
+  if [ ! -f "$AGENTS/$OLD_NAME.plist" ] && is_loaded "$OLD_NAME"; then
+    NOTES+="launchd 裡有 ${OLD_NAME}，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$OLD_NAME")"$'\n'
+  fi
 }
 
+# 用名稱指任務，不用 plist：plist 可能讀不出來，或已經不在
 removal() {
-  printf '    %s\n    %s' "$(print_command launchctl bootout "gui/$(id -u)" "$AGENTS/$1.plist")" "$(print_command rm "$AGENTS/$1.plist")"
+  printf '    %s' "$(print_command launchctl bootout "gui/$(id -u)/$1")"
+  if [ -f "$AGENTS/$1.plist" ]; then
+    printf '\n    %s' "$(print_command rm "$AGENTS/$1.plist")"
+  fi
 }
 
 print_notes() {
@@ -125,13 +134,28 @@ print_notes() {
   fi
 }
 
+# 正在檢查的任務要等它結束才會卸載，所以看的是任務還在不在，不是 bootout 的結束碼
+unload() {
+  local n
+  launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+  for n in {1..60}; do
+    if ! is_loaded "$1"; then
+      echo "已從 launchd 卸載 $1"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "launchd 沒有卸載 $1，它的 plist 沒有刪除。請再試一次，或用這個指令看原因："
+  echo "    $(print_command launchctl bootout "gui/$(id -u)/$1")"
+  return 1
+}
+
 remove_task() {
   if is_loaded "$1"; then
-    launchctl bootout "gui/$(id -u)" "$AGENTS/$1.plist" 2>/dev/null || true
-    echo "已從 launchd 卸載 $1"
+    unload "$1" || return 1
   fi
   if [ -f "$AGENTS/$1.plist" ]; then
-    rm -- "$AGENTS/$1.plist"
+    rm -- "$AGENTS/$1.plist" || return 1
     echo "已刪除 $AGENTS/$1.plist"
   fi
 }
@@ -164,19 +188,20 @@ install() {
 
   # launchd 打不開 log 時，背景檢查說明原因的那一行會遺失，所以先試著打開（#238）。沒有人讀的 pipe 打開時會一直等，所以不收
   if [ -p "$LOG_FILE" ] || ! (umask 077; : >> "$LOG_FILE") 2>/dev/null; then
-    echo "錯誤：log_file（$LOG_FILE）不是可以寫入的檔案，或它的資料夾不存在"
+    echo "錯誤：log_file（${LOG_FILE}）不是可以寫入的檔案，或它的資料夾不存在"
     exit 1
   fi
 
   # 如果已存在，先卸載
   if is_loaded "$PLIST_NAME"; then
     echo "偵測到已安裝，先卸載..."
-    launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
+    unload "$PLIST_NAME" || exit 1
   fi
 
   # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
   mkdir -p "$(dirname "$PLIST_PATH")"
-  # 專案路徑只放在 WorkingDirectory：同一台 Mac 的其他帳號列得出程式的參數（#245）
+  # 專案路徑只放在 WorkingDirectory：同一台 Mac 的其他帳號列得出程式的參數。「.」就是那個資料夾；
+  # 沒有參數時，腳本會先看環境變數 CLAUDE_PROJECT_DIR（#245）
   python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$LOG_FILE" "$INTERVAL" "$HOME" "$claude" <<'PY'
 import plistlib
 import sys
@@ -184,7 +209,7 @@ import sys
 path, label, script, project, log, interval, home, claude = sys.argv[1:]
 task = plistlib.dumps({
     'Label': label,
-    'ProgramArguments': [script],
+    'ProgramArguments': [script, '.'],
     'StartInterval': int(interval),
     'WorkingDirectory': project,
     'StandardOutPath': log,
@@ -198,13 +223,21 @@ with open(path, 'wb') as file:
 PY
 
   # 載入
-  launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
+  if ! launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"; then
+    echo "launchd 沒有載入新的任務，請再執行一次 install"
+    if [ ${#TASKS[@]} -gt 1 ]; then
+      # 下次登入時 launchd 會載入資料夾裡的每一個 plist，留著就會有兩個任務
+      rm -- "$PLIST_PATH"
+      echo "用舊名稱安裝的任務沒有動"
+    fi
+    exit 1
+  fi
 
   # 新的任務載入之後才移除舊名稱的，所以載入失敗時舊的還在（#245）
-  local name
+  local name failed=""
   for name in "${TASKS[@]:1}"; do
     echo "這個專案有用舊名稱安裝的任務，換成新的..."
-    remove_task "$name"
+    remove_task "$name" || failed=1
   done
 
   echo ""
@@ -219,16 +252,17 @@ PY
   echo ""
   echo "更新 plugin 之後要再執行一次 install：定時任務記的是這個版本的腳本路徑"
   print_notes
+  [ -z "$failed" ]
 }
 
 uninstall() {
   echo "移除 bot-inbox 定時任務..."
   echo "  專案: $PROJECT_DIR"
 
-  local name removed=""
+  local name removed="" failed=""
   for name in "${TASKS[@]}"; do
     if is_loaded "$name" || [ -f "$AGENTS/$name.plist" ]; then
-      remove_task "$name"
+      remove_task "$name" || failed=1
       removed=1
     fi
   done
@@ -236,8 +270,11 @@ uninstall() {
     echo "沒有找到這個專案的任務"
   fi
 
-  echo "完成"
+  if [ -z "$failed" ]; then
+    echo "完成"
+  fi
   print_notes
+  [ -z "$failed" ]
 }
 
 status() {

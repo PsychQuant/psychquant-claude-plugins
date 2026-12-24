@@ -13,7 +13,7 @@
 #   - bot token 在 Keychain（che-telegram-mcp 用的那一筆）
 #
 # 同一台 Mac 的其他帳號列得出每個程式的參數，所以群組編號、repo 名稱、成員與專案名稱都不放在參數裡，
-# 由 bash 內建的 printf 或 <<< 從輸入交給程式；定時任務也不帶專案路徑，用 plist 設的工作目錄（#245）
+# 由 bash 內建的 printf 或 <<< 從輸入交給程式；定時任務給的參數只有「.」，也就是 plist 設的工作目錄（#245）
 
 set -euo pipefail
 
@@ -24,7 +24,9 @@ ANSWER_SCRIPT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/inbox-answer.py"
 PROJECT_DIR="${1:-${CLAUDE_PROJECT_DIR:-$(pwd)}}"
 shift 2>/dev/null || true
 
-cd "$PROJECT_DIR" || { echo "無法進入 $PROJECT_DIR"; exit 1; }
+# -P：從捷徑進來時，log 與通知也用資料夾本來的名稱，和定時任務看到的一樣
+cd -P -- "$PROJECT_DIR" || { echo "無法進入 $PROJECT_DIR"; exit 1; }
+PROJECT_DIR=$PWD
 
 CONFIG_FILE=".bot-inbox-config.json"
 if [ ! -f "$CONFIG_FILE" ]; then

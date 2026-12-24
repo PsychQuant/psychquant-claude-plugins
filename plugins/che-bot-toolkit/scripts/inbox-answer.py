@@ -99,8 +99,11 @@ def messages(group, bot, text):
                           'name': ' '.join(filter(None, (sender.get('first_name'), sender.get('last_name')))), 'text': text,
                           'reply_to': replied.get('text') or replied.get('caption')})
     # Claude Code puts the content of a file into a request that holds `@` and its path, without any tool. In JSON `\u0040`
-    # is the same character. The list is in UTF-8, which has no half of a pair of surrogates.
-    found = json.dumps(found, ensure_ascii=False).replace('@', '\\u0040')
+    # is the same character. The list is in UTF-8, which has no half of a pair of surrogates. It stays on one line for every
+    # reader, so that no message can pass for a setting (#245).
+    found = json.dumps(found, ensure_ascii=False)
+    for character in '@\x7f\x85\u2028\u2029':
+        found = found.replace(character, f'\\u{ord(character):04x}')
     sys.stdout.buffer.write(f"{'' if last is None else last}\n{found}\n".encode('utf-8', 'replace'))
 
 
