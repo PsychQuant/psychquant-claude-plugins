@@ -51,10 +51,12 @@ OFFSET_FILE=$(in_project "$(read_config "offset_file" ".bot-inbox-offset")")
 PENDING_FILE=$(in_project "$(read_config "pending_file" ".bot-inbox-pending.json")")
 LOG_FILE=$(in_project "$(read_config "log_file" ".bot-inbox-daemon.log")")
 
-# 用專案名稱產生唯一的 plist 名；固定語系，因為名稱在每個語系都要相同
-PROJECT_SLUG=$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')
-PLIST_NAME="com.bot-inbox.${PROJECT_SLUG}"
-PLIST_PATH="$HOME/Library/LaunchAgents/${PLIST_NAME}.plist"
+AGENTS="$HOME/Library/LaunchAgents"
+# 任務名稱用專案完整路徑的雜湊，和 inbox-daemon.sh 的 lock 相同，所以同名的專案各有自己的任務（#245）
+PLIST_NAME="com.bot-inbox.$(cd -- "$PROJECT_DIR" && python3 -I -c 'import hashlib, os; print(hashlib.sha256(os.getcwdb()).hexdigest())')"
+PLIST_PATH="$AGENTS/$PLIST_NAME.plist"
+# 較早的版本用資料夾名稱取的名字；固定語系，因為名稱在每個語系都要相同
+OLD_NAME="com.bot-inbox.$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')"
 
 # daemon 腳本：plugin 目錄下的 scripts/inbox-daemon.sh
 PLUGIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -65,12 +67,73 @@ INTERVAL=600  # 10 分鐘
 
 # 用完整的名稱問：在清單裡找字，會把 a 當成已安裝的 ab（#219）
 is_loaded() {
-  launchctl list "$PLIST_NAME" >/dev/null 2>&1
+  launchctl list "$1" >/dev/null 2>&1
 }
 
 # 印出可以貼上執行的指令。用 C 語系：bash 3.2 在 UTF-8 語系只跳脫「王」這種字的一部分位元組
 print_command() {
   (LC_ALL=C; printf '%q ' "$@"; echo)
+}
+
+# 其他的 bot-inbox 任務屬於誰。看 plist 記的專案資料夾，不看名稱：同名的專案會有同一個舊名稱（#245）。
+# TASKS 是這個專案的任務：現在的名稱，以及用舊名稱安裝的。別的任務都不動；和這個專案有關的，原因放在 NOTES
+TASKS=("$PLIST_NAME")
+NOTES=""
+find_tasks() {
+  local kind name folder
+  while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder; do
+    case "$kind" in
+      own)     TASKS+=("$name") ;;
+      other)   NOTES+="$name 是另一個同名專案（$folder）的任務，沒有動它"$'\n' ;;
+      unknown) NOTES+="$name 的 plist 讀不出是哪個專案的，沒有動它。確定不需要時，用這兩個指令移除："$'\n'"$(removal "$name")"$'\n' ;;
+      gone)    NOTES+="$name 的專案資料夾（$folder）現在找不到，沒有動它。專案已經搬走或刪除時，用這兩個指令移除："$'\n'"$(removal "$name")"$'\n' ;;
+    esac
+  done < <(python3 -I -X utf8 - "$AGENTS" "$PROJECT_DIR" "$PLIST_NAME" "$OLD_NAME" <<'PY'
+import os
+import plistlib
+import sys
+
+agents, project, name, old = sys.argv[1:]
+for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
+    label, end = os.path.splitext(file)
+    if not label.startswith('com.bot-inbox.') or end != '.plist' or label == name:
+        continue
+    try:
+        with open(os.path.join(agents, file), 'rb') as plist:
+            folder = plistlib.load(plist)['WorkingDirectory']
+    except Exception:       # whatever is in the file: nobody knows whose it is
+        folder = None
+    if not isinstance(folder, str) or not os.path.isabs(folder):
+        kind, folder = 'unknown', ''
+    elif not os.path.isdir(folder):
+        kind = 'gone'
+    else:
+        kind = 'own' if os.path.samefile(folder, project) else 'other'
+    if kind in ('own', 'gone') or label == old:
+        sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in (kind, label, folder)))
+PY
+  )
+}
+
+removal() {
+  printf '    %s\n    %s' "$(print_command launchctl bootout "gui/$(id -u)" "$AGENTS/$1.plist")" "$(print_command rm "$AGENTS/$1.plist")"
+}
+
+print_notes() {
+  if [ -n "$NOTES" ]; then
+    printf '\n%s' "$NOTES"
+  fi
+}
+
+remove_task() {
+  if is_loaded "$1"; then
+    launchctl bootout "gui/$(id -u)" "$AGENTS/$1.plist" 2>/dev/null || true
+    echo "已從 launchd 卸載 $1"
+  fi
+  if [ -f "$AGENTS/$1.plist" ]; then
+    rm -- "$AGENTS/$1.plist"
+    echo "已刪除 $AGENTS/$1.plist"
+  fi
 }
 
 # plist 裡的腳本路徑；讀不出來就什麼都不印
@@ -106,13 +169,14 @@ install() {
   fi
 
   # 如果已存在，先卸載
-  if is_loaded; then
+  if is_loaded "$PLIST_NAME"; then
     echo "偵測到已安裝，先卸載..."
     launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
   fi
 
   # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
   mkdir -p "$(dirname "$PLIST_PATH")"
+  # 專案路徑只放在 WorkingDirectory：同一台 Mac 的其他帳號列得出程式的參數（#245）
   python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$LOG_FILE" "$INTERVAL" "$HOME" "$claude" <<'PY'
 import plistlib
 import sys
@@ -120,7 +184,7 @@ import sys
 path, label, script, project, log, interval, home, claude = sys.argv[1:]
 task = plistlib.dumps({
     'Label': label,
-    'ProgramArguments': [script, project],
+    'ProgramArguments': [script],
     'StartInterval': int(interval),
     'WorkingDirectory': project,
     'StandardOutPath': log,
@@ -136,6 +200,13 @@ PY
   # 載入
   launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
 
+  # 新的任務載入之後才移除舊名稱的，所以載入失敗時舊的還在（#245）
+  local name
+  for name in "${TASKS[@]:1}"; do
+    echo "這個專案有用舊名稱安裝的任務，換成新的..."
+    remove_task "$name"
+  done
+
   echo ""
   echo "已安裝！每 ${INTERVAL} 秒（$(( INTERVAL / 60 )) 分鐘）檢查一次"
   echo "Plist: $PLIST_PATH"
@@ -147,24 +218,26 @@ PY
   echo "  手動跑：$(print_command "$DAEMON_SCRIPT" "$PROJECT_DIR")"
   echo ""
   echo "更新 plugin 之後要再執行一次 install：定時任務記的是這個版本的腳本路徑"
+  print_notes
 }
 
 uninstall() {
-  echo "移除 bot-inbox 定時任務 ($PLIST_NAME)..."
+  echo "移除 bot-inbox 定時任務..."
+  echo "  專案: $PROJECT_DIR"
 
-  if is_loaded; then
-    launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
-    echo "已從 launchd 卸載"
-  else
-    echo "launchd 中沒有找到此任務"
-  fi
-
-  if [ -f "$PLIST_PATH" ]; then
-    rm "$PLIST_PATH"
-    echo "已刪除 $PLIST_PATH"
+  local name removed=""
+  for name in "${TASKS[@]}"; do
+    if is_loaded "$name" || [ -f "$AGENTS/$name.plist" ]; then
+      remove_task "$name"
+      removed=1
+    fi
+  done
+  if [ -z "$removed" ]; then
+    echo "沒有找到這個專案的任務"
   fi
 
   echo "完成"
+  print_notes
 }
 
 status() {
@@ -173,21 +246,32 @@ status() {
   echo ""
 
   # launchd 狀態
-  if is_loaded; then
-    echo "launchd: 已安裝（每 $(( INTERVAL / 60 )) 分鐘）"
-    launchctl list "$PLIST_NAME" 2>/dev/null || true
-  else
+  local name loaded="" plist=""
+  for name in "${TASKS[@]}"; do
+    if is_loaded "$name"; then
+      loaded=1
+      echo "launchd: 已安裝（每 $(( INTERVAL / 60 )) 分鐘）"
+      launchctl list "$name" 2>/dev/null || true
+    fi
+  done
+  if [ -z "$loaded" ]; then
     echo "launchd: 未安裝"
   fi
   echo ""
 
   # Plist
-  if [ -f "$PLIST_PATH" ]; then
-    echo "Plist:   $PLIST_PATH"
-    if [ "$(installed_script)" != "$DAEMON_SCRIPT" ]; then
-      echo "         裡面的腳本路徑不是這個版本的，請重新執行 install"
+  for name in "${TASKS[@]}"; do
+    if [ -f "$AGENTS/$name.plist" ]; then
+      plist=1
+      echo "Plist:   $AGENTS/$name.plist"
+      if [ "$name" != "$PLIST_NAME" ]; then
+        echo "         這是較早的版本取的名稱，請重新執行 install 換成新的"
+      elif [ "$(installed_script)" != "$DAEMON_SCRIPT" ]; then
+        echo "         裡面的腳本路徑不是這個版本的，請重新執行 install"
+      fi
     fi
-  else
+  done
+  if [ -z "$plist" ]; then
     echo "Plist:   不存在"
   fi
 
@@ -214,12 +298,14 @@ status() {
     echo "=== 最近 Log ==="
     tail -5 "$LOG_FILE"
   fi
+
+  print_notes
 }
 
 case "${1:-}" in
-  install)   install ;;
-  uninstall) uninstall ;;
-  status)    status ;;
+  install)   find_tasks; install ;;
+  uninstall) find_tasks; uninstall ;;
+  status)    find_tasks; status ;;
   *)
     echo "用法: $0 [PROJECT_DIR] {install|uninstall|status}"
     echo ""
