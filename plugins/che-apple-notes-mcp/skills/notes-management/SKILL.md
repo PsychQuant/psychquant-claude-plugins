@@ -23,9 +23,15 @@ Guide for operating Apple Notes.app via `che-apple-notes-mcp`.
 |-----------|------|-------|-------|
 | Read (list/get/search) | SQLite direct | <10 ms | Full Disk Access |
 | Write (create/update/delete/move) | AppleScript | ~50 ms | Automation permission |
-| Read (fallback) | AppleScript | ~500 ms | Automation permission only |
+| `list_folders`, `list_notes`, `get_note` without Full Disk Access | AppleScript | ~500 ms | Automation permission only |
 
-If Full Disk Access is not granted, read ops transparently fall back to AppleScript.
+Without Full Disk Access (each item has `source: "applescript"`):
+
+- `list_notes` takes only `folder` (default `Notes`), `account` and `limit`. `folder_id`, `pinned`, `locked`, `shared`, `sort`, the date filters and `include_body: true` are errors that name the argument. Use `get_note` for a body.
+- `list_notes_quick`, `search_notes`, `get_share_metadata` and `list_folders` with `shared` are errors. Tell the user that they need Full Disk Access.
+- Dates are `created_at` and `modified_at`, as with it. `missing_fields` names what the item lacks, for example `pinned`: say that it is not known, not that it is false.
+
+When the Notes store cannot be read for another reason, for example because it is locked for a moment, the call is an error with that reason. Try again.
 
 ## Body Format (Dual-Track)
 
@@ -74,7 +80,7 @@ create_note(
 | List | `list_folders` (optional `account` filter) |
 | Create | `create_folder(title, account?)` |
 | Rename | `update_folder(id, title)` |
-| Delete | `delete_folder(id)` — empty folders only |
+| Delete | `delete_folder(id)` — empty folders only: a folder that has notes or another folder in it is an error, and nothing is deleted |
 
 ### Notes CRUD
 
@@ -84,8 +90,16 @@ create_note(
 | Get | `get_note` | id |
 | Create | `create_note` | title, body_text XOR body_html, folder?, account? |
 | Update | `update_note` | id, title?, body_text? / body_html? (a body alone keeps the title; to change it, give `title`) |
-| Delete | `delete_note` | id (`deleted: false` with a `reason`: the note is in Recently Deleted; another `delete_note` deletes it permanently) |
+| Delete | `delete_note` | id (`deleted: false` with a `reason`: the note is in Recently Deleted; another `delete_note` deletes it permanently. An error that says that nothing was deleted because the server cannot find out where the note is: do not simply call again. Ask the user to look in Notes; if the note is in Recently Deleted, another `delete_note` is permanent) |
 | Move | `move_note` | id, folder, account? |
+
+`folder` lists the notes of every folder with that name; `account` narrows it to one account, and `folder_id` to one folder.
+
+After the list, `list_folders`, `list_notes`, `list_notes_quick` and `search_notes` can have a second text. It names the accounts that Notes keeps outside the store (IMAP, Exchange), whose notes are not in the list. Tell the user, and do not say that a note does not exist when it can be in one of them.
+
+### Argument types
+
+`limit` is a number of 0 or more, `pinned`, `locked`, `shared` and `include_body` are `true` or `false`, and `keywords`, `ids` and `notes` are lists. Another type, such as `"limit": "1"`, is an error, and nothing is done. So is a value that is not one of the choices: `sort` is `asc` or `desc`, `match_mode` is `any` or `all`.
 
 ### Batch (one call for many notes)
 
@@ -119,6 +133,7 @@ Available accounts can vary: `iCloud`, `On My Mac`, plus any configured accounts
 ## ID Formats
 
 - `id` field returned by SQLite path = AppleScript URL form: `x-coredata://<account-uuid>/ICNote/p<PK>`. Use this directly for `update_note`, `delete_note`, `move_note`.
+- `id` of a folder: `update_folder`, `delete_folder` and `prepare_share_folder` take it as `list_folders` or `create_folder` gives it.
 - `uuid` field = raw ZIDENTIFIER (just the note's UUID). For debugging / advanced consumers.
 
 ## Common Workflows
@@ -158,7 +173,7 @@ create_note(title: "Idea", body_text: "The thing I just thought of", folder: "No
 3. **Batch writes** save tool calls, not time in Notes: each item is a call of its own, and `delete_notes_batch` also looks where each note is first (about 4 seconds for 50 notes).
 4. **Search via `search_notes`** beats listing and filtering in the caller.
 
-## Known Limits (v0.1.0)
+## Known Limits
 
 - Locked notes: body is AES-encrypted and cannot be decoded — `{locked: true, body: null}`.
 - Note pinning: read-only (AppleScript does not expose the `pinned` attribute for writes).
@@ -173,4 +188,4 @@ Users must run `~/bin/CheAppleNotesMCP --setup` once to:
 1. Get prompted for Automation permission to Notes.app (click Allow when the dialog appears)
 2. See whether Full Disk Access is granted (if not, follow the printed instructions to enable — optional but much faster)
 
-Without Full Disk Access: read ops fall back to AppleScript, ~50–500× slower but still functional. Features `list_notes_quick`, `search_notes` require SQLite and will error if FDA is missing.
+Without Full Disk Access, `list_folders`, `list_notes` and `get_note` still work, ~50–500× slower and with the limits in "Architecture at a Glance". The other read tools are errors.
