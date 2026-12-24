@@ -151,11 +151,11 @@ macOS 原生行事曆與提醒事項整合，使用 EventKit 框架。
 ### plugin / MCP / CLI 開發工具 → 已遷出
 
 `plugin-tools`、`mcp-tools`、`cli-tools`、`doc-tools` 於 2026-07-30 遷至獨立
-marketplace **[che-plugin-devtools](https://github.com/PsychQuant/che-plugin-devtools)**，
+marketplace **[che-plugin-devtools](https://github.com/PsychQuantAgent/che-plugin-devtools)**，
 並整併為兩個 plugin：
 
 ```bash
-/plugin marketplace add PsychQuant/che-plugin-devtools
+/plugin marketplace add PsychQuantAgent/che-plugin-devtools
 /plugin install devtools@che-plugin-devtools       # plugin + MCP + CLI 發布管道（24 skills）
 /plugin install doc-guardian@che-plugin-devtools   # 文件紀律守門（4 skills + 3 hooks）
 ```
