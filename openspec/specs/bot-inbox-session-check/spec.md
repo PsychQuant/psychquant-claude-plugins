@@ -104,9 +104,9 @@ The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.s
 
 ##### Example: text of the notification
 
-- **GIVEN** macOS, the locale `C` or UTF-8, and a project whose name holds double quotes
+- **GIVEN** macOS, the locale `C` or UTF-8, and a project whose name holds double quotes, or line breaks (LF and CR)
 - **WHEN** the real `osascript` runs the program of the notification, changed to give the texts back instead of showing them
-- **THEN** it gives the number of items and the name of the project as they are
+- **THEN** it gives the number of items and the whole name of the project, with a space for each line break
 
 ---
 ### Requirement: The plugin registers the hook

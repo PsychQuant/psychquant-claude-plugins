@@ -304,15 +304,15 @@ The file that marks a running check SHALL be in `~/Library/Application Support/b
 
 The name of the task SHALL come from the full path of the project as the system names it, as the name of the lock does, and SHALL not show the name of the folder. Two projects in folders with the same name SHALL have a task each, and `status` and `uninstall` SHALL speak of the task of the given project only.
 
-The task SHALL check the folder to work in that its plist holds, whatever the environment of launchd says. The log and the notification SHALL name the folder of the project as the system does, not a link to it.
+The task SHALL check the folder to work in that its plist holds, whatever the environment of launchd says. The plist, the log and the notification SHALL name the folder of the project as the system does: not a link to it, which can lead to another project later, and not in the letter case that a person typed.
 
-Older versions named the task after the folder. `inbox-install.sh` SHALL tell whose such a task is by the folder to work in that its plist holds, never by its name, and SHALL take a task for one of these only when it starts a script with the name `inbox-daemon.sh`:
+Older versions named the task after the folder. `inbox-install.sh` SHALL tell whose such a task is by the folder to work in that its plist holds, never by its name, and SHALL take a task for one of these only when it starts a script with the name `inbox-daemon.sh` and its label is the name of its plist. The old name of a project is the one for the path that the person gives, because an older version named the task after a link too:
 
 | the plist names | what the script does with the task |
 |---|---|
 | this project, also through a link | `status` shows it and says to install again; `install` removes it, but only after launchd took the new one, and leaves no plist of the new one when launchd refuses; `uninstall` removes it |
 | another project | leaves it, and when it has the name that this project had, says so with the folder |
-| nothing that the script can read, no absolute path, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
+| nothing that the script can read, no absolute path, another program or another label; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
 | a folder that does not exist | leaves it, says so with the folder, and prints the commands that remove it |
 
 The script SHALL say that a task is removed only when launchd does not have it any more. When launchd keeps it, the script SHALL say so, leave the plist, print the command that shows the reason, and end with an error. What it says SHALL be the same in every locale.
@@ -326,12 +326,12 @@ The script SHALL say that a task is removed only when launchd does not have it a
 
 - **GIVEN** two projects in folders with the same name, and one whose name has 255 bytes
 - **WHEN** a person installs the task for all three, installs the first again through a symbolic link and with its path in other letter case, and then removes it
-- **THEN** there are three tasks, each for its own project, until the first is removed; `status` says that it is not installed, and that the second still is
+- **THEN** there are three tasks, each for its own project and with its folder, not the link, until the first is removed; `status` says that it is not installed, and that the second still is
 
 #### Scenario: A task has an old name
 
 - **WHEN** a person runs `inbox-install.sh` for a project after an update of the plugin
-- **THEN** no project has two tasks, and none loses its task to another
+- **THEN** an old task whose plist names this project is replaced, so that one is left, and no project loses its task to another
 
 ##### Example: task of this project
 
@@ -341,7 +341,7 @@ The script SHALL say that a task is removed only when launchd does not have it a
 
 ##### Example: task that is not touched
 
-- **GIVEN** a task with the old name of this project whose plist names another project, is broken, is a list, holds a number or a relative path as the folder, or starts another program; or a task for this project that a person made, with a name of its own and another program
+- **GIVEN** a task with the old name of this project whose plist names another project, is broken, is a list, holds a number or a relative path as the folder, starts another program, or has another label; or a task for this project that a person made, with a name of its own and another program
 - **WHEN** a person asks for the state, installs the task, asks again and removes it, in the locale ISO 8859-1
 - **THEN** the old task and its plist are as before, and the output says each time which task with the old name it left and why, and nothing about the one that a person made; the state counts the task of this project only
 
