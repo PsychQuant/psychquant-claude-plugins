@@ -40,6 +40,11 @@ BOT_USER_ID=$(read_config "bot_user_id" "")
 OFFSET_FILE=$(read_config "offset_file" ".bot-inbox-offset")
 PENDING_FILE=$(read_config "pending_file" ".bot-inbox-pending.json")
 LOG_FILE=$(read_config "log_file" ".bot-inbox-daemon.log")
+# 下面的 chmod 會讓資料夾打不開
+if [ -d "$LOG_FILE" ]; then
+  echo "錯誤：log_file 是資料夾"
+  exit 1
+fi
 
 # 成員列表（JSON 字串）
 MEMBERS_JSON=$(python3 -I -X utf8 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1], "rb")).get("members", [])))' "$CONFIG_FILE" 2>/dev/null || echo "[]")
@@ -62,7 +67,9 @@ trap 'rm -f "$LOCK_FILE"' EXIT
 
 # log 會附上群組訊息的內容，所以和待審檔一樣只有擁有者能讀，launchd 或較早的版本建的也是（#229）
 touch -- "$LOG_FILE"
-chmod -- 600 "$LOG_FILE" || true
+if [ -f "$LOG_FILE" ]; then
+  chmod -- 600 "$LOG_FILE" || true
+fi
 
 # 保持 log 不要太大；在開頭做，因為失敗的檢查會提早結束。寫回同一個檔，因為 launchd 開著它收這支程式的輸出（#218）
 if [ -s "$LOG_FILE" ]; then

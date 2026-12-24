@@ -29,9 +29,9 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: no place for the result
 
-- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder or nothing at all
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder, nothing at all, `x.json/`, `x.json/.` or `missing/../x.json`
 - **WHEN** the background check runs
-- **THEN** it asks nobody, and the log names the file, or the setting that is empty
+- **THEN** it asks nobody, and the log names the setting and the file
 
 ---
 ### Requirement: Only a checked answer is used
@@ -221,7 +221,7 @@ The plist holds the path of the script in the version of the plugin that install
 ---
 ### Requirement: The log stays short
 
-`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails, for settings without a group or a repository, and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints. Only the owner SHALL be able to read the log, as with the pending file: it holds the answers that were refused, and with them text of the group.
+`inbox-daemon.sh` SHALL keep the last 200 lines of its log when it starts, also for a check that fails, for settings without a group or a repository, and for `--dry-run`. It SHALL write them into the same file, because launchd holds that file open for what the script prints. Only the owner SHALL be able to read the log, as with the pending file: it holds the answers that were refused, and with them text of the group. When the setting of the log names a folder, the script SHALL say so on its output, ask nobody and change nothing. A log that is no ordinary file, such as `/dev/null`, SHALL keep its permissions.
 
 #### Scenario: The log grows
 
@@ -233,3 +233,9 @@ The plist holds the path of the script in the version of the plugin that install
 - **GIVEN** a log of 300 lines that everybody can read and another program holds open, and a check that fails
 - **WHEN** the check ran and the other program writes a line
 - **THEN** the log starts with line 101, holds the answer that was refused and then the line of the other program, and only the owner can read it; with settings that name no group, a log of 300 lines has 200 after the check
+
+##### Example: settings that name no file for the log
+
+- **GIVEN** settings with the log `/dev/null`, `logs`, which is a folder, or `.`
+- **WHEN** the background check runs
+- **THEN** with `/dev/null` it works as usual; with a folder it asks nobody, says that the log is a folder, and the permissions of the folder are as before

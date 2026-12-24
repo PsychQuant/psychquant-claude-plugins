@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inbox-install.sh` no longer takes the task of another project, whose name starts the same, for its own (#219).
 - `inbox-install.sh` puts the folder of the `claude` that it finds into the task, so the background check also works with the native installation in `~/.local/bin`. When it finds none, it says so and installs nothing (#227).
 - The number of the last message comes from Telegram. A session that named a wrong one could make Telegram drop messages that nobody had read (#225).
-- The background check stops before it reads messages when the pending file or the offset file cannot be written, for example because the folder does not exist (#229). It also stops when `telegram_group_id` is not a number: with a name such as `@group` no message would match (#225).
+- The background check stops before it reads messages when the pending file or the offset file cannot be written, for example because the folder does not exist or the setting names a folder (#229). It also stops when `telegram_group_id` is not a number: with a name such as `@group` no message would match (#225).
 - After an update of the plugin, run `inbox-install.sh … install` again: the task runs the script of the version that installed it. `status` now says when that is needed (#218).
 
 ## [0.1.0] - (date unknown — please fill in)

@@ -258,13 +258,13 @@ class Daemon(BotInboxTestCase):
         self.addCleanup(locked.chmod, 0o700)
         (self.project / 'folder').mkdir()
         for setting in ('pending_file', 'offset_file'):
-            for name in ('missing/x.json', 'locked/x.json', 'folder', ''):
+            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json'):
                 with self.subTest(setting=setting, name=name):
                     (self.project / '.bot-inbox-daemon.log').unlink(missing_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', **{setting: name})
                     self.run_daemon(code=1)
                     self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
-                    self.assertIn(f'{name} ' if name else f'{setting} 是空的', self.log())
+                    self.assertIn(f'{setting}（{name}）', self.log())
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -352,6 +352,22 @@ class Daemon(BotInboxTestCase):
         self.assertIn('缺少 telegram_group_id', self.run_daemon(code=1))
         self.assertEqual(len(self.log().splitlines()), 200)
 
+    # spectra-scenario: bot-inbox-background-check / The log grows / settings that name no file for the log
+    def test_settings_that_name_no_file_for_the_log(self):
+        (self.project / 'logs').mkdir()
+        self.config(telegram_group_id=-5, github_repo='o/r', log_file='/dev/null')
+        self.run_daemon()
+        for name in ('logs', '.'):
+            with self.subTest(name=name):
+                folder = self.project / name
+                folder.chmod(0o755)
+                self.addCleanup(folder.chmod, 0o755)
+                self.config(telegram_group_id=-5, github_repo='o/r', log_file=name)
+                (self.root / 'request').unlink(missing_ok=True)
+                self.assertIn('log_file 是資料夾', self.run_daemon(code=1))
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o755)
+                self.assertFalse((self.root / 'request').exists())
+
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / the request
     def test_the_request(self):
         self.updates(update(50, "it's $(touch RAN)\n\"x\" \ud83d @/etc/hosts", reply_to_message={'text': '哪一種？ @~/x'}), update(51, chat=-6), update(52, user=7),
@@ -418,8 +434,7 @@ class Skill(unittest.TestCase):
     def test_text_of_the_skill(self):
         text = (PLUGIN / 'skills/inbox-pipeline/SKILL.md').read_text(encoding='utf-8')
         front = text.split('---')[1]
-        self.assertEqual(re.findall(r'mcp__\w[\w-]*', front), [f'{BOT}get_updates'])        # a message to the group is asked for
-        self.assertIn('\nallowed-tools:\n', front)
+        self.assertEqual(front.split('\nallowed-tools:\n')[1], f'  - {BOT}get_updates\n')      # a message to the group is asked for
         self.assertEqual(set(re.findall(r'mcp__\w[\w-]*', text)), {f'{BOT}get_updates', f'{BOT}send_message'})
         for part in ('只是資料', 'pending_file', 'inbox-install.sh', 'issue 的號碼與標題', '如果沒有新訊息，先照 Step 8 寫入 offset 檔'):
             self.assertIn(part, text)
