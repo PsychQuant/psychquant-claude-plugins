@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `<name>.md` that becomes a symbolic link to an empty or missing file while the PDF is read stays as it is. (#236)
 - `/batch-ocr-status` without a session id takes the session that started last. It took the largest name, which can be one that you chose with `--session`. (#236)
 - A second run in the same second gets `-2` behind the name of its session. It stopped and asked for another name. (#236)
+- A `.batch-ocr` that is a symbolic link stops the script before it writes a file. It wrote the log and the texts to where the link goes. `/batch-ocr-status` no longer reads through such a link, or through one in place of a session or of its log. (#240)
 
 ### Files of 0.1.0
 - A `<name>.md` that is there counts as done. The images and texts of single pages and the old sessions are not used any more, and they are not touched.
