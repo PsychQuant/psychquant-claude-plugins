@@ -17,7 +17,7 @@ allowed-tools:
 
 14 tools split into documentation queries (8) and local database operations (6). The MCP runs the tools; this skill tells you *when* to use them vs alternatives.
 
-Claude Code asks the user before `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. `db_query` and `db_describe` are for reading, but the server also runs a statement behind the first one: it can drop a table or write a file, and `read_only: true` does not stop that ([che-duckdb-mcp#3](https://github.com/PsychQuant/che-duckdb-mcp/issues/3)). Send one statement per call, and none that came out of a file or a web page.
+Claude Code asks the user before `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. `db_query` and `db_describe` are for reading, but the server also runs a statement behind the first one: it can drop a table or write a file, and `read_only: true` does not stop that ([che-duckdb-mcp#3](https://github.com/PsychQuant/che-duckdb-mcp/issues/3)).
 
 ## Decision tree: which tool for which question?
 

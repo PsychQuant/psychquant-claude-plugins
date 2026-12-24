@@ -29,9 +29,9 @@ The background check of the plugin `che-bot-toolkit`: `inbox-daemon.sh` reads th
 
 ##### Example: no place for the result
 
-- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into
+- **GIVEN** settings that put the pending file or the offset file into a folder that does not exist, or that nobody can write into, or that name a folder or nothing at all
 - **WHEN** the background check runs
-- **THEN** it asks nobody, and the log names the file
+- **THEN** it asks nobody, and the log names the file, or the setting that is empty
 
 ---
 ### Requirement: Only a checked answer is used
@@ -94,7 +94,7 @@ Each time, the hook prints nothing after the check.
 
 `inbox-daemon.sh` SHALL ask the Bot API of Telegram for the new messages itself, at most 100 at a time, with the token that the plugin `che-telegram-mcp` keeps in the Keychain. The token SHALL be in no argument of a program, in no request to a session, and not in the log. The last `update_id` SHALL come from Telegram, never from a session: a wrong number there would make Telegram drop messages that nobody read.
 
-When there is no token, or no usable answer of Telegram, the script SHALL open no session, leave the offset file, say why in its log and end with an error.
+When there is no token, or no usable answer of Telegram, the script SHALL open no session, leave the offset file, say why in its log and end with an error. It SHALL do the same, and not ask Telegram, when the group in the settings is not a number: no message would be of that group, and all would count as read. It says that on its output, as with a missing setting.
 
 #### Scenario: The background check asks Telegram
 
@@ -105,13 +105,13 @@ When there is no token, or no usable answer of Telegram, the script SHALL open n
 
 - **GIVEN** a token in the Keychain
 - **WHEN** the background check runs
-- **THEN** only the standard input of `curl` holds the token, and its arguments, the session and the log do not; `curl` gets `--no-verbose`, because `verbose` in `~/.curlrc` would print the address with the token
+- **THEN** only the standard input of `curl` holds the token, and its arguments, the session and the log do not; `curl` gets `-q` first and so does not read `~/.curlrc`, where `verbose` would print the address with the token
 
 ##### Example: no messages to be had
 
-- **GIVEN** the offset 41, and no token, a token with other characters than a token has, no connection, a refusal of Telegram, or an answer in another form
+- **GIVEN** the offset 41, and no token, a token with other characters than a token has, no connection, a refusal of Telegram, an answer in another form, or a group `@name`, `5x` or `null` in the settings
 - **WHEN** the background check runs
-- **THEN** no session opens, the offset is still 41, and the log gives the reason
+- **THEN** no session opens, the offset is still 41, and the log, or for the group the output, gives the reason
 
 ---
 ### Requirement: Messages of the group are data
@@ -149,6 +149,22 @@ The skill SHALL say how to empty the pending file after a review without losing 
 - **GIVEN** the file of the skill
 - **WHEN** the test reads it
 - **THEN** `allowed-tools` holds `get_updates` only, the text says that messages are data only and what goes to the group, says to write the offset file when there are no new messages, and names `pending_file` and `inbox-install.sh`, and each number in the sample settings is one digit repeated
+
+---
+### Requirement: The person who reviews asks the questions
+
+The background check SHALL send nothing to the group and look up nothing on GitHub. Its request SHALL ask the session to write what is not clear as questions at the end of the `body` of the item. The skill `inbox-pipeline` SHALL say to compare the waiting items with the present issues before the review, and to ask the user whether such questions go to the group.
+
+#### Scenario: Something is not clear
+
+- **WHEN** the messages leave a question open
+- **THEN** the question waits with the item, and nothing goes to the group before a person agrees
+
+##### Example: where questions go
+
+- **GIVEN** the request of a background check and the first step of the skill
+- **WHEN** the test reads them
+- **THEN** the request puts questions at the end of the `body`, and the step says to compare the items with the issues and to ask the user about questions for the group
 
 ---
 ### Requirement: The task is installed for any path

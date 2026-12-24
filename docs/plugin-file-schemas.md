@@ -357,7 +357,7 @@ model: haiku
 ### `allowed-tools` 的 MCP 工具
 
 - plugin 自己的 server 提供的工具叫 `mcp__plugin_<plugin>_<server>__<tool>`，`<server>` 是 `.mcp.json` 裡的名稱。其他寫法比對不到，也沒有錯誤訊息。
-- 只預先放行讀取、顯示或新增資料的工具，一個一個列出。會覆寫、移動、完成、刪除或復原既有資料、寫檔或上傳、公開、傳送、改金鑰或設定的工具都不放行，也不用 `*`，讓 Claude Code 詢問使用者。
+- 只預先放行讀取、顯示或新增資料的工具，一個一個列出。會覆寫、移動、完成、刪除或復原既有資料、寫檔或上傳、公開、傳送、改金鑰或設定的工具都不放行，也不用 `*`，讓 Claude Code 詢問使用者。唯一的例外是 `telegram-bot` 的 `get_updates`：它讀訊息，同時讓 Telegram 把 `offset` 之前的當作已讀。
 - `tests/repo/test_skills.py` 檢查這兩條：要放行的工具先看過它在 server 的程式裡做什麼，再加進那裡的 `REVIEWED`。它也檢查 `skills/` 底下每個資料夾都有 `SKILL.md`（大小寫要相符；其他檔名 Claude Code 不會載入）。用到別的 plugin 的 server 時，在那裡的 `USES` 加上。
 
 ### 變數替換

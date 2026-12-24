@@ -14,9 +14,6 @@
 
 set -euo pipefail
 
-# log 會附上群組訊息的內容，所以和待審檔一樣只有擁有者能讀（#229）
-umask 077
-
 # 在切換資料夾之前找，因為 $0 可能是相對路徑
 ANSWER_SCRIPT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/inbox-answer.py"
 
@@ -63,7 +60,7 @@ fi
 echo $$ > "$LOCK_FILE"
 trap 'rm -f "$LOCK_FILE"' EXIT
 
-# launchd 或較早的版本建的 log 別人也能讀
+# log 會附上群組訊息的內容，所以和待審檔一樣只有擁有者能讀，launchd 或較早的版本建的也是（#229）
 touch -- "$LOG_FILE"
 chmod -- 600 "$LOG_FILE" || true
 
@@ -75,6 +72,11 @@ fi
 
 if [ -z "$TELEGRAM_GROUP_ID" ] || [ -z "$GITHUB_REPO" ]; then
   echo "錯誤：config 缺少 telegram_group_id 或 github_repo"
+  exit 1
+fi
+# Telegram 給的群組 ID 是數字；寫成 @名稱 時沒有一則訊息對得上，會全部當作別的群組的跳過
+if ! [[ "$TELEGRAM_GROUP_ID" =~ ^-?[0-9]+$ ]]; then
+  echo "錯誤：telegram_group_id 不是數字"
   exit 1
 fi
 
@@ -113,7 +115,7 @@ fi
 
 # 訊息由這支程式向 Telegram 拿，編號也從這裡來，不靠 session 回報（#225）。
 # token 與 che-telegram-mcp 用的是 Keychain 裡同一筆；從標準輸入交給 curl，別的程式才不會在程序清單裡看到；
-# ~/.curlrc 若有 verbose，會把含 token 的網址印進 log，所以關掉
+# -q 不讀 ~/.curlrc：裡面若有 verbose，含 token 的網址會印進 log
 get_updates() {
   local token
   token=$(security find-generic-password -a che-telegram-bot-mcp -s TELEGRAM_BOT_TOKEN -w 2>/dev/null) || true
@@ -122,7 +124,7 @@ get_updates() {
     return 1
   fi
   printf 'url = "https://api.telegram.org/bot%s/getUpdates?offset=%s&limit=100&timeout=0"\n' "$token" "$((OFFSET + 1))" |
-    curl -sS --no-verbose --max-time 60 -K -
+    curl -q -sS --max-time 60 -K -
 }
 
 if ! UPDATES=$(get_updates 2>>"$LOG_FILE") ||

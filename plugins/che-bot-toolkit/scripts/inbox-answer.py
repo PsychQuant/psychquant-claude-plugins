@@ -48,10 +48,13 @@ def waiting(path):
 
 def check(pending, offset):
     """Says before anybody is asked that a result could not be written: the same messages would come again each time."""
+    for path, setting in ((pending, 'pending_file'), (offset, 'offset_file')):
+        fail_unless(path, f'{setting} 是空的')
     waiting(pending)
     folder, place = (os.path.dirname(os.path.realpath(path)) for path in (pending, offset))
     fail_unless(os.access(folder, os.W_OK), f'{pending} 的資料夾不存在或不能寫入')
-    fail_unless(os.access(offset if os.path.exists(offset) else place, os.W_OK), f'{offset} 不能寫入，或它的資料夾不存在')
+    fail_unless(os.path.isfile(offset) and os.access(offset, os.W_OK) if os.path.exists(offset) else os.access(place, os.W_OK),
+                f'{offset} 不能寫入，或它的資料夾不存在')
 
 
 def messages(group, bot, text):

@@ -247,7 +247,8 @@ class Daemon(BotInboxTestCase):
         self.assertEqual(self.pending(), {'status': 'pending_review', 'last_update_id': 60, 'items': [NEW, UPDATE]})
         self.assertEqual((self.project / 'my offset').read_text(), '60\n')
         self.assertIn('2 個待審核項目', self.run_hook())
-        self.assertEqual((self.project / '.bot-inbox-pending.json').stat().st_mode & 0o777, 0o600)
+        modes = [(self.project / name).stat().st_mode & 0o777 for name in ('.bot-inbox-pending.json', '.bot-inbox-daemon.log')]
+        self.assertEqual(modes, [0o600, 0o600])
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / no place for the result
     def test_no_place_for_the_result(self):
@@ -255,13 +256,15 @@ class Daemon(BotInboxTestCase):
         locked.mkdir()
         locked.chmod(0o500)
         self.addCleanup(locked.chmod, 0o700)
+        (self.project / 'folder').mkdir()
         for setting in ('pending_file', 'offset_file'):
-            for name in ('missing/x.json', 'locked/x.json'):
+            for name in ('missing/x.json', 'locked/x.json', 'folder', ''):
                 with self.subTest(setting=setting, name=name):
+                    (self.project / '.bot-inbox-daemon.log').unlink(missing_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', **{setting: name})
                     self.run_daemon(code=1)
                     self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
-                    self.assertRegex(self.log(), f'{name} (的資料夾不存在或不能寫入|不能寫入，或它的資料夾不存在)')
+                    self.assertIn(f'{name} ' if name else f'{setting} 是空的', self.log())
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -370,11 +373,20 @@ class Daemon(BotInboxTestCase):
         self.assertEqual((self.root / 'flags').read_text().splitlines(), [
             '--tools', '', '--disallowedTools', '*', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--output-format', 'text', '--max-turns', '30'])
 
+    # spectra-scenario: bot-inbox-background-check / Something is not clear / where questions go
+    def test_where_questions_go(self):
+        self.run_daemon()
+        self.assertIn('還不清楚的地方寫成問題，放在 body 的最後，由審核的人去問', self.asked())
+        skill = (PLUGIN / 'skills/inbox-pipeline/SKILL.md').read_text(encoding='utf-8')
+        review = skill.split('### Step 0', 1)[1].split('### Step 1', 1)[0]
+        for part in ('先照 Step 3 比對現有的 issue', '`body` 最後若列了問題，問用戶要不要在群組發問'):
+            self.assertIn(part, review)
+
     # spectra-scenario: bot-inbox-background-check / The background check asks Telegram / the token
     def test_the_token(self):
         self.run_daemon()
         self.assertEqual((self.root / 'keychain').read_text(), 'find-generic-password -a che-telegram-bot-mcp -s TELEGRAM_BOT_TOKEN -w\n')
-        self.assertEqual((self.root / 'curl flags').read_text(), '-sS --no-verbose --max-time 60 -K -\n')       # `verbose` in ~/.curlrc
+        self.assertEqual((self.root / 'curl flags').read_text(), '-q -sS --max-time 60 -K -\n')           # -q: not ~/.curlrc
         for file in ('prompt', 'given', 'env', 'flags'):
             self.assertNotIn(TOKEN, (self.root / file).read_text())
         self.assertNotIn(TOKEN, self.log())
@@ -394,6 +406,9 @@ class Daemon(BotInboxTestCase):
         self.tool('curl', 'cat > /dev/null; echo "curl: (6) no host" >&2; exit 6')
         self.run_daemon(code=1)
         self.assertIn('curl: (6) no host', self.log())
+        for group in ('@name', '5x', None):
+            self.config(telegram_group_id=group, github_repo='o/r', offset_file='my offset')
+            self.assertIn('telegram_group_id 不是數字', self.run_daemon(code=1))
         self.assertEqual(offset.read_text(), '41\n')
         self.assertFalse((self.root / 'prompt').exists())
 

@@ -46,5 +46,6 @@ The background check gave one session two kinds of work: to get the messages, wh
     - plugins/mcp-tcc/CHANGELOG.md
     - plugins/mcp-tcc/skills/tcc-diagnose/SKILL.md
     - plugins/mcp-tcc/skills/tcc-instrument/SKILL.md
+    - docs/plugin-file-schemas.md
     - tests/che-bot-toolkit/test_inbox_check.py
     - tests/repo/test_skills.py
