@@ -91,19 +91,15 @@ class PackagingTests(unittest.TestCase):
     def test_each_subcommand_has_a_rule_or_is_asked_for(self):
         asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
                 'daemon', 'mcp'}
-        name = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
         skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
         granted, used = {}, {}
         for skill, (front, body) in skills.items():
             rules = [line for line in re.findall(r'^  - (.*)$', front, re.M) if 'Bash' in line]
             for rule in rules:
-                self.assertRegex(rule, rf'^Bash\(safari-browser (?:{name}) \*\)$', skill)
+                self.assertRegex(rule, rf'^Bash\(safari-browser (?:{SUBCOMMAND}) \*\)$', skill)
             granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
             self.assertEqual(granted[skill] & (asks | {'pdf-cache'}), set(), skill)
-            # Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose.
-            spans = re.findall(r'(?<!`)(`{1,2})(?!`)(.+?)(?<!`)\1(?!`)', body, re.S)
-            inline = [span.replace('\n', ' ') for _, span in spans]
-            used[skill] = set(re.findall(rf'safari-browser +({name})', '\n'.join(code_blocks(body) + inline))) - asks
+            used[skill] = set(subcommands(body)) - asks
         for skill in skills:
             with self.subTest(skill=skill):
                 if skill == 'safari-browser':                           # it may have rules for more than it shows
@@ -111,23 +107,78 @@ class PackagingTests(unittest.TestCase):
                 else:                                                   # a playbook has a rule for each step, and no other
                     self.assertEqual(granted[skill], used[skill])
 
+    def test_a_stray_backtick_does_not_hide_a_command(self):
+        command = 'safari-browser exec x'
+        for before in ('```bash\necho "`"\n```\n', '~~~\n`\n~~~\n', 'A \\` in the text.\n', 'One ` alone.\n\n'):
+            for form in ('`%s`', 'Use ``%s`` here', '- run `%s`', '| `%s` | x |'):
+                with self.subTest(before=before, form=form):
+                    self.assertEqual(subcommands(before + form % command), ['exec'])
+        for text in (f'- one ` alone\n- run `{command}`', f'1. one ` alone\n2. run `{command}`',      # each line a block
+                     f'| ` | b |\n| `{command}` | x |', f'## One ` alone\nRun `{command}`.',
+                     f'| a ` b | `{command}` |', f'one ` alone\n***\nrun `{command}`', f'one ` alone\n> run `{command}`',
+                     f'> one ` alone\n>\n> run `{command}`', f'> - one ` alone\n> - run `{command}`',
+                     '> run `safari-browser\nexec x`', '- ```bash\n  safari-browser exec x\n  ```', f'```x``` one, `{command}`',
+                     f'a \\\\`{command}`', '> ```bash\n> safari-browser \\\n>   exec x\n> ```'):
+            with self.subTest(text=text):
+                self.assertEqual(subcommands(text), ['exec'])
+        self.assertEqual(subcommands('One line `safari-browser\nopen <url>` and prose about safari-browser exec.'), ['open'])
+
+    def test_a_command_that_goes_on_after_a_backslash_is_found(self):
+        self.assertEqual(subcommands('```bash\nsafari-browser \\\n    pdf-cache \\\n  get --url x\nsafari-browser open\n```\n'),
+                         ['pdf-cache get', 'open'])
+        self.assertEqual(subcommands('```bash\nsafari-browser\\\n\t exec x\n```\n'), ['exec'])
+        self.assertEqual(subcommands('```bash\nwhich safari-browser\nopen x\n```\n'), [])
+
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'
         for link in re.findall(r'\]\((references/[^)]+)\)', skill.read_text()):
             self.assertTrue((skill.parent / link).is_file(), link)
 
 
+SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
+
+
+def subcommands(markdown):
+    """Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose."""
+    lines, depth = [], 0
+    for line in markdown.splitlines():                          # the lines of a quotation without `>`
+        mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
+        lines += [''] * (mark.count('>') > depth) + [line[len(mark):]]
+        depth = mark.count('>')
+    blocks, prose = split_code('\n'.join(lines))
+    parts = ['']        # backticks pair up inside one paragraph, list item, cell of a table or heading
+    for line in prose.splitlines():
+        if re.match(r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)', line):
+            parts.append('')
+        parts[-1] += line + '\n'
+        if re.match(r'[ \t]*\|', line):
+            parts[-1:] = re.split(r'(?<!\\)\|', line)
+        if re.match(r'[ \t]*(#{1,6}[ \t]|\|)', line):
+            parts.append('')
+    # A backtick after a backslash is only a character, and in a code block a backslash joins the next line.
+    code_span = r'(?<![`\\])(?:\\\\)*(`+)(?!`)(.+?)(?<!`)\1(?!`)'
+    spans = [span for part in parts for _, span in re.findall(code_span, part, re.S)]
+    code = [block.replace('\\\n', '') for block in blocks] + [span.replace('\n', ' ') for span in spans]
+    return re.findall(rf'safari-browser ({SUBCOMMAND})', re.sub(r'[ \t]+', ' ', '\n'.join(code)))
+
+
 def code_blocks(markdown):
+    return split_code(markdown)[0]
+
+
+def split_code(markdown):
     """Fenced blocks of any info string, paired line by line. A fence may be indented
     (under a list item) and use backticks or tildes; it closes on a line holding only a
-    run of the same character at least as long. An unclosed block runs to the end."""
-    blocks, current, fence = [], None, None
+    run of the same character at least as long. An unclosed block runs to the end.
+    Returns the blocks, and the rest of the text with an empty line for each of them."""
+    blocks, prose, current, fence = [], [], None, None
     for line in markdown.splitlines():
         stripped = line.strip()
         if current is None:
-            match = re.match(r'^(`{3,}|~{3,})', stripped)
+            match = re.match(r'^(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})', stripped)
             if match:
                 current, fence = [], match.group(1)
+            prose.append('' if match else line)
         elif stripped and set(stripped) == {fence[0]} and len(stripped) >= len(fence):
             blocks.append('\n'.join(current))
             current = None
@@ -135,7 +186,7 @@ def code_blocks(markdown):
             current.append(line)
     if current is not None:
         blocks.append('\n'.join(current))
-    return blocks
+    return blocks, '\n'.join(prose)
 
 
 TYPED_TEXT = re.compile(

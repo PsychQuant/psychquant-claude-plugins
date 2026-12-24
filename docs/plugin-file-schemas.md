@@ -333,7 +333,7 @@ model: haiku
 | `name` | 目錄名 | 顯示名稱，也是 `/skill-name` |
 | `description` | 第一段 | Claude 自動觸發的依據 |
 | `argument-hint` | — | autocomplete 提示 |
-| `allowed-tools` | — | 不跳出詢問就能用的工具；沒列到的照常詢問。`Bash` 規則見下一節 |
+| `allowed-tools` | — | 不跳出詢問就能用的工具；沒列到的照常詢問。`Bash` 與寫檔的規則見下面兩節 |
 | `disable-model-invocation` | false | true = 只能用戶手動觸發 |
 | `user-invocable` | true | false = 不出現在 `/` 選單 |
 | `context` | — | `fork` = 在 subagent 中執行 |
@@ -347,6 +347,12 @@ model: haiku
 - 規則要與 skill 寫的指令逐字相符，引號也算：指令是 `"${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" …`，規則就寫 `Bash("${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" *)`。
 - `*` 放在子指令後面：`Bash(git status *)`，不是 `Bash(git *)`。
 - 新的規則要加進 `tests/repo/test_allowed_tools.py` 的清單並寫明理由，不在清單裡的規則測試會失敗。
+
+### `allowed-tools` 的寫檔工具
+
+- 不寫沒有路徑的 `Write`、`Edit`、`MultiEdit`、`NotebookEdit`：`Write` 連專案以外的檔案都不詢問就寫，`Write(*)` 可以寫專案裡的任何檔案。拿掉之後 Claude Code 照常詢問，不會變成不能寫。
+- 真的需要時用 `Edit(路徑)`，它涵蓋每一種寫檔工具；`Write(路徑)` 沒有作用。`Edit(out/**)` 從目前的目錄算起，`Edit(~/…)` 從家目錄，`Edit(//…)` 是絕對路徑；一個斜線的 `Edit(/…)` 不是，不要用。
+- 這種規則要加進 `tests/repo/test_allowed_tools.py` 的 `REVIEWED_WRITES` 並寫明理由，否則測試會失敗。測試只收寫出資料夾或檔案名稱的路徑，最後可以接 `/**`、`/*` 或 `/*.png` 這種寫法。
 
 ### `allowed-tools` 的 MCP 工具
 

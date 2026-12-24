@@ -6,7 +6,7 @@ description: |
   resume from interruption. Trigger when user says "batch OCR", "OCR all the PDFs in
   this folder", "do OCR on 50+ PDFs", "transcript exam OCR", or invokes /batch-ocr.
 argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr]
-allowed-tools: Read, Write, Edit, Grep, Glob, TaskCreate, TaskUpdate, TaskList
+allowed-tools: Read, Grep, Glob, TaskCreate, TaskUpdate, TaskList
 ---
 
 # batch-ocr — Folder-level OCR pipeline
@@ -39,7 +39,7 @@ TaskCreate(name="ensure_tunnel",     description="Phase 0: SSH tunnel 到遠端 
 TaskCreate(name="phase1_split",      description="Phase 1: pdftoppm 拆 PDFs/ 下每個 *.pdf 為 *.png 子目錄")
 TaskCreate(name="phase2_ocr",        description="Phase 2: xargs -P N | macdoc ocr 並行 OCR 每個 .png → .md")
 TaskCreate(name="phase3_merge",      description="Phase 3: 每個 PDF 的 per-page md → per-PDF md (cat 合併)")
-TaskCreate(name="report",            description="Step 4: 印 success/failure/skipped 統計 + 引導 /batch-ocr-status / /batch-ocr-resume 後續")
+TaskCreate(name="report",            description="Step 4: 印 success/failure/skipped 統計 + 引導 /batch-ocr-status / /batch-ocr-resume 後續(兩個都要給 PDF 資料夾)")
 ```
 
 完成每一步立即 `TaskUpdate → completed`。**靜默完成 = 違規**。
@@ -73,7 +73,7 @@ remote_host: kyle
 - 若 final `<dir>/<name>.md` 存在且非空 → skip 整個 PDF
 - 若 per-page `<dir>/<name>/page-N.md` 存在 → skip 該頁 OCR
 - `--resume` flag 強制只跑沒對應 `.md` 的 `.png`(失敗重跑)
-- 結構化 log 寫入 `.batch-ocr/<session-id>/log` (session-id = ISO timestamp)
+- 結構化 log 寫入 `<dir>/.batch-ocr/<session-id>/log` (session-id = 開始時間,例如 `20260507-143012`)
 
 ## Phase 1: PDF → PNG split
 
@@ -87,7 +87,12 @@ for pdf in "${INPUT_DIR}"/*.pdf; do
     [ -s "${INPUT_DIR}/${name}.md" ] && continue
 
     mkdir -p "$page_dir"
-    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/page"
+    # page-* 只在整份 PDF 拆完之後才出現,拆到一半的下次會重拆
+    pdftoppm -r "${DPI:-200}" -png "$pdf" "${page_dir}/split" \
+        || { echo "$pdf" >> "${SESSION_DIR}/permanent_failures.log"; continue; }
+    for image in "$page_dir"/split-[0-9]*.png; do
+        mv -f "$image" "${page_dir}/page-${image##*/split-}"
+    done
 done
 ```
 
@@ -98,10 +103,10 @@ done
 find "${INPUT_DIR}" -name "page-*.png" | while read png; do
     [ -f "${png}.md" ] && continue
     echo "$png"
-done | xargs -P "${PARALLEL:-4}" -I{} bash -c '
-    macdoc ocr "$1" --output "$1.md" --host "$2" --model "$3" \
-        || { echo "FAIL: $1" >> "$4/failures.log"; }
-' _ {} "${HOST}" "${MODEL}" "${SESSION_DIR}"
+done | tr '\n' '\0' | xargs -0 -n 1 -P "${PARALLEL:-4}" bash -c '
+    macdoc ocr "$4" --output "$4.md" --host "$1" --model "$2" \
+        || { echo "FAIL: $4" >> "$3/failures.log"; }
+' _ "${HOST}" "${MODEL}" "${SESSION_DIR}"
 ```
 
 當 `macdoc ocr --parallel N` (PsychQuant/macdoc#73) 落地後,此段可改為單一 `macdoc ocr-batch ... --parallel N`,移除 xargs。
@@ -148,7 +153,7 @@ ensure_tunnel() {
 
 第一輪 OCR 跑完後,看 `${SESSION_DIR}/failures.log`:
 - 若有 failure → 自動跑第二輪只處理 failure 清單
-- 第二輪仍失敗 → 寫入 `${SESSION_DIR}/permanent_failures.log`,user 可後續用 `/batch-ocr-resume` 手動重試
+- 第二輪仍失敗,或 PDF 拆頁失敗 → 寫入 `${SESSION_DIR}/permanent_failures.log`,user 可後續用 `/batch-ocr-resume <dir>` 手動重試
 
 ## Skill 自身的 entry point
 

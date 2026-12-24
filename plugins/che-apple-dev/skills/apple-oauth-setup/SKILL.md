@@ -10,7 +10,6 @@ allowed-tools:
   - Bash(defaults read com.apple.dt.Xcode IDEProvisioningTeams)
   - Bash(security find-identity -v -p codesigning)
   - Read
-  - Write
   - AskUserQuestion
 ---
 
