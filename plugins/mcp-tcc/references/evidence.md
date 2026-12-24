@@ -2,8 +2,8 @@
 
 兩個 skill 用 `[E#]` 引用這張表。**修改 skill 裡的主張時，先改這裡的狀態。**
 
-- 驗證日：2026-10-18
-- 驗證機器：macOS 27.2（26B5112a）。**macOS 27.x 的 TCC 行為沒有任何實測。** 本機實跑的 E8、E14、E15、E17、E30、E34、E37、E38、E39、E40 是指令輸出；E41–E43 是本機上 Apple Events 授權行為的直接觀察（macOS 27.2，僅限 Apple Events），不是 TCC 行為的觀察。下表所有「他人實測」都不是在這個版本上觀察的。
+- 驗證日：E1–E43 是 2026-10-18，E44 起是 2026-12-24
+- 驗證機器：E1–E43 是 macOS 27.2（26B5112a），E44 起是 macOS 27.4。**EventKit 在 macOS 27.x 沒有實測**；27.x 上觀察過的只有 E41–E43（Apple Events），以及 E44 起「依據」欄寫明 27.x 的各列。本機實跑的 E8、E14、E15、E17、E30、E34、E37、E38、E39、E40 是指令輸出；E41–E43 是本機上 Apple Events 授權行為的直接觀察（macOS 27.2，僅限 Apple Events），不是 TCC 行為的觀察。E1–E43 的「他人實測」都不是在 27.2 上觀察的；E44 起的各列自己寫明版本。
 
 狀態只有四種，**封閉列舉，不要自己發明第五種**，也不要用括號補充改變狀態（要補充寫在「依據」欄）。一個主張如果一部分是實測、一部分是類推，就拆成兩列：
 
@@ -61,11 +61,28 @@
 | E41 | Apple Events（Automation）的授權記在**發出請求的 host app**（responsible process）身上：同一個 binary、同一個目標（Things 3），在 Ghostty 底下 `AEDeterminePermissionToAutomateTarget(…, false)` 回 authorized，在 Terminal.app 底下回 `errAEEventWouldRequireUserConsent`（-1744）。`--setup` 只取得「執行它的那個 host」的授權 | 已驗證 | 2026-10-18，macOS 27.2，che-things-mcp 1.7.0（Developer ID、Hardened Runtime、帶 `automation.apple-events`）。Ghostty 的 Bash 行程祖先鏈為 zsh → claude → login → Ghostty；Terminal 是用 `open -a Terminal <script>.command` 啟動。TCC.db 在該 context 讀不到（無 Full Disk Access），所以 client 的辨識是從行為推得，不是從資料庫讀到 |
 | E42 | 同一路徑把 binary 從 1.6.1（ad-hoc、identifier `CheThingsMCP`、無 Info.plist）換成 1.7.0（Developer ID、identifier `com.checheng.CheThingsMCP`）之後，host（Ghostty）原有的 Apple Events 授權**仍然有效**：狀態 authorized，經 MCP stdio 的讀取型呼叫（`get_areas`）成功，沒有 -1743 | 已驗證 | 2026-10-18，macOS 27.2，安裝方式為 `rm -f` 後 `curl` 下載 release 資產（sha256 與 release 相同）。這與 E41 一致：授權記在 host，不在 binary。不代表 EventKit 或 binary 層的授權也如此（E4、E31） |
 | E43 | Developer ID 簽章、Hardened Runtime、帶 `com.apple.security.automation.apple-events`、內嵌 Info.plist（含 `NSAppleEventsUsageDescription`）的 CLI binary：在從未被問過的 host（狀態 -1744）以背景 thread 呼叫 `AEDeterminePermissionToAutomateTarget(…, askUserIfNeeded=true)`，**跳出 Automation 對話框**；按允許後回 authorized，之後新開的行程也讀到 authorized | 已驗證 | 2026-10-18，macOS 27.2，**單一樣本**，host 為 Terminal.app。對話框是使用者本人按的，**對話框上的文字沒有記錄**（顯示的是 binary 的 usage description 還是 Terminal 的，不知道）。macOS 26 沒有測 |
+| E44 | `responsibility_get_pid_responsible_for_pid(pid)` 回傳某個程序的負責程序（responsible process）的 pid。它唯讀、不需要 root；自己負責時回傳同一個 pid，查不到時回 -1。它沒有公開文件，所以要用 `dlsym` 尋找，找不到就說量不到 | 已驗證 | 2026-12-24，macOS 27.4，以一般使用者實跑 `scripts/responsible-process.swift`：終端機底下的 shell 回傳那個終端機 app，部分 MCP server 回傳自己，不存在的 pid 回 -1。`launchctl procinfo` 也查得到，但需要 root（mail#772） |
+| E45 | **父程序不等於負責程序，用父程序鏈判斷 host 會指錯對象** | 已驗證 | 2026-12-24，macOS 27.4，同一台機器上執行中的 112 個 MCP server（che-ical-mcp、che-apple-mail-mcp、che-things-mcp）。父程序是 `claude bg-spare` 的 42 個，負責程序全部是 server 自己。父程序都是 `claude --resume` 的五個 session 裡，che-things-mcp 與 che-apple-mail-mcp 的負責程序是 Claude Code，che-ical-mcp 的是它自己（它有 self-disclaim，E50）。Claude Code 的路徑在 `~/.local/share/claude/versions/bundles/<版本>…/claude.app` 裡，帶有版本號。只看了負責程序是誰，沒有看授權 |
+| E46 | 同一種 server，負責程序可以有好幾種，取決於 session 怎麼啟動，所以只授權一個 host 不夠 | 他人實測 | mail#772：2026-12-23，macOS 27.4，同一台機器上 35 個 `CheAppleMailMCP`，負責程序是自己的 26 個（其中 2 個在 Claude Desktop 擴充裡）、Claude Code 6 個、終端機 app 3 個。另一次量測（macOS 27.3）整條程序鏈的負責程序都是啟動 session 的終端機類 app。ical#343：背景 session 可能沿用啟動 daemon 的 app（那次是 VS Code），也可能是 Claude Code 的版本號 binary 自己。這是 Claude Code 沒有寫進文件的內部行為，會隨版本改變 |
+| E47 | EventKit 檢查的是負責程序的授權：同一個 binary，只改變負責程序，讀到的授權狀態就跟著變 | 他人實測 | ical#343（2026-10-23，環境版本未記載）：`CheICalMCP --print-tcc-path` 照一般方式啟動時負責程序是 VS Code，兩項都是 `fullAccess`；以 disclaim 啟動時負責程序是自己，兩項都是 `notDetermined`。單一變因，一台機器 |
+| E48 | Accessibility 與 Automation 也檢查負責程序的授權 | 他人實測 | mail#772：2026-12-23，macOS 27.4，已簽章公證的 6.2.0，由一個沒有任何授權的 app 啟動。負責程序是那個 app 時，Accessibility 是 denied、Automation（Mail）是 not determined；server 成為自己的負責程序後，兩項都是 granted。server 自己原本就有這兩項授權。Automation 的部分與 E41 一致 |
+| E49 | `AXIsProcessTrusted()` 與 `AXIsProcessTrustedWithOptions()` 回報**目前的程序**是不是受信任的 Accessibility client；後者帶 `kAXTrustedCheckOptionPrompt` 時會通知使用者，但不等他回答。結果只供參考：每個目標 app 自己決定接不接受請求，不接受時是 `kAXErrorAPIDisabled`。授權隨時會變，不要快取。macOS 27.3 起可以只授權部分 app，這時 `AXIsProcessTrusted()` 仍回 TRUE | 已驗證 | macOS 27.3 SDK 的 `HIServices.framework/Headers/AXUIElement.h`，兩個函式的註解，以及 `kAXTrustedCheckOptionTargetBundleIdentifier` 的 `API_AVAILABLE(macos(27.3))`。「目前的程序」在負責程序是別的 app 時看誰的授權，見 E48 |
+| E50 | **self-disclaim**：程序以 `posix_spawn` 加 `POSIX_SPAWN_SETEXEC` 與 `responsibility_spawnattrs_setdisclaim` 重新執行自己，就成為自己的負責程序；pid 不變，stdin 與 stdout 保留，MCP 連線不中斷 | 他人實測 | ical#343 與 mail#772（6.2.0，macOS 27.4：連線保留，`initialize` 0.32 秒回應）。做法在 che-ical-mcp 的 `Sources/CheICalMCP/SelfDisclaim.swift`、che-apple-mail-mcp 的 `Sources/CheAppleMailMCP/OwnGrants.swift`。`responsibility_spawnattrs_setdisclaim` 同樣沒有公開文件。che-ical-mcp 在 host 是 Claude Code 時自己重新執行，本機看得到負責程序變成自己（E45）；那種情況下讀不讀得到行事曆，ical#343 的實機驗收還沒做完 |
+| E51 | 兩個專案在**啟動 server 時**都只在 host 的授權不夠用時才 self-disclaim，但條件不同。che-ical-mcp：host 的 Calendar 與 Reminders 都是 `fullAccess` 就不換；任一項是 `restricted`（管理政策）也不換；其他情況換。che-apple-mail-mcp：先讀兩邊的授權，換過去至少多一項、而且一項都不少才換。**`--setup` 不看 host 的授權，除非使用者關閉（`CHE_ICAL_MCP_NO_DISCLAIM`、`CHE_MAIL_OWN_GRANTS=never`）都會換**，這樣取得的授權才會記在 binary 上，而不是記在執行它的終端機上；使用者也能強制換（`CHE_ICAL_MCP_FORCE_DISCLAIM`、`CHE_MAIL_OWN_GRANTS=always`），但 che-ical-mcp 的 host 是 `restricted` 時，強制也不換。兩者都在查不到負責程序時照原本的方式執行 | 已驗證 | 2026-12-24 讀兩個 repo 的 `main`：`SelfDisclaim.decide`、`OwnGrants.decide`。條件不同的原因（mail#772）：行事曆與提醒事項是同類的兩項；Mail 的三項用途不同，host 有 Full Disk Access 而 server 沒有時，換過去會讀不到信 |
+| E52 | Full Disk Access 也檢查負責程序的授權 | 類推 | 由 E47、E48 推得。mail#772 在兩種負責程序底下讀到的都是 denied，因為 server 自己也沒有這項授權，所以**沒有看到狀態翻轉**。授權給 server 之後，背景 session 讀不讀得到檔案，沒有驗證 |
+| E53 | Full Disk Access 沒有請求授權的 API，不會跳出對話框，只能由使用者手動加進清單 | 他人實測 | mail#772（引用 mail#214） |
+| E54 | 背景 session 彈不彈得出授權對話框，要看負責程序：程序已經是自己的負責程序時彈得出來，沿用 host 時沒有看過成功的例子 | 他人實測 | ical#343，2026-10-24：從背景 session 以 disclaim 執行 `CheICalMCP --setup`，對話框有跳出，允許後兩項都是 `fullAccess`。同一個 issue 的原始回報：在 resume 的背景 session 裡直接跑 `--setup`，沒有對話框。safari-browser#400，2026-12-01，macOS 27：在背景 session 裡以 `kAXTrustedCheckOptionPrompt` 請求 Accessibility，回傳 false，清單裡也沒有多出項目。各一次樣本；Apple Events 沒有資料 |
+| E55 | macOS 27 的 Accessibility 清單**不接受手動加入沒有 `.app` 外殼的執行檔**：拖曳不收，用「＋」也選不到。這個窗格在 macOS 27 的中文名稱是「覆蓋系統與 App 防護」，不再叫「輔助使用」 | 他人實測 | safari-browser#400，2026-12-01，macOS 27，用的是當時沒有外殼的 Claude Code 執行檔。裸執行檔**仍然拿得到**這項授權：mail#772 量到 `CheAppleMailMCP` 自己是 granted，但沒有記錄是怎麼加進去的。mail#772 的正文說 Full Disk Access 也一樣，它引用的實測只有 Accessibility |
+| E56 | 簽章帶 `runtime` 旗標時，程序在 hardened runtime 裡執行，包含 library validation 與除錯限制；可以用 entitlement 個別放寬 | 已驗證 | macOS 27.4 的 `man codesign`，OPTION FLAGS 的 `runtime` |
+| E57 | 只限定前綴，擋不住寫檔與執行程式：`codesign -d…`（含 `-dv`）的 `--entitlements <路徑>`、`--file-list <路徑>`、`--extract-certificates=<前綴>` 會寫檔；`sqlite3 -readonly -safe` 加 `-nonce` 之後能用 `.shell` 執行任何程式，`-A -cf <路徑>` 會寫檔。`plutil -p` 拒絕 `-o` 與 `-convert` | 已驗證 | 2026-12-24，macOS 27.4，在暫存資料夾實跑；`sqlite3` 是系統內建的 3.54.0 |
 
 ## 還沒有證據的地方（寫在這裡，免得被當成已知）
 
-- 未涵蓋的 TCC 服務：Accessibility、Full Disk Access、Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders。本 plugin 沒有這些服務的一手資料，遇到就明說沒涵蓋，不要類推。憑證與 token 類授權（Keychain、API token）也不在範圍。
+- 未涵蓋的 TCC 服務：Photos、麥克風、相機、Contacts、Location、Screen Recording、Files & Folders。本 plugin 沒有這些服務的一手資料，遇到就明說沒涵蓋，不要類推。憑證與 token 類授權（Keychain、API token）也不在範圍。
 - **Reminders 實際需要哪個 entitlement。** Apple 文件只列 `calendars`（E25）；ical 另外放了 `reminders`，不清楚是否必要。以 tccd 日誌 `requires entitlement …` 裡的名稱為準。
+- **Full Disk Access 授權給 server 之後的結果**（E52）：背景 session 能不能讀到檔案，沒有人看過。
+- **沒有 `.app` 外殼的執行檔怎麼進到 Accessibility 與 Full Disk Access 的清單**（E55）：Accessibility 手動加不進去，由 binary 自己請求是否可行沒有紀錄；Full Disk Access 沒有實測。
+- **Accessibility 與 Full Disk Access 的其他細節**：tccd 日誌的樣子、需要什麼 Info.plist key 或 entitlement、換簽章或升級後授權是否保留，都沒有資料。
 - Apple Events 缺 entitlement 時的實際失敗樣子（E5）。
 - **被明確拒絕（`errAEEventNotPermitted`）之後，`AEDeterminePermissionToAutomateTarget(…, askUserIfNeeded=true)` 是否還會彈窗。** che-things-mcp 1.7.0 的 `--setup` 假設不會，所以在這種情況下改指向 System Settings；這個假設沒有一手資料。
 - **Automation 對話框上的說明文字從哪裡來**：CLI binary 自己內嵌的 `NSAppleEventsUsageDescription`，還是 host app（終端機）的。E43 時沒有記錄對話框內容。

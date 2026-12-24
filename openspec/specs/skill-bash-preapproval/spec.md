@@ -10,8 +10,6 @@ The skills and commands of the plugins let Claude run some Bash commands without
 
 A Bash rule in `allowed-tools` lets Claude run a command without asking the user. Every Bash rule in the front matter of a Markdown file under `plugins/` SHALL be in the reviewed list of `tests/repo/test_allowed_tools.py`, which gives the reason for each rule, and the test SHALL fail for any other rule. A rule SHALL NOT be added to the list when an argument of its command can run another program, or write a file to a place of the caller's choice. The same goes for a program of the plugin itself.
 
-The rules of `mcp-tcc` at the time of this change stay as they were, and the test SHALL accept them only in that plugin.
-
 The skills and commands SHALL pre-approve these Bash commands. Before any other command, Claude Code asks the user, or, for a command that it knows as read-only, runs it.
 
 | plugin | pre-approved |
@@ -22,6 +20,7 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 | che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build output there for Dropbox |
 | claude-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
 | gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
+| mcp-tcc | in both skills `ls`, `grep`, `otool -s`; in `tcc-diagnose` also `pgrep`, `ps`, `sw_vers`, `/usr/bin/log show` and its script `responsible-process.swift`, which takes process numbers and only reads; in `tcc-instrument` also `plutil -p`. Not `codesign -d` and `sqlite3 -readonly -safe`: both can write a file, and the second can run a program |
 | safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them, and no other |
 | tool-finder | `ls` in both skills; also `echo`, `tr`, `head`, `wc` and `cut` in `which` |
 
@@ -46,7 +45,8 @@ The two guides for authors, `docs/plugin-file-schemas.md` and `CONTRIBUTING-PLAY
 | `Bash(npm:*)`, `Bash(sed *)`, `Bash(git *)`, `Bash(safari-browser *)` | the command can run a program or write a file |
 | `Bash(ls:*, cat:*)` | one rule that matches no command |
 | `Bash(ls*)` | also matches other programs, such as `lsof` |
-| `Bash(codesign -dv *)` outside `mcp-tcc` | accepted only in that plugin |
+| `Bash(codesign -dv *)` | the command can write a file |
+| `Bash(sqlite3 -readonly -safe *)` | with `-nonce` the command can run a program |
 | `Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)` | not in the list |
 
 Each of them fails in a line, in a list, in quotes, after an empty line or a comment, on a continued line that is not indented, and with Windows line endings.
