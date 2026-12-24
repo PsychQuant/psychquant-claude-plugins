@@ -24,7 +24,8 @@ READS = 'only reads and prints; Claude Code checks a redirection to a file on it
 IN_SAFARI = 'acts in Safari, as the user who asked for it; writes no file and runs no program on this Mac'
 FIXED = 'one fixed command that only prints'
 WRITERS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
-EDIT_OF_A_PATH = re.compile(r'^Edit\((?:~/|//?|\./)?(?![~.]*(?:/|\)))[^*/)][^)]*\)$')     # a name comes first
+NAME = r'(?!\.{1,2}[/)])[^\s~*?\[{\\/()][^*?\[{\\/()]*'
+EDIT_OF_A_PATH = re.compile(rf'^Edit\((?:~/|//|\./)?{NAME}(?:/{NAME})*(?:/(?:\*\*|\*(?:\.\w+)?))?\)$')     # names, then all in it
 REVIEWED_WRITES = {}            # 'Edit(path)': why the skill needs it, and why no other file is in that path
 REVIEWED = {
     **dict.fromkeys(('cat *', 'cut *', 'echo *', 'grep *', 'head *', 'ls *', 'tr *', 'wc *'), READS),
@@ -113,10 +114,12 @@ class AllowedToolsTestCase(unittest.TestCase):
 
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / forms for the list
     def test_only_edit_with_the_name_of_a_folder_or_file_can_be_reviewed(self):
-        for rule in ('Edit(out/**)', 'Edit(./out/**)', 'Edit(/out/**)', 'Edit(~/x y/**)', 'Edit(//tmp/a.txt)', 'Edit(.x/*)'):
+        for rule in ('Edit(out/**)', 'Edit(./out/a/**)', 'Edit(~/x y/**)', 'Edit(//tmp/a.txt)', 'Edit(.x/*)', 'Edit(..x/*.md)'):
             self.assertRegex(rule, EDIT_OF_A_PATH)
         for rule in ('Write', 'Edit', 'Edit(*)', 'Edit(**)', 'Edit(**/a)', 'Edit(./**)', 'Edit(/**)', 'Edit(~/**)', 'Edit(//**)',
-                     'Edit(~)', 'Edit(.)', 'Edit(/)', 'Edit(../**)', 'Write(out/**)'):
+                     'Edit(~)', 'Edit(.)', 'Edit(/)', 'Edit(../**)', 'Write(out/**)', 'Edit(/out/**)', 'Edit(?*)', 'Edit(.*)',
+                     'Edit({*,.*})', 'Edit( **)', 'Edit([!q]*/**)', 'Edit(a/../**)', 'Edit(a/..)', 'Edit(//?*/**)', 'Edit(~*)',
+                     'Edit(a/**/b)', 'Edit(a*/**)', 'Edit(~/~/**)'):
             self.assertNotRegex(rule, EDIT_OF_A_PATH)
 
     # spectra-scenario: skill-bash-preapproval / A skill or command pre-approves a tool that writes files / write rules that fail
