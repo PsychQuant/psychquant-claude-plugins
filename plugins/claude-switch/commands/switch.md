@@ -1,7 +1,7 @@
 ---
 description: 切換 Claude Code 帳號（設定 CLAUDE_CONFIG_DIR）
 argument-hint: <account-name>
-allowed-tools: Bash(export:*), Bash(ls:*), Bash(mkdir:*), Bash(ln:*), Bash(echo:*), Bash(cat:*), Read
+allowed-tools: Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(cat:*), Read
 ---
 
 # Claude Switch - 切換帳號

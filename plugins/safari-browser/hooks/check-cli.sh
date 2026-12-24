@@ -20,10 +20,11 @@
 
 BINARY_NAME="safari-browser"
 INSTALL_PATH="$HOME/bin/$BINARY_NAME"
-# Where the source checkout is. A settings file does not expand a leading ~/ (#167).
+# Where the source checkout is. A settings file does not expand a leading ~ (#167). Any other relative path gets a dot
+# in front, so that ls and git do not take it for an option, and a shell does not expand ~name, or =name in zsh (#205).
 SOURCE_DIR="${SAFARI_BROWSER_SOURCE_DIR:-$HOME/Developer/safari-browser}"
-[[ "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME/${SOURCE_DIR#"~/"}"
-[[ "$SOURCE_DIR" == -* ]] && SOURCE_DIR="./$SOURCE_DIR"    # not an option of ls or git
+[[ "$SOURCE_DIR" == "~" || "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME${SOURCE_DIR#"~"}"
+[[ "$SOURCE_DIR" == [/.]* ]] || SOURCE_DIR="./$SOURCE_DIR"
 COMPILED_PATHS=(Sources Package.swift Package.resolved)
 
 # The version probe's temp file and process group, cleaned up however the probe ends.
@@ -140,11 +141,12 @@ report_by_file_times() {
     # Last commit touching what the compiler reads (not docs/openspec/tests).
     src_line=$(git -C "$SOURCE_DIR" log -1 --format='%ct %h %s' -- "${COMPILED_PATHS[@]}" 2>/dev/null)
     src_ts="${src_line%% *}"
-    bin_ts=$(stat -f %m "$INSTALL_PATH" 2>/dev/null)
+    # Not from PATH: GNU coreutils has another -f and another -r (#208)
+    bin_ts=$(/usr/bin/stat -f %m "$INSTALL_PATH" 2>/dev/null)
 
     if [[ "$src_ts" =~ ^[0-9]+$ && "$bin_ts" =~ ^[0-9]+$ && "$src_ts" -gt "$bin_ts" ]]; then
-        bin_date=$(date -r "$bin_ts" '+%Y-%m-%d %H:%M')
-        src_date=$(date -r "$src_ts" '+%Y-%m-%d %H:%M')
+        bin_date=$(/bin/date -r "$bin_ts" '+%Y-%m-%d %H:%M')
+        src_date=$(/bin/date -r "$src_ts" '+%Y-%m-%d %H:%M')
         echo "⬆️  $BINARY_NAME binary is older than its source (binary $bin_date, source $src_date)"
         echo "   Last code change: ${src_line#* }"
         echo "   Fixes merged since the build are not in the installed binary."
@@ -192,19 +194,27 @@ report_newer_release() {
 }
 
 # git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is
-# a directory to write in. When the hook cannot find out, the answer is no (#203).
+# a directory to write in. When the hook cannot find out, the answer is no (#203), and WHY_NOT says why.
+WHY_NOT=""
 can_clone_into() {
-    local place="$1" inside
+    local place="$1" inside detour=""
+    WHY_NOT="something else is in that place, or it cannot be read or written"
     if [[ -d "$place" ]]; then
         inside=$(ls -A "$place" 2>/dev/null) || return 1
         [[ -z "$inside" ]] || return 1
     fi
     while [[ ! -e "$place" && ! -L "$place" ]]; do
+        [[ "${place##*/}" != . && "${place##*/}" != .. ]] || detour=yes
         [[ "$place" == */* ]] || { place=.; break; }
         place="${place%/*}"
         place="${place:-/}"
     done
-    [[ -d "$place" && -w "$place" && -x "$place" ]]
+    [[ -d "$place" && -w "$place" && -x "$place" ]] || return 1
+    # git refuses new/.. and new/. because it makes new first and then finds them in its way. It can clone into the
+    # others, but new/../browser leaves an empty new behind: the hook asks for a place without the detour (#205, #212).
+    [[ -n "$detour" ]] || return 0
+    WHY_NOT="the path has . or .. after a directory that does not exist"
+    return 1
 }
 
 if [[ ! -x "$INSTALL_PATH" ]]; then
@@ -217,7 +227,7 @@ if [[ ! -x "$INSTALL_PATH" ]]; then
         echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
         print_install_hint
     else
-        echo "   Found no checkout in $SOURCE_DIR, and git cannot clone there: something else is in that place, or it cannot be read or written."
+        echo "   Found no checkout in $SOURCE_DIR, and this is no place to clone into: $WHY_NOT."
         echo "   Choose another or an empty directory, set SAFARI_BROWSER_SOURCE_DIR to it, and clone:"
         echo "     git clone git@github.com:PsychQuant/safari-browser.git <directory>"
         print_install_hint "that directory"

@@ -31,6 +31,9 @@ HOOKS = {
     'gifthub': ('hooks/session-start.sh', 'gfh'),
 }
 FIRST_INSTALL = ('che-apple-notes-mcp', 'che-things-mcp')      # print or run a first install, and have a wrapper
+# Where a network that wants a login can send the question about the latest release: addresses that end like a release
+OTHER_SITES = ('https://login.example/New/repo/releases/tag/', 'https://github.com.login.example/New/repo/releases/tag/',
+               'https://login.example/?from=https://github.com/New/repo/releases/tag/', 'http://github.com/New/repo/releases/tag/')
 SHELLS = [s for s in (['/bin/bash', '-c'], ['/bin/zsh', '-f', '-c']) if os.path.exists(s[0])]
 
 FAKE_CURL = r'''#!/usr/bin/env python3
@@ -76,7 +79,7 @@ if url.endswith('/releases/latest'):
     if c['lookup'] == 'slow' and 0 < limit < 7: fail(28, 'curl: (28) Operation timed out')   # answers after 7 seconds
 if 'I' in flags and url.endswith('/releases/latest'):
     hops = ['https://github.com/New/repo/releases/latest'] if c['transferred'] else []
-    hops.append('https://github.com/New/repo/releases/tag/' + tag)
+    hops.append(c['tag_page'] + tag)
     for h in hops if 'L' in flags else hops[:1]: print('HTTP/2 301\r\nlocation: ' + h + '\r\n\r')
 elif 'L' not in flags: send(b'', 302)          # GitHub answers with a redirect before the file
 elif url.endswith('.sha256'):
@@ -152,13 +155,13 @@ class Case(unittest.TestCase):
         path.chmod(0o755)
 
     def serve(self, mode='ok', sha_file='default', page=None, transferred=False, lookup='ok', tag='v2.0.0',
-              other_session=None, older=None):
+              other_session=None, older=None, tag_page='https://github.com/New/repo/releases/tag/'):
         if sha_file == 'default':
             sha_file = self.sha
         (self.root / 'curl.json').write_text(json.dumps({
             'log': str(self.log), 'tag': tag, 'asset': str(self.release), 'mode': mode,
             'sha_file': sha_file, 'page': page, 'transferred': transferred,
-            'lookup': lookup, 'other_session': other_session, 'older': older}))
+            'lookup': lookup, 'other_session': other_session, 'older': older, 'tag_page': tag_page}))
 
     def limits(self):
         """One line for each request: --max-time, URL, --connect-timeout."""
@@ -745,6 +748,15 @@ class Hooks(Case):
             for tag in ('v2.0.0-hotfix', 'v2.0.0.1', '2.0.0'):
                 with self.subTest(plugin=plugin, tag=tag):
                     self.serve(tag=tag)
+                    self.install_old(plugin)
+                    self.assert_no_update(plugin)
+
+    # spectra-scenario: plugin-binary-install / The redirect leads to another site / redirect to a tag on another site
+    def test_redirect_to_a_tag_on_another_site(self):
+        for plugin in HOOKS:
+            for site in OTHER_SITES:
+                with self.subTest(plugin=plugin, site=site):
+                    self.serve(tag_page=site)
                     self.install_old(plugin)
                     self.assert_no_update(plugin)
 

@@ -12,7 +12,8 @@ set -euo pipefail
 
 # 專案目錄：如果第一個參數是目錄就用它，否則用 pwd
 if [ -d "${1:-}" ]; then
-  PROJECT_DIR="$1"
+  # launchd 與印出的指令都需要絕對路徑
+  PROJECT_DIR="$(CDPATH= cd -- "$1" && pwd)"
   shift
 else
   PROJECT_DIR="$(pwd)"
@@ -33,25 +34,41 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# 從 config 讀取設定
+# 從 config 讀取設定：檔名、鍵與預設值都是參數，不寫進程式碼；-I 不從目前的資料夾載入模組，-X utf8 不看語系（#215）
 read_config() {
-  python3 -c "import json; c=json.load(open('$CONFIG_FILE')); print(c.get('$1','$2'))" 2>/dev/null || echo "$2"
+  python3 -I -X utf8 -c 'import json, sys; print(json.load(open(sys.argv[1], "rb")).get(sys.argv[2], sys.argv[3]))' "$CONFIG_FILE" "$1" "$2" 2>/dev/null || echo "$2"
 }
 
 OFFSET_FILE=$(read_config "offset_file" ".bot-inbox-offset")
 PENDING_FILE=$(read_config "pending_file" ".bot-inbox-pending.json")
 LOG_FILE=$(read_config "log_file" ".bot-inbox-daemon.log")
 
-# 用專案名稱產生唯一的 plist 名
-PROJECT_SLUG=$(basename "$PROJECT_DIR" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+# 用專案名稱產生唯一的 plist 名；固定語系，因為名稱在每個語系都要相同
+PROJECT_SLUG=$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')
 PLIST_NAME="com.bot-inbox.${PROJECT_SLUG}"
 PLIST_PATH="$HOME/Library/LaunchAgents/${PLIST_NAME}.plist"
 
 # daemon 腳本：plugin 目錄下的 scripts/inbox-daemon.sh
-PLUGIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+INSTALL_SCRIPT="$PLUGIN_DIR/$(basename -- "$0")"
 DAEMON_SCRIPT="$PLUGIN_DIR/inbox-daemon.sh"
 
 INTERVAL=600  # 10 分鐘
+
+# 用完整的名稱問：在清單裡找字，會把 a 當成已安裝的 ab（#219）
+is_loaded() {
+  launchctl list "$PLIST_NAME" >/dev/null 2>&1
+}
+
+# 印出可以貼上執行的指令。用 C 語系：bash 3.2 在 UTF-8 語系只跳脫「王」這種字的一部分位元組
+print_command() {
+  (LC_ALL=C; printf '%q ' "$@"; echo)
+}
+
+# plist 裡的腳本路徑；讀不出來就什麼都不印
+installed_script() {
+  python3 -I -X utf8 -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1], "rb"))["ProgramArguments"][0])' "$PLIST_PATH" 2>/dev/null || true
+}
 
 install() {
   echo "安裝 bot-inbox 定時任務..."
@@ -66,54 +83,32 @@ install() {
   chmod +x "$DAEMON_SCRIPT"
 
   # 如果已存在，先卸載
-  if launchctl list | grep -q "$PLIST_NAME" 2>/dev/null; then
+  if is_loaded; then
     echo "偵測到已安裝，先卸載..."
     launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
   fi
 
-  # 產生 plist
-  cat > "$PLIST_PATH" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>${PLIST_NAME}</string>
+  # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
+  mkdir -p "$(dirname "$PLIST_PATH")"
+  python3 -I -X utf8 - "$PLIST_PATH" "$PLIST_NAME" "$DAEMON_SCRIPT" "$PROJECT_DIR" "$PROJECT_DIR/$LOG_FILE" "$INTERVAL" "$HOME" <<'PY'
+import plistlib
+import sys
 
-  <key>ProgramArguments</key>
-  <array>
-    <string>${DAEMON_SCRIPT}</string>
-    <string>${PROJECT_DIR}</string>
-  </array>
-
-  <key>StartInterval</key>
-  <integer>${INTERVAL}</integer>
-
-  <key>WorkingDirectory</key>
-  <string>${PROJECT_DIR}</string>
-
-  <key>StandardOutPath</key>
-  <string>${PROJECT_DIR}/${LOG_FILE}</string>
-
-  <key>StandardErrorPath</key>
-  <string>${PROJECT_DIR}/${LOG_FILE}</string>
-
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key>
-    <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
-    <key>HOME</key>
-    <string>${HOME}</string>
-  </dict>
-
-  <key>RunAtLoad</key>
-  <false/>
-
-  <key>Nice</key>
-  <integer>10</integer>
-</dict>
-</plist>
-PLIST
+path, label, script, project, log, interval, home = sys.argv[1:]
+task = plistlib.dumps({
+    'Label': label,
+    'ProgramArguments': [script, project],
+    'StartInterval': int(interval),
+    'WorkingDirectory': project,
+    'StandardOutPath': log,
+    'StandardErrorPath': log,
+    'EnvironmentVariables': {'PATH': '/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin', 'HOME': home},
+    'RunAtLoad': False,
+    'Nice': 10,
+}, sort_keys=False)
+with open(path, 'wb') as file:
+    file.write(task)
+PY
 
   # 載入
   launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
@@ -124,15 +119,17 @@ PLIST
   echo "Log:   $PROJECT_DIR/$LOG_FILE"
   echo ""
   echo "管理指令："
-  echo "  狀態：  $0 $PROJECT_DIR status"
-  echo "  移除：  $0 $PROJECT_DIR uninstall"
-  echo "  手動跑：$DAEMON_SCRIPT $PROJECT_DIR"
+  echo "  狀態：  $(print_command "$INSTALL_SCRIPT" "$PROJECT_DIR" status)"
+  echo "  移除：  $(print_command "$INSTALL_SCRIPT" "$PROJECT_DIR" uninstall)"
+  echo "  手動跑：$(print_command "$DAEMON_SCRIPT" "$PROJECT_DIR")"
+  echo ""
+  echo "更新 plugin 之後要再執行一次 install：定時任務記的是這個版本的腳本路徑"
 }
 
 uninstall() {
   echo "移除 bot-inbox 定時任務 ($PLIST_NAME)..."
 
-  if launchctl list | grep -q "$PLIST_NAME" 2>/dev/null; then
+  if is_loaded; then
     launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
     echo "已從 launchd 卸載"
   else
@@ -153,7 +150,7 @@ status() {
   echo ""
 
   # launchd 狀態
-  if launchctl list | grep -q "$PLIST_NAME" 2>/dev/null; then
+  if is_loaded; then
     echo "launchd: 已安裝（每 $(( INTERVAL / 60 )) 分鐘）"
     launchctl list "$PLIST_NAME" 2>/dev/null || true
   else
@@ -164,6 +161,9 @@ status() {
   # Plist
   if [ -f "$PLIST_PATH" ]; then
     echo "Plist:   $PLIST_PATH"
+    if [ "$(installed_script)" != "$DAEMON_SCRIPT" ]; then
+      echo "         裡面的腳本路徑不是這個版本的，請重新執行 install"
+    fi
   else
     echo "Plist:   不存在"
   fi
@@ -177,7 +177,7 @@ status() {
 
   # Pending
   if [ -f "$PROJECT_DIR/$PENDING_FILE" ]; then
-    ITEMS=$(python3 -c "import json; print(len(json.load(open('$PROJECT_DIR/$PENDING_FILE')).get('items',[])))" 2>/dev/null || echo "?")
+    ITEMS=$(python3 -I -X utf8 -c 'import json, sys; print(len(json.load(open(sys.argv[1], "rb")).get("items", [])))' "$PROJECT_DIR/$PENDING_FILE" 2>/dev/null || echo "?")
     echo "Pending: $ITEMS 個待審核項目"
   else
     echo "Pending: (無)"

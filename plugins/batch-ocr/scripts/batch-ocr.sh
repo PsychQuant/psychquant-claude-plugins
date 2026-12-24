@@ -93,18 +93,27 @@ for pdf in "$INPUT_DIR"/*.pdf; do
         continue
     fi
 
-    if [[ -d "$page_dir" ]] && compgen -G "${page_dir}/page-*.png" >/dev/null; then
+    # Images are named page-* only after pdftoppm made all of them, so a split that ended early is done again.
+    images=("$page_dir"/page-*.png)
+    unfinished=("$page_dir"/split-[0-9]*.png)
+    if (( ${#images[@]} > 0 && ${#unfinished[@]} == 0 )); then
         # Already split — skip
         PHASE1_SKIP=$((PHASE1_SKIP + 1))
         continue
     fi
 
+    if (( ${#unfinished[@]} > 0 )); then
+        rm -f "$page_dir"/page-[0-9]*.png "$page_dir"/split-[0-9]*.png
+    fi
     mkdir -p "$page_dir"
-    if pdftoppm -r "$DPI" -png "$pdf" "${page_dir}/page" 2>>"$LOG"; then
+    if pdftoppm -r "$DPI" -png "$pdf" "${page_dir}/split" 2>>"$LOG"; then
+        for image in "$page_dir"/split-[0-9]*.png; do
+            mv -f "$image" "${page_dir}/page-${image##*/split-}"
+        done
         PHASE1_NEW=$((PHASE1_NEW + 1))
     else
         log "FAIL Phase 1: $pdf"
-        echo "$pdf" >> "$FAILURES"
+        echo "$pdf" >> "$PERMANENT"            # the retry round is for pages
     fi
 done
 log "Phase 1 done: ${PHASE1_NEW} split, ${PHASE1_SKIP} skipped"
@@ -123,15 +132,16 @@ done < <(find "$INPUT_DIR" -name 'page-*.png' -type f) > "$PHASE2_PENDING_LIST"
 
 if [[ "$PHASE2_TOTAL" -gt 0 ]]; then
     log "Phase 2: ${PHASE2_TOTAL} pages pending"
-    xargs -P "$PARALLEL" -I{} bash -c '
-        png="$1"; host="$2"; model="$3"; failures="$4"; logfile="$5"
+    # -0 and an argument at the end: quotes in a name, or a long one, do not stop xargs
+    tr '\n' '\0' < "$PHASE2_PENDING_LIST" | xargs -0 -n 1 -P "$PARALLEL" bash -c '
+        host="$1"; model="$2"; failures="$3"; logfile="$4"; png="$5"
         if macdoc ocr "$png" --output "${png}.md" --host "$host" --model "$model" 2>>"$logfile"; then
             echo "[$(date +%H:%M:%S)] OK: $png" >> "$logfile"
         else
             echo "[$(date +%H:%M:%S)] FAIL: $png" >> "$logfile"
             echo "$png" >> "$failures"
         fi
-    ' _ {} "$HOST" "$MODEL" "$FAILURES" "$LOG" < "$PHASE2_PENDING_LIST"
+    ' _ "$HOST" "$MODEL" "$FAILURES" "$LOG"
 else
     log "Phase 2: nothing to OCR (all pages already have .md)"
 fi
@@ -193,7 +203,7 @@ log "  Phase 1: ${PHASE1_NEW} split / ${PHASE1_SKIP} skipped"
 log "  Phase 2: ${PHASE2_TOTAL} pages OCRed"
 log "  Phase 3: ${PHASE3_NEW} merged / ${PHASE3_SKIP} skipped"
 if [[ -s "$PERMANENT" ]]; then
-    log "  Permanent failures: $(wc -l < "$PERMANENT") (run /batch-ocr-resume)"
+    log "  Permanent failures: $(wc -l < "$PERMANENT") (run /batch-ocr-resume with this folder: ${INPUT_DIR})"
     exit 1
 fi
 exit 0

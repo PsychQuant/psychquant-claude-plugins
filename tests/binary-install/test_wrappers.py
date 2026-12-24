@@ -170,6 +170,18 @@ class Installs(Case):
             self.assertTrue(any(u.endswith('/releases/latest/download/' + WRAPPERS[plugin]) for u in self.urls()))
         self.each(check)
 
+    # spectra-scenario: plugin-binary-install / The latest tag cannot be read / latest release on another site
+    def test_latest_release_on_another_site(self):
+        for site in base.OTHER_SITES:
+            self.serve(tag='v99.0.0', tag_page=site)
+            def check(plugin, installed):
+                rc, out = self.start(plugin)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertNotIn('99.0.0', out)
+                self.assertRegex(out, 'installed the latest release .*not checked')
+                self.assertTrue(any(u.endswith('/releases/latest/download/' + WRAPPERS[plugin]) for u in self.urls()))
+            self.each(check, installed=(True,))
+
     # spectra-scenario: plugin-binary-install / A wrapper cannot check its download / unchecked wrapper download is announced
     def test_unchecked_wrapper_download_is_announced(self):
         def check(plugin, installed):
@@ -707,7 +719,7 @@ class LocalServer(Case):
                 if test.login_page:                 # a network that answers every request itself
                     body, status = b'<!DOCTYPE html>\n<html>log in</html>\n', 200
                 elif self.path.endswith('/releases/latest'):
-                    return self.redirect('/releases/tag/v99.0.0')
+                    return self.redirect(test.address + '/New/repo/releases/tag/v99.0.0')
                 # GitHub answers with a redirect before it sends the file, and so does this server
                 for known in (asset, asset + '.sha256', '/releases/expanded_assets/v99.0.0'):
                     if test.login_page or not self.path.endswith(known):
@@ -760,9 +772,13 @@ class LocalServer(Case):
             if subprocess.run([self.curl, '-q', '--' + option, '--version'], capture_output=True).returncode:
                 self.skipTest('this curl has no --' + option)
         (self.home / '.curlrc').write_text(setting + '\n')
-        self.tool('curl', '#!/usr/bin/env python3\nimport os, sys\n'
-                          'os.execv(%r, [%r] + [a.replace("https://github.com", %r) for a in sys.argv[1:]])\n'
-                          % (self.curl, self.curl, address))
+        # In the headers that a script reads (-I) the server has the name of github.com again
+        self.tool('curl', '#!/usr/bin/env python3\nimport os, re, subprocess, sys\nsite, here, curl = %r, %r, %r\n'
+                          'args = [curl] + [a.replace(site, here) for a in sys.argv[1:]]\n'
+                          'if not any(re.fullmatch("-[A-Za-z]*I[A-Za-z]*", a) for a in args): os.execv(curl, args)\n'
+                          'p = subprocess.run(args, stdout=subprocess.PIPE)\n'
+                          'sys.stdout.buffer.write(p.stdout.replace(here.encode(), site.encode()))\nsys.exit(p.returncode)\n'
+                          % ('https://github.com', address, self.curl))
         self.prepare(self.PLUGIN, False)
 
 

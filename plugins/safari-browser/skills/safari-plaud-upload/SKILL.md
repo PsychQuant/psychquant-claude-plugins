@@ -2,8 +2,11 @@
 name: safari-plaud-upload
 description: Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud, add tracks to a Plaud folder, or trigger Plaud transcription from a file that is already on disk.
 allowed-tools:
-  - Bash(safari-browser:*)
-  - Bash(safari-browser *)
+  - Bash(safari-browser get *)
+  - Bash(safari-browser snapshot *)
+  - Bash(safari-browser click *)
+  - Bash(safari-browser upload *)
+  - Bash(safari-browser wait *)
 ---
 
 # safari-plaud-upload

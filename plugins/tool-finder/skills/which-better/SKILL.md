@@ -6,14 +6,6 @@ description: |
   當用戶說「有沒有更好的工具」「best tool for」「推薦工具」「有什麼替代方案」時觸發。
 argument-hint: "[task description]"
 allowed-tools:
-  - Bash(claude:*)
-  - Bash(brew:*)
-  - Bash(npm:*)
-  - Bash(pip:*)
-  - Bash(pip3:*)
-  - Bash(cargo:*)
-  - Bash(apt:*)
-  - Bash(Rscript:*)
   - Bash(ls:*)
   - AskUserQuestion
 ---

@@ -13,7 +13,6 @@ description: |
   Do NOT use for 401 "Invalid credentials" (that is an app-specific-password /
   key problem — re-run `xcrun notarytool store-credentials`, a user-only action).
 allowed-tools:
-  - Bash
   - Read
   - AskUserQuestion
 ---

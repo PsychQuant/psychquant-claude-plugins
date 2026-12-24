@@ -2,9 +2,9 @@
 name: recent
 description: Show recently added items in Zotero library
 allowed-tools:
-  - mcp__che-zotero-mcp__zotero_get_recent
-  - mcp__che-zotero-mcp__zotero_get_metadata
-  - mcp__che-zotero-mcp__zotero_get_collections
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_recent
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_metadata
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_collections
 ---
 
 # Recent Items

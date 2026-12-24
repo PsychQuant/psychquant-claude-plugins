@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The agent no longer lists `Write` among the tools that Claude uses without asking (#222).
+
+### Fixed
+
+- The skill and the agent name the tools as the plugins `che-svg-mcp` and `che-pixel-mcp` provide them (#217).
+
 ## [0.1.0] - (date unknown — please fill in)
 
 ### Changed

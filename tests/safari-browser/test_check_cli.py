@@ -184,6 +184,12 @@ class CheckCliTestCase(unittest.TestCase):
         git(self.checkout, 'checkout', '-q', 'main')
         return side
 
+    def gnu_tools_first(self):
+        """GNU coreutils before the tools of the system on PATH: `stat -f` and `date -r` mean something else there."""
+        self.write_executable(self.shims / 'stat', '#!/bin/sh\necho "  File: \\"$3\\""; exit 1\n')
+        self.write_executable(self.shims / 'date', '#!/bin/sh\n[ "$1" != -r ] || { echo "date: $2: No such file" >&2; exit 1; }\n'
+                              'exec /bin/date "$@"\n')
+
     # --- running the hook -----------------------------------------------------------
     def environment(self, **extra):
         return {'HOME': str(self.home), 'PATH': f'{self.shims}:{os.environ["PATH"]}',
@@ -513,10 +519,21 @@ class FallbackToFileTimes(CheckCliTestCase):
         self.assertIn('⬆️', out)
         self.assertIn('older than its source', out)
 
+    # spectra-scenario: safari-browser-source-check / The program cannot say which commit it was built from / GNU tools first on PATH
+    def test_gnu_tools_first_on_path(self):
+        self.gnu_tools_first()
+        self.stale_install('unknown')
+        self.assertIn('older than its source (binary 2026-01-02 08:00, source 2026-01-05 08:00)', self.run_hook(TZ='Asia/Taipei'))
+        self.assertEqual(self.stderr, '')
+
     def test_a_binary_newer_than_the_source_is_silent(self):
         self.make_checkout(CODE_DOCS_CODE_DOCS_CODE)
         self.install('unsupported', age_days=30)
         self.assertNotIn('⬆️', self.run_hook())
+
+
+OCCUPIED = 'something else is in that place, or it cannot be read or written'
+DETOUR = 'the path has . or .. after a directory that does not exist'
 
 
 class SourceDirectory(CheckCliTestCase):
@@ -554,6 +571,12 @@ class SourceDirectory(CheckCliTestCase):
         self.assertTrue((linked / '.git').is_file())
         self.assertIn(self.TWO, self.run_hook(SAFARI_BROWSER_SOURCE_DIR=str(linked)))
 
+    def last_arguments(self, command):
+        """The last argument of the printed command as bash and as zsh read it, without the settings of whoever runs the test."""
+        told = [subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command], env=self.environment(),
+                               capture_output=True, text=True) for shell in ('/bin/bash', '/bin/zsh')]
+        return [run.stdout.splitlines()[-1] if run.stdout else run.stderr for run in told]
+
     # spectra-scenario: safari-browser-source-check / There is no checkout / clone command
     def test_clone_command(self):
         self.make_checkout(['code'])                    # git clones this instead of the address on GitHub
@@ -568,10 +591,7 @@ class SourceDirectory(CheckCliTestCase):
                         place.mkdir(parents=True)
                     out = self.run_hook(HOME=str(home), LANG='en_US.UTF-8', **extra)
                     command, = [line for line in out.splitlines() if 'git clone' in line]
-                    for shell in ('/bin/bash', '/bin/zsh'):
-                        told = subprocess.run([shell, '-c', 'git() { printf "%s\\n" "$@"; }; ' + command],
-                                              capture_output=True, text=True)
-                        self.assertEqual(told.stdout.splitlines()[-1], str(place), command)
+                    self.assertEqual(self.last_arguments(command), [str(place)] * 2, command)
                     cloned = subprocess.run(['/bin/bash', '-c', command], env=self.environment(**clones), capture_output=True, text=True)
                     self.assertEqual(cloned.returncode, 0, cloned.stderr)
                     self.assertTrue((place / '.git').is_dir())
@@ -587,7 +607,7 @@ class SourceDirectory(CheckCliTestCase):
                     occupied.parent.mkdir(parents=True, exist_ok=True)
                     occupied.write_text('mine')
                     out = self.run_hook(**extra)
-                    self.assertIn(f'no checkout in {place}', out)
+                    self.assertIn(f'no checkout in {place}, and this is no place to clone into: {OCCUPIED}.\n', out)
                     self.assertIn('set SAFARI_BROWSER_SOURCE_DIR to it', out)
                     self.assertIn('make install-signed', out)
                     # no command names it
@@ -608,19 +628,59 @@ class SourceDirectory(CheckCliTestCase):
             self.addCleanup((places / name).chmod, 0o700)
         (places / 'file').write_text('mine')
         (places / 'link').symlink_to(places / 'nowhere')
-        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser'):
+        for place in ('locked', 'unlisted', 'unwritable', 'above/browser', 'file/', 'file/browser', 'link', 'link/browser',
+                      'file/..', 'link/..', 'unwritable/new/..', 'above/new/..'):
             with self.subTest(place=place):
-                cloned = subprocess.run(['git', 'clone', '-q', str(self.checkout), f'{places}/{place}'],
-                                        env=self.environment(), capture_output=True, text=True)
-                self.assertNotEqual(cloned.returncode, 0)
-                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=f'{places}/{place}')
-                self.assertIn(f'no checkout in {places}/{place},', out)
-                self.assertEqual(out.count(f'{places}/{place}'), 1, out)    # no command names it
+                self.assert_git_refuses(f'{places}/{place}')
+                self.assert_asks_for_another_place(f'{places}/{place}', OCCUPIED)
+
+    def assert_git_refuses(self, place):
+        cloned = subprocess.run(['git', 'clone', '-q', str(self.checkout), place], env=self.environment(), capture_output=True, text=True)
+        self.assertNotEqual(cloned.returncode, 0)
+
+    def assert_asks_for_another_place(self, place, why):
+        out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=place)
+        self.assertIn(f'no checkout in {place}, and this is no place to clone into: {why}.\n', out)
+        self.assertEqual(out.count(place), 1, out)          # no command names it
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / way back out of a missing directory
+    def test_way_back_out_of_a_missing_directory(self):
+        self.make_checkout(['code'])
+        (self.root / 'full/something').mkdir(parents=True)
+        for end, git_refuses in (('/..', True), ('/.', True), ('/../', True), ('//..', True), ('/deeper/..', True),
+                                 ('/./browser', False), ('/../browser', False), ('/../full', False)):
+            with self.subTest(end=end):
+                place = f'{self.root}/new{end}'
+                self.assert_asks_for_another_place(place, DETOUR)
+                if git_refuses:
+                    self.assert_git_refuses(place)
+                    shutil.rmtree(self.root / 'new')        # git left it
+        place = f'{self.tmpdir}/../browser'                  # that directory is there
+        self.assertIn(f'git clone git@github.com:PsychQuant/safari-browser.git {place}\n', self.run_hook(SAFARI_BROWSER_SOURCE_DIR=place))
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / place that starts with a dash
     def test_place_that_starts_with_a_dash(self):
         out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR='-R')
         self.assertIn('git clone git@github.com:PsychQuant/safari-browser.git ./-R', out)
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / relative place that a shell would expand
+    def test_relative_place_that_a_shell_would_expand(self):
+        for named in ('~root', '~nobody-has-this-name', '~+', '=ls', 'a=~', 'plain'):
+            with self.subTest(named=named):
+                out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR=named)
+                command, = [line for line in out.splitlines() if 'git clone' in line]
+                self.assertEqual(self.last_arguments(command), [f'./{named}'] * 2, command)
+
+    # spectra-scenario: safari-browser-source-check / There is no checkout / the home directory as the place
+    def test_the_home_directory_as_the_place(self):
+        out = self.run_hook(SAFARI_BROWSER_SOURCE_DIR='~')
+        self.assertIn(f'no checkout in {self.home},', out)
+        self.assertEqual([line for line in out.splitlines() if 'git clone' in line],
+                         ['     git clone git@github.com:PsychQuant/safari-browser.git <directory>'])
+        self.checkout = self.home
+        hashes = self.make_checkout(['code', 'code'])
+        self.install(f'v1.0.0-0-g{hashes[0][:7]}')
+        self.assertIn('1 commit touching the compiled code', self.run_hook(SAFARI_BROWSER_SOURCE_DIR='~'))
 
     # spectra-scenario: safari-browser-source-check / There is no checkout / named place without a checkout
     def test_named_place_without_a_checkout(self):
@@ -650,13 +710,14 @@ class LatestRelease(CheckCliTestCase):
     def setUp(self):
         super().setUp()
         self.cache = self.home / '.cache/safari-browser/latest-release'
-        self.sign(RELEASE_TEAM)
+        self.sign(f'Authority={RELEASE_TEAM}')
 
-    def sign(self, authority):
-        self.write_executable(self.shims / 'codesign', f'#!/bin/sh\necho "Authority={authority}" >&2\n')
+    def sign(self, line):
+        """What codesign says about the installed program. The real one names the signer only with -dvv."""
+        self.write_executable(self.shims / 'codesign', f'#!/bin/sh\n[ "$*" != "-dvv {self.binary}" ] || echo "{line}" >&2\n')
 
-    def release(self, version, first=''):
-        self.answer.write_text(f'{first}HTTP/2 302 \r\nlocation: https://github.com/PsychQuant/safari-browser/releases/tag/{version}\r\n\r\n'
+    def release(self, version, repository='PsychQuant/safari-browser', first=''):
+        self.answer.write_text(f'{first}HTTP/2 302 \r\nlocation: https://github.com/{repository}/releases/tag/{version}\r\n\r\n'
                                'HTTP/2 200 \r\ncontent-type: text/html\r\n\r\n')
 
     def hint(self, out):
@@ -676,11 +737,21 @@ class LatestRelease(CheckCliTestCase):
                                           ('v2.9.0', 'Apple Development: T (6W377FS7BS)', MANUAL)):
             with self.subTest(installed=installed, authority=authority):
                 self.install(installed)
-                self.sign(authority)
+                self.sign(f'Authority={authority}')
                 self.assertEqual(self.hint(self.run_hook()),
                                  [f'⬆️  safari-browser v2.10.0 available (installed {installed}) — {how}'])
-        self.write_executable(self.shims / 'codesign', '#!/bin/sh\necho "Signature=adhoc" >&2\n')
+        self.sign('Signature=adhoc')
         self.assertEqual(len([line for line in self.hint(self.run_hook()) if MANUAL in line]), 1)
+
+    # spectra-scenario: safari-browser-release-check / There is a newer release / the repository has another name now
+    def test_the_repository_has_another_name_now(self):
+        self.install('v2.9.0')
+        for repository in ('PsychQuant/new-name', 'new-owner/safari-browser'):      # renamed, and transferred
+            with self.subTest(repository=repository):
+                shutil.rmtree(self.cache.parent, ignore_errors=True)
+                self.release('v2.10.0', repository, first='HTTP/2 301 \r\nlocation: '
+                             f'https://github.com/{repository}/releases/latest\r\n\r\n')
+                self.assertEqual(self.hint(self.run_hook()), [f'⬆️  safari-browser v2.10.0 available (installed v2.9.0) — {SELF_UPDATE}'])
 
     # spectra-scenario: safari-browser-release-check / There is a newer release / the program stays as it is
     def test_the_program_is_only_asked_for_its_version(self):
@@ -711,7 +782,7 @@ class LatestRelease(CheckCliTestCase):
 
     # spectra-scenario: safari-browser-release-check / The hook asks once a day / second session
     def test_once_a_day(self):
-        self.write_executable(self.shims / 'stat', '#!/bin/sh\nexit 1\n')      # GNU coreutils: -f is another option there
+        self.gnu_tools_first()
         self.release('v2.8.0')
         self.install('v2.7.0')
         first = self.run_hook()

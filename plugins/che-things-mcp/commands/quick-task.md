@@ -2,9 +2,9 @@
 name: quick-task
 description: Quickly add a task to Things 3 from natural language
 allowed-tools:
-  - mcp__che-things-mcp__add_todo
-  - mcp__che-things-mcp__get_projects
-  - mcp__che-things-mcp__get_areas
+  - mcp__plugin_che-things-mcp_things__add_todo
+  - mcp__plugin_che-things-mcp_things__get_projects
+  - mcp__plugin_che-things-mcp_things__get_areas
 ---
 
 # Quick Task Creation

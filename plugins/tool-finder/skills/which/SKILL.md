@@ -7,18 +7,12 @@ description: |
   當用戶說「該用什麼工具」「有什麼工具可以用」「which tool」「找工具」時觸發。
 argument-hint: "[task description]"
 allowed-tools:
-  - Bash(claude:*)
   - Bash(ls:*)
   - Bash(echo:*)
   - Bash(tr:*)
-  - Bash(sort:*)
   - Bash(head:*)
   - Bash(wc:*)
-  - Bash(command:*)
   - Bash(cut:*)
-  - Bash(sed:*)
-  - Bash(Rscript:*)
-  - Bash(pip3:*)
 ---
 
 # Which — 工具探索

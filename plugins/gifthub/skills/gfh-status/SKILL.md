@@ -2,7 +2,7 @@
 name: gfh-status
 description: Show GiftHub status — pointer file count, registry info, and Drive connection status. Use when user asks about GiftHub state in current repo.
 allowed-tools:
-  - Bash
+  - Bash(~/bin/gfh version)
   - Read
   - Grep
   - Glob
@@ -19,7 +19,7 @@ Show the current state of GiftHub in this repo.
 3. Count total files tracked by git: `git ls-files | wc -l`
 4. Count pointer files (< 200 bytes, starts with `version https://git-lfs`)
 5. Count hydrated files (tracked by LFS but not pointers)
-6. Check `~/bin/gfh` exists and get version
+6. Check `~/bin/gfh` exists and get version: `~/bin/gfh version`
 7. Check if pre-push hook is installed: `cat .git/hooks/pre-push`
 
 ## Output Format

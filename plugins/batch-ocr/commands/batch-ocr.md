@@ -1,7 +1,7 @@
 ---
 description: 對整個目錄的 PDF 跑 OCR pipeline (split → parallel OCR → merge),idempotent + resume-able
 argument-hint: <directory-of-pdfs> [--parallel N] [--host kyle] [--model glm-ocr] [--resume]
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh:*, ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-tunnel.sh:*, pdftoppm:*, macdoc:*, find:*, xargs:*, lsof:*, kill:*, ssh:*, curl:*, mkdir:*, cat:*, sort:*, awk:*), Read, Write, Glob
+allowed-tools: Read, Glob
 ---
 
 # /batch-ocr
@@ -17,10 +17,10 @@ allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh:*, ${CLAUDE_PLUGI
 /batch-ocr /path/to/pdfs --resume                 # 只跑失敗 / 缺 .md 的 .png
 ```
 
-執行 script:
+執行 script。先把資料夾寫成完整的路徑(不用 `~`、`$HOME`),再用單引號包成一個參數(路徑裡的 `'` 寫成 `'\''`):
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" $ARGUMENTS
 ```
 
-完成後跑 `/batch-ocr-status` 看統計,或 `/batch-ocr-resume` 重試 permanent_failures。
+完成後跑 `/batch-ocr-status <directory-of-pdfs>` 看統計,或 `/batch-ocr-resume <directory-of-pdfs>` 重跑失敗的頁面。
