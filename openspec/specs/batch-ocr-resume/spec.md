@@ -8,7 +8,7 @@
 
 ### Requirement: The commands take the folder of the PDFs
 
-A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. Of sessions with the same time, it SHALL take the one with the largest number behind the name. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
+A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resume` and `/batch-ocr-status` SHALL take that folder as their first argument. Without a folder, each of them SHALL tell Claude to ask the user for it. `/batch-ocr` and `/batch-ocr-resume` SHALL tell Claude to write the full path of the folder, without `~` or a variable, and to put it in single quotation marks. Without a session id, `/batch-ocr-status` SHALL take the session whose log starts last, by the time in its first line and not by its name, because a person can choose the name. Of sessions with the same time, it SHALL take the one with the largest number behind the name. Before it reads a log, it SHALL look for symbolic links in place of `.batch-ocr`, of a session and of its log, because Claude would read files outside of the folder. With a link in place of `.batch-ocr` it SHALL stop and say so; a session that is a link, or whose log is one, SHALL not be read, and the user hears of it. It SHALL explain the lines of the log that `batch-ocr.sh` writes. The commands and the skill SHALL show only options that `batch-ocr.sh` takes.
 
 #### Scenario: A person asks how a session went
 
@@ -27,6 +27,12 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 - **WHEN** the test reads the first line of the log and the text
 - **THEN** the line starts with a time, and the text says to read the first line of each log in the folder and to take the latest time, not the name, and with the same time the largest number behind the name
 
+##### Example: symbolic links
+
+- **GIVEN** a folder without a run; one with two sessions; one in which a third session is a symbolic link and the log of the first one too; and one whose `.batch-ocr` is a symbolic link
+- **WHEN** the test runs the command that `/batch-ocr-status` shows for this, and reads the text
+- **THEN** the command prints nothing in the first two cases, then the two links, and then `.batch-ocr` only; it comes before the logs are read, and the text says what to do in each case
+
 ##### Example: lines of the log
 
 - **GIVEN** the log of a run in which one PDF worked and one failed, with a variable that has no effect, and the lines that `batch-ocr.sh` can write
@@ -41,7 +47,7 @@ A session of `batch-ocr` is kept in the folder of its PDFs, so `/batch-ocr-resum
 
 
 <!-- @trace
-source: idd-236-sessions-and-links
+source: idd-240-folder-of-sessions-is-a-link
 updated: 2026-12-24
 code:
   - docs/plugin-file-schemas.md
@@ -63,7 +69,7 @@ tests:
 
 `batch-ocr.sh` SHALL give each `*.pdf` of the folder that has no text yet to `bestocr run`, one at a time, and SHALL put the text next to it as `<name>.md`. A PDF whose `<name>.md` is not empty SHALL be skipped. `--resume` SHALL change nothing about this. The options `--engine`, `--dpi`, `--lang`, `--math`, `--doc-type`, `--document-class` and `--priority` SHALL reach `bestocr`. For `--parallel`, `--host`, `--remote-host` and `--model` the script SHALL stop with status 2 and say why they are gone, and it SHALL say in the log that their variables have no effect. A folder and a PDF SHALL work with any name that has no line break in it and does not start with `.` or `-`.
 
-The script SHALL end with status 2, before it reads a PDF or writes a file, when it cannot use its arguments, the folder or the session. The name of a session has letters, digits, `-` and `_` only, and the folder has no session with that name yet. A session that the person does not name SHALL get the time of the start as its name, and `-2`, `-3` and so on behind it when that name is there.
+The script SHALL end with status 2, before it reads a PDF or writes a file, when it cannot use its arguments, the folder or the session. `.batch-ocr` SHALL be a folder and no symbolic link, because the log and the texts would go to where the link goes; the message SHALL say so. The name of a session has letters, digits, `-` and `_` only, and the folder has no session with that name yet. A session that the person does not name SHALL get the time of the start as its name, and `-2`, `-3` and so on behind it when that name is there.
 
 #### Scenario: A person reads a folder of PDFs
 
@@ -94,9 +100,15 @@ With status 2 no PDF is read and no file is written.
 
 ##### Example: sessions that cannot be used
 
-- **GIVEN** the session `../x`, `run.1`, `a b` or one that is there, as an option or in `BATCH_OCR_SESSION_ID`; or a folder `.batch-ocr` that cannot be written
+- **GIVEN** the session `../x`, `run.1`, `a b`, one that is there or the name of a symbolic link to another folder, as an option or in `BATCH_OCR_SESSION_ID`; or a folder `.batch-ocr` that cannot be written
 - **WHEN** the folder runs
-- **THEN** the script ends with status 2 and names the session, no PDF is read, and the session that is there has the same files
+- **THEN** the script ends with status 2 and names the session, no PDF is read, the session that is there has the same files, and the other folder is empty
+
+##### Example: a symbolic link in place of .batch-ocr
+
+- **GIVEN** `.batch-ocr` as a symbolic link to another folder, to nothing, or to itself, with a name for the session or without one
+- **WHEN** `/batch-ocr` and `/batch-ocr-resume` run
+- **THEN** the script ends with status 2 and says that `.batch-ocr` is a symbolic link, no PDF is read, no file is new in either folder, and the link is the same
 
 ##### Example: runs in the same second
 
@@ -122,7 +134,7 @@ In each case it ends with status 2, and it reads nothing and writes no file.
 
 
 <!-- @trace
-source: idd-236-sessions-and-links
+source: idd-240-folder-of-sessions-is-a-link
 updated: 2026-12-24
 code:
   - docs/plugin-file-schemas.md
