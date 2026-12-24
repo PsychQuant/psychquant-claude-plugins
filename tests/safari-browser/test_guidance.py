@@ -107,7 +107,6 @@ class PackagingTests(unittest.TestCase):
                 else:                                                   # a playbook has a rule for each step, and no other
                     self.assertEqual(granted[skill], used[skill])
 
-    # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
     def test_a_stray_backtick_does_not_hide_a_command(self):
         command = 'safari-browser exec x'
         for before in ('```bash\necho "`"\n```\n', '~~~\n`\n~~~\n', 'A \\` in the text.\n', 'One ` alone.\n\n'):
@@ -115,12 +114,14 @@ class PackagingTests(unittest.TestCase):
                 with self.subTest(before=before, form=form):
                     self.assertEqual(subcommands(before + form % command), ['exec'])
         for text in (f'- one ` alone\n- run `{command}`', f'1. one ` alone\n2. run `{command}`',      # each line a block
-                     f'| ` | b |\n| `{command}` | x |', f'## One ` alone\nRun `{command}`.'):
+                     f'| ` | b |\n| `{command}` | x |', f'## One ` alone\nRun `{command}`.',
+                     f'| a ` b | `{command}` |', f'one ` alone\n***\nrun `{command}`', f'one ` alone\n> run `{command}`',
+                     f'> one ` alone\n>\n> run `{command}`', f'> - one ` alone\n> - run `{command}`',
+                     f'a \\\\`{command}`', '> ```bash\n> safari-browser \\\n>   exec x\n> ```'):
             with self.subTest(text=text):
                 self.assertEqual(subcommands(text), ['exec'])
         self.assertEqual(subcommands('One line `safari-browser\nopen <url>` and prose about safari-browser exec.'), ['open'])
 
-    # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
     def test_a_command_that_goes_on_after_a_backslash_is_found(self):
         self.assertEqual(subcommands('```bash\nsafari-browser \\\n    pdf-cache \\\n  get --url x\nsafari-browser open\n```\n'),
                          ['pdf-cache get', 'open'])
@@ -138,16 +139,24 @@ SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
 
 def subcommands(markdown):
     """Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose."""
-    blocks, prose = split_code(markdown)
-    parts = ['']                    # backticks pair up inside one paragraph, list item, table row or heading
+    lines, depth = [], 0
+    for line in markdown.splitlines():                          # the lines of a quotation without `>`
+        mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
+        lines += [''] * (mark.count('>') != depth) + [line[len(mark):]]
+        depth = mark.count('>')
+    blocks, prose = split_code('\n'.join(lines))
+    parts = ['']        # backticks pair up inside one paragraph, list item, cell of a table or heading
     for line in prose.splitlines():
-        if re.match(r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t])', line):
+        if re.match(r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)', line):
             parts.append('')
         parts[-1] += line + '\n'
-        if re.match(r'[ \t]*#{1,6}[ \t]', line):
+        if re.match(r'[ \t]*\|', line):
+            parts[-1:] = re.split(r'(?<!\\)\|', line)
+        if re.match(r'[ \t]*(#{1,6}[ \t]|\|)', line):
             parts.append('')
     # A backtick after a backslash is only a character, and in a code block a backslash joins the next line.
-    spans = [span for part in parts for _, span in re.findall(r'(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)', part, re.S)]
+    code_span = r'(?<![`\\])(?:\\\\)*(`+)(?!`)(.+?)(?<!`)\1(?!`)'
+    spans = [span for part in parts for _, span in re.findall(code_span, part, re.S)]
     code = [block.replace('\\\n', '') for block in blocks] + [span.replace('\n', ' ') for span in spans]
     return re.findall(rf'safari-browser ({SUBCOMMAND})', re.sub(r'[ \t]+', ' ', '\n'.join(code)))
 
