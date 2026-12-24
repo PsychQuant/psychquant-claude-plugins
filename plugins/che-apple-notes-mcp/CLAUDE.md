@@ -17,7 +17,7 @@ macOS Apple Notes MCP plugin. Wraps the [CheAppleNotesMCP](https://github.com/Ps
 | Sharing | `get_share_metadata`, `prepare_share_note`, `prepare_share_folder` | SQLite read / Notes.app UI |
 | Undo/Redo | `undo`, `redo`, `undo_history` | AS write + in-memory stack |
 
-MCP namespace: `mcp__che-apple-notes-mcp__<tool>`.
+MCP namespace: `mcp__plugin_che-apple-notes-mcp_notes__<tool>`.
 
 ### Skills
 

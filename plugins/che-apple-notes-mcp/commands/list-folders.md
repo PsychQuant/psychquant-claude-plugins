@@ -2,7 +2,7 @@
 name: list-folders
 description: List all Apple Notes folders grouped by account
 allowed-tools:
-  - mcp__che-apple-notes-mcp__list_folders
+  - mcp__plugin_che-apple-notes-mcp_notes__list_folders
 ---
 
 # List Folders

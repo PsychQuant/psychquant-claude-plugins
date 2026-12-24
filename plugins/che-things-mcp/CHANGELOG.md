@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SessionStart hook says that the server is registered with Claude Code only when `claude mcp add` succeeded. When it failed, the hook shows the reason and the command to register by hand (#186).
 - On a first installation the SessionStart hook installs the version that the wrapper wants and records it. It installed the latest release without a record, and the wrapper then downloaded the binary again (#193).
 - The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
+- The `task-management` skill loads. Its file did not have the name `SKILL.md` (#217).
+- The skill and the commands pre-approve the tools under the names that the server of this plugin has. No rule matched, so Claude Code asked for each tool. It still asks before a tool that changes, moves, completes, cancels or deletes something, empties the Trash or sets the auth token (#217).
 
 ## [1.7.2] - 2026-12-24
 
