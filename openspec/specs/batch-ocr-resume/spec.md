@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-221-resume-takes-the-folder'. Update Purpose after archive.
+`/batch-ocr-resume` runs the pages again that failed in an earlier run of `/batch-ocr`, and `/batch-ocr-status` says how a run went. This spec says what the two commands get from the user and what happens with it.
 
 ## Requirements
 
