@@ -117,6 +117,7 @@ class PackagingTests(unittest.TestCase):
                      f'| ` | b |\n| `{command}` | x |', f'## One ` alone\nRun `{command}`.',
                      f'| a ` b | `{command}` |', f'one ` alone\n***\nrun `{command}`', f'one ` alone\n> run `{command}`',
                      f'> one ` alone\n>\n> run `{command}`', f'> - one ` alone\n> - run `{command}`',
+                     '> run `safari-browser\nexec x`', '- ```bash\n  safari-browser exec x\n  ```', f'```x``` one, `{command}`',
                      f'a \\\\`{command}`', '> ```bash\n> safari-browser \\\n>   exec x\n> ```'):
             with self.subTest(text=text):
                 self.assertEqual(subcommands(text), ['exec'])
@@ -142,7 +143,7 @@ def subcommands(markdown):
     lines, depth = [], 0
     for line in markdown.splitlines():                          # the lines of a quotation without `>`
         mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
-        lines += [''] * (mark.count('>') != depth) + [line[len(mark):]]
+        lines += [''] * (mark.count('>') > depth) + [line[len(mark):]]
         depth = mark.count('>')
     blocks, prose = split_code('\n'.join(lines))
     parts = ['']        # backticks pair up inside one paragraph, list item, cell of a table or heading
@@ -174,7 +175,7 @@ def split_code(markdown):
     for line in markdown.splitlines():
         stripped = line.strip()
         if current is None:
-            match = re.match(r'^(`{3,}|~{3,})', stripped)
+            match = re.match(r'^(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})', stripped)
             if match:
                 current, fence = [], match.group(1)
             prose.append('' if match else line)
