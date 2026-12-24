@@ -26,7 +26,9 @@ usage_error() {
 INPUT_DIR=""
 ENGINE="${BATCH_OCR_ENGINE:-auto}"
 DPI="${BATCH_OCR_DPI:-}"
-SESSION_ID="${BATCH_OCR_SESSION_ID:-$(date +%Y%m%d-%H%M%S)}"
+START="$(date +%Y%m%d-%H%M%S)"
+SESSION_ID="${BATCH_OCR_SESSION_ID:-$START}"
+SESSION_CHOSEN="${BATCH_OCR_SESSION_ID:-}"      # empty: the name is the time of the start
 OPTIONS=()
 
 while (( $# > 0 )); do
@@ -36,7 +38,7 @@ while (( $# > 0 )); do
             case "$1" in
                 --engine) ENGINE="$2" ;;
                 --dpi) DPI="$2" ;;
-                --session) SESSION_ID="$2" ;;
+                --session) SESSION_ID="$2" SESSION_CHOSEN=yes ;;
                 *) OPTIONS+=("$1" "$2") ;;
             esac
             shift 2
@@ -90,10 +92,15 @@ MESSAGE
 fi
 
 # --- Session -----------------------------------------------------------------
-SESSION_DIR="${INPUT_DIR}/.batch-ocr/${SESSION_ID}"
-LOG="${SESSION_DIR}/log"
-[[ ! -e "$SESSION_DIR" ]] || usage_error "Error: there is a session '$SESSION_ID' in this folder. Use another name"
-{ mkdir -p "$INPUT_DIR/.batch-ocr" && mkdir "$SESSION_DIR"; } || usage_error "Error: cannot make '$SESSION_DIR'"
+mkdir -p "$INPUT_DIR/.batch-ocr" || usage_error "Error: cannot make '$INPUT_DIR/.batch-ocr'"
+number=1
+until SESSION_DIR="$INPUT_DIR/.batch-ocr/$SESSION_ID"; reason="$(mkdir "$SESSION_DIR" 2>&1)"; do
+    [[ -e "$SESSION_DIR" || -L "$SESSION_DIR" ]] || usage_error "Error: cannot make '$SESSION_DIR' ($reason)"
+    [[ -z "$SESSION_CHOSEN" ]] || usage_error "Error: there is a session '$SESSION_ID' in this folder. Use another name"
+    number=$((number + 1))                      # another run started in the same second
+    SESSION_ID="$START-$number"
+done
+LOG="$SESSION_DIR/log"
 
 log() {
     printf '[%s] %s\n' "$(date +'%Y-%m-%dT%H:%M:%S%z')" "$*" | tee -a "$LOG"
@@ -118,7 +125,7 @@ check_older_text() {
     fi
 }
 
-# Reads one PDF. Status 1: it has no text yet.
+# Reads one PDF. Status 1: it has no text yet. `mv` would replace a symbolic link, so it is looked for before and after.
 read_pdf() {
     local pdf="$1" name final out output status engine note="" texts
     name="${pdf##*/}"
@@ -150,6 +157,10 @@ read_pdf() {
     if [[ -s "$final" ]]; then
         log "KEPT: $name.pdf — $name.md was written during this run. The text of bestocr is in ${texts[0]}"
         return 0
+    fi
+    if [[ -L "$final" ]]; then
+        log "FAIL: $name.pdf — $name.md is a symbolic link to a file that is empty or not there, made during this run. The text is in ${texts[0]}"
+        return 1
     fi
     if ! mv -f "${texts[0]}" "$final" 2>>"$LOG"; then
         log "FAIL: $name.pdf — cannot write $final. The text is in ${texts[0]}"

@@ -1,4 +1,4 @@
-"""batch-ocr reads every PDF of a folder with bestOCR (#228), and leaves every other file alone (#231, #232). bestocr is
+"""batch-ocr reads every PDF of a folder with bestOCR (#228), and leaves every other file alone (#231, #232, #236). bestocr is
 a fake, and nothing is sent anywhere.
 
 Run: python3 tests/batch-ocr/test_batch_ocr.py
@@ -40,6 +40,7 @@ if [[ -e "$FAKES/text" ]]; then cat "$FAKES/text"; else echo "text of $name"; fi
 printf '{\n  "condition" : {\n  },\n  "engineID" : "%s",\n  "pages" : []\n}' \
   "$(cat "$FAKES/engine" 2>/dev/null || echo vision)" > "$out/$name.meta.json"
 [[ -e "$FAKES/meanwhile" ]] && cp "$FAKES/meanwhile" "${input%.pdf}.md"
+[[ -e "$FAKES/link" ]] && ln -s "$(cat "$FAKES/link")" "${input%.pdf}.md"
 [[ -e "$FAKES/repeats" ]] && echo '  ⚠ repetition guard tripped on at least one page — inspect the output'
 exit 0
 '''
@@ -159,6 +160,23 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertEqual([str(one.relative_to(self.pdfs)) for one in self.pdfs.rglob('*') if one.is_file()
                           and one.suffix != '.pdf'], ['.batch-ocr/old/text/a/a.md'])
         self.assertEqual(old.read_text(), 'kept')
+
+    # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / runs in the same second
+    def test_runs_in_the_same_second_get_their_own_session(self):
+        (self.fakes / 'date').write_text("""#!/bin/bash
+case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; esac
+""")
+        (self.fakes / 'date').chmod(0o755)
+        for _ in range(3):
+            result = self.ocr(BATCH_OCR_SESSION_ID='')
+            self.assertEqual((result.returncode, result.stderr), (0, ''))
+        names = ['20260507-143012', '20260507-143012-2', '20260507-143012-3']
+        self.assertEqual(sorted(os.listdir(self.pdfs / '.batch-ocr')), names)
+        self.assertIn(f'Session {names[2]} ended', (self.pdfs / '.batch-ocr' / names[2] / 'log').read_text())
+        for result in (self.ocr(BATCH_OCR_SESSION_ID=names[0]), self.ocr(f'--session {names[0]}', BATCH_OCR_SESSION_ID='')):
+            self.assertEqual(result.returncode, 2)                              # the person chose this name
+            self.assertIn(names[0], result.stderr)
+        self.assertEqual(sorted(os.listdir(self.pdfs / '.batch-ocr')), names)
 
     # spectra-scenario: batch-ocr-resume / bestocr cannot run / not installed, and not able to start
     def test_without_bestocr_nothing_starts(self):
@@ -292,6 +310,24 @@ class BatchOcrTestCase(unittest.TestCase):
         self.assertTrue((self.pdfs / 'a.md').is_symlink() and (self.pdfs / 'b.md').is_symlink())
         self.assertFalse((self.root / 'not-there.md').exists())
 
+    # spectra-scenario: batch-ocr-resume / Files of the user and of an older version / a symbolic link that comes during the run
+    def test_a_symbolic_link_that_was_made_during_the_run_stays(self):
+        (self.pdfs / 'b.pdf').unlink()
+        (self.root / 'empty.md').touch()
+        for number, target in enumerate(('not-there.md', 'empty.md')):
+            with self.subTest(target=target):
+                (self.fakes / 'calls').unlink(missing_ok=True)
+                (self.fakes / 'link').write_text(str(self.root / target))
+                result = self.ocr(BATCH_OCR_SESSION_ID=f'link-{number}')
+                self.assertEqual((result.returncode, self.calls()), (1, ['a']))
+                text = self.pdfs / f'.batch-ocr/link-{number}/text/a/a.md'
+                self.assertRegex(result.stdout, rf'FAIL: a\.pdf .*a\.md is a symbolic link.*{re.escape(str(text))}')
+                self.assertEqual(text.read_text(), 'text of a\n')
+                self.assertEqual(os.readlink(self.pdfs / 'a.md'), str(self.root / target))
+                (self.pdfs / 'a.md').unlink()
+        self.assertFalse((self.root / 'not-there.md').exists())
+        self.assertEqual((self.root / 'empty.md').read_text(), '')
+
     # spectra-scenario: batch-ocr-resume / Files of the user and of an older version / a text that lacks pages
     def test_a_text_of_an_older_version_that_lacks_pages_is_named(self):
         pages = self.pdfs / 'a'
@@ -381,6 +417,16 @@ class BatchOcrTestCase(unittest.TestCase):
             self.assertRegex(line, rf'^(?:{kind.pattern})')
         for text in re.findall(r'\blog "([^"]*)', (PLUGIN / 'scripts/batch-ocr.sh').read_text()):   # also what this run lacks
             self.assertRegex(text.replace('  $pdf', '  /a.pdf'), rf'^(?:{kind.pattern})')
+
+    # spectra-scenario: batch-ocr-resume / A person asks how a session went / the newest session
+    def test_the_status_command_takes_the_newest_session_by_its_time(self):
+        self.ocr(BATCH_OCR_HOST='other-mac:1')
+        first = (self.pdfs / '.batch-ocr/one/log').read_text().splitlines()[0]
+        self.assertRegex(first, r'^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\] ')   # also when a note comes first
+        text = command_file('batch-ocr-status')
+        for part in ('`<directory-of-pdfs>/.batch-ocr/*/log`', '第一行', '時間最晚的那一個', '不看 session 的名稱'):
+            self.assertIn(part, text)
+        self.assertNotIn('名稱最大', text)
 
     # spectra-scenario: batch-ocr-resume / A person asks how a session went / options that the texts show
     def test_the_texts_show_only_options_that_the_script_takes(self):
