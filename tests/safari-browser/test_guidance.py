@@ -393,7 +393,8 @@ class SavingFilesGuidanceTests(unittest.TestCase):
         self.assertEqual(commands, ['safari-browser wait --jitter cauchy',
                                     'safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000'])
         self.assertMentions(text, 'v2.7.0', '2 to 60 seconds', '--scale', '`--timeout` does not apply',
-                            '--allow-long-wait', 'Do not use `--seed`', 'stop and tell the user')
+                            '--allow-long-wait', 'Do not use `--seed`', 'stop and tell the user',
+                            'older version refuses `--jitter`', 'use a fixed `safari-browser wait 5000`')
         self.assertIn('safari-browser wait --jitter cauchy', self.section('Wait'))
         for old in ('random.random', 'sleep $(', 'anti-bot', 'detect bots', 'human-like'):
             self.assertNotIn(old, self.body.lower())
