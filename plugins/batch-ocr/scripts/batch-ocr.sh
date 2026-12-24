@@ -92,6 +92,8 @@ MESSAGE
 fi
 
 # --- Session -----------------------------------------------------------------
+[[ ! -L "$INPUT_DIR/.batch-ocr" ]] ||
+    usage_error "Error: '$INPUT_DIR/.batch-ocr' is a symbolic link, so the log and the texts would go to another folder. Move the link to another place, then run this again"
 mkdir -p "$INPUT_DIR/.batch-ocr" || usage_error "Error: cannot make '$INPUT_DIR/.batch-ocr'"
 number=1
 until SESSION_DIR="$INPUT_DIR/.batch-ocr/$SESSION_ID"; reason="$(mkdir "$SESSION_DIR" 2>&1)"; do

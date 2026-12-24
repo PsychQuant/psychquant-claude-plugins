@@ -13,9 +13,13 @@ On failure: the reason on standard error, exit status 1, and no file changed.
 """
 import json
 import os
+import stat
 import sys
 import tempfile
 
+# Ask macOS whether a file can be deleted or replaced, and whether files can be taken out of a folder: _DELETE_OK and _RMFILE_OK of
+# <sys/unistd.h>. A file can be locked, and a folder can allow new files only.
+DELETE, TAKE_OUT = (1 << 12, 1 << 14) if sys.platform == 'darwin' else (os.F_OK, os.F_OK)
 STATUSES = ('no_actionable_messages', 'pending_review')
 
 
@@ -56,11 +60,20 @@ def check(pending, offset):
             if os.path.islink(path):
                 path = os.path.join(os.path.dirname(path), os.readlink(path))
         folder = os.path.dirname(path) or '.'
-        fits = (not os.path.islink(path) and os.path.basename(path) not in ('', '.', '..')
-                and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK))
-        if os.path.exists(path):
-            fits = (os.path.isfile(path) and not os.path.islink(path)
-                    and (os.access(path, os.W_OK) if setting == 'offset_file' else fits))    # `write` replaces it
+        fits = (os.path.basename(path) not in ('', '.', '..')
+                and os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK)
+                and (setting == 'offset_file' or os.access(folder, TAKE_OUT)))      # `write` puts a new file in place of the old one
+        try:
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                fits = False
+            elif setting == 'offset_file':
+                fits = os.access(path, os.W_OK)
+            else:
+                fits = fits and os.access(path, DELETE)
+        except FileNotFoundError:
+            pass
+        except OSError:                                     # such as a name that is too long
+            fits = False
         fail_unless(fits, f'{setting}（{name}）不是可以寫入的檔案，或它的資料夾不存在、不能寫入')
     waiting(pending)
 

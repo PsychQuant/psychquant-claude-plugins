@@ -22,6 +22,7 @@ allowed-tools: Read, Glob
 "${CLAUDE_PLUGIN_ROOT}/scripts/batch-ocr.sh" $ARGUMENTS
 ```
 
+- 結束碼 2 是參數、資料夾或 session 不能用,什麼都還沒做。把 script 說的原因告訴使用者。
 - 結束碼 3 是沒有可用的 `bestocr`,什麼都還沒做。把 script 印出的安裝方式給使用者看,由使用者決定要不要裝。
 - PDF 很多時會跑很久,在背景執行。用 `/batch-ocr-status <directory-of-pdfs>` 看進度。
 - 有失敗的 PDF 時,用 `/batch-ocr-resume <directory-of-pdfs>` 再跑一次。

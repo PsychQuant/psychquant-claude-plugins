@@ -15,7 +15,19 @@ allowed-tools: Read, Glob
 /batch-ocr-status /path/to/pdfs 20260507-143012  # 指定 session
 ```
 
-每個 session 的記錄都在 PDF 資料夾裡。使用者沒有給資料夾時,先問是哪一個。沒有給 session-id 時,用最近開始的那一個:
+每個 session 的記錄都在 PDF 資料夾裡。使用者沒有給資料夾時,先問是哪一個。
+
+讀記錄之前先找捷徑,它會讓你讀到資料夾外面的檔案。資料夾寫成完整的路徑(不用 `~`、`$HOME`),用單引號包住(路徑裡的 `'` 寫成 `'\''`):
+
+```bash
+find '<directory-of-pdfs>/.batch-ocr' -maxdepth 2 -type l
+```
+
+- 沒有印出東西:照下面做。說找不到 `.batch-ocr` 時,這個資料夾還沒有執行過
+- 印出 `.batch-ocr` 本身時停下,不讀裡面的任何檔案。告訴使用者它是捷徑,`batch-ocr.sh` 也不會用它,要先移走
+- 印出某個 session 的資料夾或它的 `log` 時,不讀那一個,並告訴使用者。使用者指定的就是它時停下
+
+沒有給 session-id 時,用最近開始的那一個:
 
 1. 用 Glob 找 `<directory-of-pdfs>/.batch-ocr/*/log`
 2. 每個 `log` 只讀第一行,行首是開始的時間

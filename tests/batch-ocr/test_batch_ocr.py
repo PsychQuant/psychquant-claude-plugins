@@ -1,5 +1,5 @@
-"""batch-ocr reads every PDF of a folder with bestOCR (#228), and leaves every other file alone (#231, #232, #236). bestocr is
-a fake, and nothing is sent anywhere.
+"""batch-ocr reads every PDF of a folder with bestOCR (#228), and leaves every other file alone (#231, #232, #236, #240).
+bestocr is a fake, and nothing is sent anywhere.
 
 Run: python3 tests/batch-ocr/test_batch_ocr.py
 """
@@ -143,8 +143,10 @@ class BatchOcrTestCase(unittest.TestCase):
         old = self.pdfs / '.batch-ocr/old/text/a/a.md'
         old.parent.mkdir(parents=True)
         old.write_text('kept')
+        (self.root / 'elsewhere').mkdir()
+        (self.pdfs / '.batch-ocr/linked').symlink_to(self.root / 'elsewhere')
         for how in ('option', 'variable'):
-            for name in ('../x', 'run.1', 'a b', 'old'):
+            for name in ('../x', 'run.1', 'a b', 'old', 'linked'):
                 with self.subTest(name=name, how=how):
                     result = (self.ocr(f'--session {shlex.quote(name)}') if how == 'option'
                               else self.ocr(BATCH_OCR_SESSION_ID=name))
@@ -152,14 +154,33 @@ class BatchOcrTestCase(unittest.TestCase):
                     self.assertIn(name, result.stderr)
         (self.pdfs / '.batch-ocr').chmod(0o555)
         self.addCleanup((self.pdfs / '.batch-ocr').chmod, 0o755)
-        result = self.ocr()
+        result = self.ocr(BATCH_OCR_SESSION_ID='one')
         self.assertEqual(result.returncode, 2)
-        self.assertRegex(result.stderr, 'cannot make .*/.batch-ocr/')
+        self.assertRegex(result.stderr, r'cannot make .*/\.batch-ocr/one')
         self.assertEqual(self.calls(), [])
         self.assertEqual(sorted(os.listdir(self.pdfs)), ['.batch-ocr', 'a.pdf', 'b.pdf'])
         self.assertEqual([str(one.relative_to(self.pdfs)) for one in self.pdfs.rglob('*') if one.is_file()
                           and one.suffix != '.pdf'], ['.batch-ocr/old/text/a/a.md'])
         self.assertEqual(old.read_text(), 'kept')
+        self.assertEqual(os.listdir(self.root / 'elsewhere'), [])
+
+    # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / a symbolic link in place of .batch-ocr
+    def test_a_symbolic_link_in_place_of_the_folder_of_the_sessions_stops_the_script(self):
+        (self.root / 'elsewhere').mkdir()
+        link = self.pdfs / '.batch-ocr'
+        for target in ('elsewhere', 'not-there', 'my pdfs/.batch-ocr'):
+            link.symlink_to(self.root / target)
+            for command in ('batch-ocr', 'batch-ocr-resume'):
+                for name in ('one', ''):
+                    with self.subTest(target=target, command=command, name=name):
+                        result = self.run_command(command, shlex.quote(str(self.pdfs)), BATCH_OCR_SESSION_ID=name)
+                        self.assertEqual((result.returncode, self.calls()), (2, []))
+                        self.assertRegex(result.stderr, r"'.*/my pdfs/\.batch-ocr' is a symbolic link")
+            self.assertEqual(os.readlink(link), str(self.root / target))
+            link.unlink()
+        self.assertEqual(sorted(os.listdir(self.pdfs)), ['a.pdf', 'b.pdf'])
+        self.assertEqual(os.listdir(self.root / 'elsewhere'), [])
+        self.assertFalse((self.root / 'not-there').exists())
 
     # spectra-scenario: batch-ocr-resume / A person reads a folder of PDFs / runs in the same second
     def test_runs_in_the_same_second_get_their_own_session(self):
@@ -400,7 +421,7 @@ case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; e
                 self.assertIn('使用者沒有給資料夾時,先問是哪一個', text)
                 self.assertNotRegex(text, r'(?<!<directory-of-pdfs>/)\.batch-ocr/<')
         for name in ('batch-ocr', 'batch-ocr-resume'):
-            for part in ('把資料夾寫成完整的路徑', '用單引號包成一個參數'):
+            for part in ('把資料夾寫成完整的路徑', '用單引號包成一個參數', '結束碼 2 是參數、資料夾或 session 不能用', '把 script 說的原因告訴使用者'):
                 self.assertIn(part, command_file(name))
         self.assertNotIn('session-id', command_file('batch-ocr-resume').split('\n---\n')[0])
 
@@ -427,6 +448,31 @@ case "$1" in +%Y%m%d-%H%M%S) echo 20260507-143012 ;; *) exec /bin/date "$@" ;; e
         for part in ('`<directory-of-pdfs>/.batch-ocr/*/log`', '第一行', '時間最晚的那一個', '不看 session 的名稱', '時間相同時,用名稱後面編號最大的'):
             self.assertIn(part, text)
         self.assertNotIn('名稱最大', text)
+
+    # spectra-scenario: batch-ocr-resume / A person asks how a session went / symbolic links
+    def test_the_status_command_looks_for_symbolic_links(self):
+        text = command_file('batch-ocr-status')
+        line, = re.findall(r'^```bash\n(.*)\n```$', text, re.M)
+        place = "'<directory-of-pdfs>/"
+        self.assertIn(place, line)
+        look = lambda: subprocess.run(['/bin/bash', '-c', line.replace(place, shlex.quote(str(self.pdfs))[:-1] + '/')],
+                                      capture_output=True, text=True).stdout.splitlines()
+        self.assertEqual(look(), [])                                    # nothing ran here yet
+        self.ocr()
+        self.ocr()
+        self.assertEqual(look(), [])
+        sessions = self.pdfs / '.batch-ocr'
+        (sessions / 'one/log').rename(self.root / 'log')
+        (sessions / 'one/log').symlink_to(self.root / 'log')
+        (sessions / 'linked').symlink_to(sessions / 'two')
+        self.assertEqual(sorted(look()), [f'{sessions}/linked', f'{sessions}/one/log'])
+        sessions.rename(self.root / 'elsewhere')
+        sessions.symlink_to(self.root / 'elsewhere')
+        self.assertEqual(look(), [str(sessions)])
+        self.assertLess(text.index(line), text.index('用 Glob 找'))
+        for part in ('沒有印出東西:照下面做', '說找不到 `.batch-ocr` 時,這個資料夾還沒有執行過', '印出 `.batch-ocr` 本身時停下', '告訴使用者它是捷徑',
+                     '印出某個 session 的資料夾或它的 `log` 時,不讀那一個,並告訴使用者', '使用者指定的就是它時停下'):
+            self.assertIn(part, text)
 
     # spectra-scenario: batch-ocr-resume / A person asks how a session went / options that the texts show
     def test_the_texts_show_only_options_that_the_script_takes(self):

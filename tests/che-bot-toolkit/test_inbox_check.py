@@ -1,5 +1,5 @@
 """Behavior tests for plugins/che-bot-toolkit: the SessionStart hook and the scripts (#208, #213, #215, #218, #219, #225, #227, #229,
-#238).
+#238, #241, #242).
 
 Everything runs as a real process in a throwaway project that uses the bot inbox. Nothing goes to Telegram and no token is
 read: `curl`, `security`, `claude`, `osascript` and `launchctl` are fakes that only write down how they were called. The scripts
@@ -249,6 +249,81 @@ class Daemon(BotInboxTestCase):
         self.assertEqual(self.run_hook(**given), '')
         self.assertIn('2 個待審核項目', self.run_hook())
 
+    def held(self, program):
+        """A check that waits for the answer of one program, and the file that ends the waiting when it is deleted."""
+        hold = self.root / f'{program} waits'
+        fake = (self.system if program in OF_THE_SYSTEM else self.tools) / program
+        first, rest = fake.read_text().split('\n', 1)
+        fake.write_text(f'{first}\nif [ "$HOLD" = "{hold}" ]; then touch "$HOLD"; n=0; '
+                        f'while [ -e "$HOLD" ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n + 1)); done; fi\n{rest}')
+        ended, alive = os.pipe()
+        os.dup2(alive, 20)                                              # not a number that the script uses
+        os.close(alive)
+        check = subprocess.Popen(['/bin/bash', str(self.scripts / DAEMON), str(self.project)], stdin=subprocess.DEVNULL, cwd=self.root,
+                                 env={'PATH': f'{self.tools}:{os.environ["PATH"]}', 'HOME': str(self.root), 'HOLD': str(hold)}, pass_fds=(20,))
+        os.close(20)
+        self.addCleanup(os.close, ended)
+        self.addCleanup(os.read, ended, 1)                              # ends with the last program that the check started
+        self.addCleanup(check.wait)
+        self.addCleanup(hold.unlink, missing_ok=True)
+        while not hold.exists():
+            self.assertIsNone(check.poll())
+            time.sleep(0.02)
+        return check, hold
+
+    # spectra-scenario: bot-inbox-background-check / Two checks start / one check of a project at a time
+    def test_one_check_of_a_project_at_a_time(self):
+        asked, offset = self.root / 'request', self.project / 'my offset'
+        other = self.root / 'other' / self.project.name
+        shutil.copytree(self.project, other)
+        (self.root / 'link').symlink_to(self.project)
+        first, hold = self.held('claude')
+        asked.unlink()
+        for path in (self.project, self.root / 'link', *filter(os.path.exists, [str(self.project).swapcase()])):
+            self.run_script(DAEMON, str(path))
+            self.assertIn('這個專案的另一次檢查正在執行，跳過', self.log().splitlines()[-1])
+        self.assertFalse(asked.exists() or offset.exists())
+        self.run_script(DAEMON, str(other))                             # another project with the same name
+        self.assertEqual((other / 'my offset').read_text(), '50\n')
+        hold.unlink()
+        self.assertEqual((first.wait(60), offset.read_text()), (0, '50\n'))
+        self.run_daemon()
+        self.assertEqual(self.requested(), 51)
+
+    # spectra-scenario: bot-inbox-background-check / Two checks start / a check that is killed
+    def test_a_check_that_is_killed(self):
+        for program in ('security', 'curl', 'claude', 'osascript'):
+            with self.subTest(program=program):
+                self.answer(review(NEW))                                # so that it shows a notification
+                (self.project / 'my offset').unlink(missing_ok=True)
+                check, hold = self.held(program)
+                check.kill()
+                check.wait(60)
+                self.answer('{"status": "no_actionable_messages"}')
+                (self.root / 'request').unlink(missing_ok=True)
+                self.run_daemon()
+                self.assertTrue(hold.exists() and (self.root / 'request').exists())         # the program still waits
+                self.assertEqual((self.project / 'my offset').read_text(), '50\n')
+
+    # spectra-scenario: bot-inbox-background-check / Two checks start / place of the lock
+    def test_place_of_the_lock(self):
+        folder = self.root / 'Library/Application Support/bot-inbox'
+        self.run_daemon()
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        folder.chmod(0o755)
+        self.run_daemon()
+        lock, = folder.iterdir()
+        self.assertRegex(lock.name, r'^[0-9a-f]{64}\.lock$')
+        self.assertEqual((folder.stat().st_mode & 0o777, lock.stat().st_size), (0o700, 0))
+        self.assertNotIn('/tmp', (PLUGIN / 'scripts' / DAEMON).read_text(encoding='utf-8'))        # where an older version left one
+        (self.root / 'request').unlink()
+        (self.root / 'a file').write_text('')
+        result = subprocess.run(['/bin/bash', str(self.scripts / DAEMON), str(self.project)], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                env={'PATH': f'{self.tools}:{os.environ["PATH"]}', 'HOME': str(self.root / 'a file')}, timeout=60)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('/a file', result.stderr)
+        self.assertFalse((self.root / 'request').exists())
+
     # spectra-scenario: bot-inbox-background-check / The background check finds items / second check before the review
     def test_second_check_before_the_review(self):
         self.answer(review(NEW))
@@ -272,13 +347,13 @@ class Daemon(BotInboxTestCase):
         (self.project / 'folder').mkdir()
         self.tool('program', '', self.project)
         links = {'loop': 'loop', 'there': 'and back', 'and back': 'there', 'to a slash': 'x.json/', 'to a dot': 'x.json/.', 'to nowhere': 'missing/../x.json',
-                 'to a program': 'program/x.json', 'to a folder': 'folder',
+                 'to a program': 'program/x.json', 'to a folder': 'folder', 'to a long name': 'a' * 256,
                  **{f'{n} of 33': f'{n + 1} of 33' for n in range(1, 33)}, '33 of 33': 'my file'}       # macOS follows 32
         (self.project / 'my file').write_text('')
         for name, target in links.items():
             (self.project / name).symlink_to(target)
         for setting in ('pending_file', 'offset_file'):
-            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json', 'program/x.json',
+            for name in ('missing/x.json', 'locked/x.json', 'folder', '', 'x.json/', 'x.json/.', 'missing/../x.json', 'program/x.json', 'a' * 256, '王' * 256,
                          *(link for link in links if not link.endswith('of 33')), '1 of 33'):
                 with self.subTest(setting=setting, name=name):
                     (self.project / '.bot-inbox-daemon.log').unlink(missing_ok=True)
@@ -297,6 +372,41 @@ class Daemon(BotInboxTestCase):
         self.updates(update(60))
         self.run_daemon()
         self.assertEqual(json.loads((self.project / 'one more').read_text(encoding='utf-8'))['items'], [NEW])
+
+    # spectra-scenario: bot-inbox-background-check / The background check finds items / a file that is locked
+    @unittest.skipUnless(sys.platform == 'darwin', 'other systems lock a file in another way')
+    def test_a_file_that_is_locked(self):
+        file = self.project / 'locked file'
+        for how in ('chflags uchg', 'chflags uappnd', 'chmod +a "everyone deny delete,write"'):
+            for setting in ('pending_file', 'offset_file'):
+                with self.subTest(setting=setting, how=how):
+                    file.write_text('')
+                    self.config(telegram_group_id=-5, github_repo='o/r', **{setting: file.name})
+                    subprocess.run(['/bin/sh', '-c', f'{how} "$1"', 'sh', file], check=True)
+                    try:
+                        self.run_daemon(code=1)
+                    finally:
+                        subprocess.run(['/bin/sh', '-c', 'chflags 0 "$1"; chmod -N "$1"', 'sh', file], check=True)
+                    self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
+                    self.assertIn(f'{setting}（locked file）', self.log().splitlines()[-2])
+                    self.run_daemon()
+                    for name in ('request', 'prompt'):
+                        (self.root / name).unlink()
+        folder = self.project / 'locked folder'
+        folder.mkdir()
+        self.config(telegram_group_id=-5, github_repo='o/r', pending_file='locked folder/x.json')
+        for how in ('chflags uappnd', 'chmod +a "everyone deny delete_child"'):
+            with self.subTest(how=how):
+                subprocess.run(['/bin/sh', '-c', f'{how} "$1"', 'sh', folder], check=True)
+                try:
+                    self.run_daemon(code=1)
+                finally:
+                    subprocess.run(['/bin/sh', '-c', 'chflags 0 "$1"; chmod -N "$1"', 'sh', folder], check=True)
+                self.assertFalse((self.root / 'request').exists() or (self.root / 'prompt').exists())
+                self.assertIn('pending_file（locked folder/x.json）', self.log().splitlines()[-2])
+                self.run_daemon()
+                for name in ('request', 'prompt'):
+                    (self.root / name).unlink()
 
     # spectra-scenario: bot-inbox-background-check / The background check finds items / items that cannot be read
     def test_items_that_cannot_be_read(self):
@@ -417,7 +527,6 @@ class Daemon(BotInboxTestCase):
         self.assertNotIn('mcp__', self.asked())
         self.assertNotIn('touch RAN', self.asked())
         self.assertNotIn('@', (self.root / 'given').read_text(encoding='utf-8'))        # Claude Code would add the file
-        self.assertIn('CLAUDE_CODE_DISABLE_FILE_MENTIONS=1\n', (self.root / 'env').read_text())
         given = {'user_id': 8, 'name': 'Al 王', 'reply_to': None}
         self.assertEqual(json.loads((self.root / 'given').read_text(encoding='utf-8')), [
             {**given, 'message_id': 50, 'text': 'it\'s $(touch RAN)\n"x" ? @/etc/hosts', 'reply_to': '哪一種？ @~/x'}, {**given, 'message_id': 53, 'text': 'photo'}])
@@ -428,7 +537,8 @@ class Daemon(BotInboxTestCase):
         self.run_daemon()
         self.assertEqual((self.root / 'flags').read_text().splitlines(), [
             '--tools', '', '--disallowedTools', '*', '--strict-mcp-config', '--permission-mode', 'dontAsk',
-            '--settings', '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}',
+            '--settings', '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", '
+            '"CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}',
             '--no-session-persistence', '--output-format', 'text', '--max-turns', '30'])
 
     # spectra-scenario: bot-inbox-background-check / The background check asks Telegram / programs with the same name
@@ -635,6 +745,9 @@ class Registered(BotInboxTestCase):
     # spectra-scenario: bot-inbox-session-check / A session starts / the skill that the hook names
     def test_the_skill_that_the_hook_names(self):
         self.assertIn('請執行 inbox-pipeline skill', self.run_hook())
+        self.assertIn('請執行 inbox-pipeline skill', self.said_after(2.5 * HOUR, 'my offset'))
+        self.two_items('.bot-inbox-pending.json')
+        self.assertIn('請執行 inbox-pipeline skill，從 Step 0 開始', self.run_hook())
         self.assertIn('\nname: inbox-pipeline\n', (PLUGIN / 'skills/inbox-pipeline/SKILL.md').read_text())
 
 

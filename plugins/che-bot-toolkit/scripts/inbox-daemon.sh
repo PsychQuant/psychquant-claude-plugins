@@ -49,21 +49,27 @@ fi
 # 成員列表（JSON 字串）
 MEMBERS_JSON=$(python3 -I -X utf8 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1], "rb")).get("members", [])))' "$CONFIG_FILE" 2>/dev/null || echo "[]")
 
-# Lock file（用專案名避免衝突）
-PROJECT_SLUG=$(basename -- "$PROJECT_DIR" | LC_ALL=en_US.UTF-8 tr '[:upper:]' '[:lower:]' | LC_ALL=C tr ' ' '-')
-LOCK_FILE="/tmp/bot-inbox-daemon-${PROJECT_SLUG}.lock"
-
-# 防止重複執行
-if [ -f "$LOCK_FILE" ]; then
-  PID=$(cat "$LOCK_FILE" 2>/dev/null || echo "")
-  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
-    echo "$(date): 另一個 daemon 正在執行 (PID $PID)，跳過" >> "$LOG_FILE"
-    exit 0
-  fi
-  rm -f "$LOCK_FILE"
+# 同一個專案一次只檢查一個。檔案放在只有使用者能寫的資料夾，名稱是專案完整路徑的雜湊：路徑由系統給，不看是用哪種寫法進來的。
+# 鎖由系統管理，這支程式不論怎麼結束都會放掉，所以檔案不必刪，也不看它舊不舊。較早的版本留在共用暫存資料夾的不看、不刪（#241）
+# 子程式會繼承這個鎖。被強制結束的只有這支程式時，它們還會拿著，之後的檢查就會跳過；所以會等別人回應的那幾個都用 9>&- 關掉它
+LOCK_FOLDER="$HOME/Library/Application Support/bot-inbox"
+(umask 077; mkdir -p -- "$LOCK_FOLDER")
+chmod -- 700 "$LOCK_FOLDER"
+LOCK_NAME=$(python3 -I -c 'import hashlib, os; print(hashlib.sha256(os.getcwdb()).hexdigest())')
+exec 9>>"$LOCK_FOLDER/$LOCK_NAME.lock"
+LOCKED=0
+python3 -I -c '
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(3)' || LOCKED=$?
+if [ "$LOCKED" = 3 ]; then
+  echo "$(date): 這個專案的另一次檢查正在執行，跳過" >> "$LOG_FILE"
+  exit 0
+elif [ "$LOCKED" != 0 ]; then
+  exit 1
 fi
-echo $$ > "$LOCK_FILE"
-trap 'rm -f "$LOCK_FILE"' EXIT
 
 # log 會附上群組訊息的內容，所以和待審檔一樣只有擁有者能讀，launchd 或較早的版本建的也是（#229）
 touch -- "$LOG_FILE"
@@ -135,7 +141,7 @@ get_updates() {
     /usr/bin/curl -q -sS --max-time 60 -K -
 }
 
-if ! UPDATES=$(get_updates 2>>"$LOG_FILE") ||
+if ! UPDATES=$(exec 9>&-; get_updates 2>>"$LOG_FILE") ||
    ! UPDATES=$(printf '%s\n' "$UPDATES" | python3 -I -X utf8 "$ANSWER_SCRIPT" messages "$TELEGRAM_GROUP_ID" "$BOT_USER_ID" 2>>"$LOG_FILE"); then
   echo "$(date): 沒有拿到訊息，留到下次" >> "$LOG_FILE"
   exit 1
@@ -193,13 +199,13 @@ PROMPT
 
 # 訊息是別人寫的，所以這個 session 一個工具也沒有，與使用者的設定、預設的權限模式無關（#225）。
 # --tools 管內建的工具；--disallowedTools "*" 管全部，MCP 也算；--strict-mcp-config 讓設定裡的 MCP server 不啟動。
-# CLAUDE_CODE_DISABLE_FILE_MENTIONS：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉。
 # disableAllHooks 與 --no-session-persistence：使用者的 hook 看不到這些訊息，磁碟上也不留這個 session 的紀錄（#238）。
-# auto memory 與 git 狀態不載入，也不把訊息寫進 auto memory；放在 --settings 是因為專案設定的 env 蓋得過這裡的環境變數。
+# env：文字裡的「@路徑」不用工具就會帶入檔案內容，所以關掉；auto memory 與 git 狀態不載入，也不把訊息寫進 auto memory。
+# 放在 --settings 是因為使用者與專案設定的 env 蓋得過這裡的環境變數（#242）。
 # 組織設的 hook 關不掉，所以 BOT_INBOX_DAEMON 照樣讓這個 session 的 SessionStart hook 不說話（#213）
-RESULT=$(printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 claude -p "$PROMPT" \
+RESULT=$(exec 9>&-; printf '%s\n' "$MESSAGES" | BOT_INBOX_DAEMON=1 claude -p "$PROMPT" \
   --tools "" --disallowedTools "*" --strict-mcp-config --permission-mode dontAsk \
-  --settings '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}' \
+  --settings '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"}}' \
   --no-session-persistence --output-format text --max-turns 30 2>>"$LOG_FILE" || true)
 
 # 檢查結果
@@ -232,6 +238,6 @@ case "$STATUS" in
     # macOS 通知
     PROJECT_NAME=$(basename "$PROJECT_DIR")
     osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Bot Inbox" subtitle (item 2 of argv)' -e 'end run' \
-      "有 $ITEM_COUNT 個來自 Telegram 的待審核項目" "$PROJECT_NAME — 開啟 Claude Code 審核" 2>/dev/null || true
+      "有 $ITEM_COUNT 個來自 Telegram 的待審核項目" "$PROJECT_NAME — 開啟 Claude Code 審核" 2>/dev/null 9>&- || true
     ;;
 esac
