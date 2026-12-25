@@ -11,16 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-25
+
 ### Changed
 
-- The skill lets Claude use nine tools without a question: those that read the documentation, `db_list_tables` and `db_info`. Claude Code now asks before the other five. It allowed every tool of the server, also `db_execute`, which can delete tables (#226).
+- The skill lets Claude use nine tools without a question: those that read the documentation, `db_list_tables` and `db_info`. Claude Code now asks before the other five. It allowed every tool of the server, also `db_execute`, which can delete tables (#226). The five are `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. This is in Manual mode; in auto mode a classifier decides.
+- **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those five tools. Allow the ones that a run needs, for example with `--allowedTools "mcp__plugin_che-duckdb-mcp_duckdb__db_connect,mcp__plugin_che-duckdb-mcp_duckdb__db_query"`, or under `permissions.allow` in your settings.
 
 ### Fixed
 
-- The wrapper names the release of the binary it installs, v2.3.0. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
+- The wrapper names the release of the binary it installs, v2.3.0. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190). The binary is still CheDuckDBMCP 2.3.0; where the wrong version was recorded, it is downloaded once more.
 - The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
 - Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
 - The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
+- The wrapper and the SessionStart hook take the latest version only from an address on github.com. A network that sends the request to another host could name a version that does not exist (#209).
 
 ## [2.3.1] - 2026-12-24
 

@@ -1,7 +1,7 @@
 {
   "name": "mcp-tcc",
-  "version": "0.1.2",
-  "description": "MCP 開發時的 macOS TCC 授權：診斷「授權卡住」（Not authorized to send Apple events、Calendar access denied、對話框不彈出），並把 Info.plist、entitlements、可行動的授權錯誤訊息做進 Swift MCP。做法取自 che-ical-mcp，補上 Apple Events。",
+  "version": "0.2.0",
+  "description": "MCP 開發時的 macOS TCC 授權：診斷「授權卡住」（Not authorized to send Apple events、Calendar access denied、Accessibility 或 Full Disk Access 未授權、對話框不彈出），量出 macOS 檢查的是哪個程序，並把 Info.plist、entitlements、可行動的授權錯誤訊息做進 Swift MCP。涵蓋 EventKit、Apple Events、Accessibility 與 Full Disk Access；後兩項只涵蓋該授權給哪一個程序。做法取自 che-ical-mcp。",
   "author": {
     "name": "Che Cheng"
   },
@@ -12,6 +12,9 @@
     "authorization",
     "apple-events",
     "eventkit",
+    "accessibility",
+    "full-disk-access",
+    "responsible-process",
     "entitlements",
     "codesign"
   ]
