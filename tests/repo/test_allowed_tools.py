@@ -37,7 +37,7 @@ REVIEWED = {
         'dialog list', 'documents', 'downloads', 'drag', 'errors', 'fill', 'find', 'focus', 'forward', 'get',
         'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
         'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
-    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" *': 'takes one path, and only marks build output there for Dropbox',
+    '"${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" preview *': 'takes one path, and only reads and prints',
     '"${CLAUDE_PLUGIN_ROOT}/scripts/responsible-process.swift" *': 'takes process numbers only, and only reads and prints',
     'defaults read com.apple.dt.Xcode IDEProvisioningTeams': FIXED,
     'security find-identity -v -p codesigning': FIXED,
