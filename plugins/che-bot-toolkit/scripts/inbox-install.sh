@@ -289,7 +289,7 @@ install() {
     unload "$PLIST_NAME" || exit 1
   fi
 
-  # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）。用二進位格式：XML 會把名稱裡的 CR 讀成 LF，也放不下其他控制字元（#252）
+  # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）。用二進位格式：plistlib 寫 XML 時會把名稱裡的 CR 換成 LF，也不收大部分的控制字元（#252）
   mkdir -p "$(dirname "$PLIST_PATH")"
   # 專案路徑只放在 WorkingDirectory：同一台 Mac 的其他帳號列得出程式的參數。「.」就是那個資料夾；
   # 沒有參數時，腳本會先看環境變數 CLAUDE_PROJECT_DIR（#245）

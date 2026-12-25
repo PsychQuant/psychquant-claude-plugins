@@ -785,13 +785,14 @@ esac""")
 
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / names that XML cannot hold
     def test_names_that_xml_cannot_hold(self):
-        for odd in ('a\rb', 'a\r\nb', 'a\x1b\x01\x7fb'):                # read back as a line break, or refused
-            with self.subTest(odd=odd):
+        for odd, name in (('a\rb', 'a\rb1'), ('a\r\nb', 'a\r\nb1'), ('a\x1b\x01\x7fb', 'a\x1b\x01\x7fb1'),       # read back as a line break, or refused
+                          ('a\rc', 'plain')):                            # not the project, only the log and the folder of claude
+            with self.subTest(odd=odd, name=name):
                 tools = self.root / odd
                 tools.mkdir()
                 claude = next(self.root.glob('*/claude')).rename(tools / 'claude')
                 path = f'{self.tools}:{claude.parent}:/usr/bin:/bin:/usr/sbin:/sbin'
-                self.project = self.project.rename(self.root / f'{odd}1')
+                self.project = self.project.rename(self.root / name)
                 self.label = self.label_of(self.project)
                 self.config(telegram_group_id=-5, github_repo='o/r', log_file=f'{odd}.log')
                 self.install(PATH=path)
