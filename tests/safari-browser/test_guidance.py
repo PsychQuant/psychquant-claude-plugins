@@ -73,8 +73,6 @@ class PackagingTests(unittest.TestCase):
         self.assertLessEqual(len(description), 200)
         self.assertIn('Safari', description)
         self.assertIn('Google Forms', description)
-        self.assertIn('Bash(safari-browser:*)', front)
-        self.assertIn('Bash(safari-browser *)', front)
         self.assertEqual(re.findall(r'^## (.*)$', body, re.M),
                          ['When to use', 'Preconditions', 'Steps', 'Error handling', 'Verification', 'Gotchas'])
         for section in re.split(r'^## .*$', body, flags=re.M)[1:]:
@@ -84,15 +82,58 @@ class PackagingTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.11.1')
+        self.assertEqual(plugin['version'], '2.13.1')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
 
-    def test_main_skill_does_not_expand_automatic_tool_grants(self):
-        front = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('---', 2)[1]
-        permissions = re.findall(r'^  - (Bash\(.*\))$', front, re.M)
-        self.assertEqual(permissions, ['Bash(safari-browser:*)', 'Bash(safari-browser *)'])
+    # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
+    def test_each_subcommand_has_a_rule_or_is_asked_for(self):
+        asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
+                'daemon', 'mcp'}
+        skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
+        granted, used = {}, {}
+        for skill, (front, body) in skills.items():
+            rules = [line for line in re.findall(r'^  - (.*)$', front, re.M) if 'Bash' in line]
+            for rule in rules:
+                self.assertRegex(rule, rf'^Bash\(safari-browser (?:{SUBCOMMAND}) \*\)$', skill)
+            granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
+            self.assertEqual(granted[skill] & (asks | {'pdf-cache'}), set(), skill)
+            used[skill] = set(subcommands(body)) - asks
+        for skill in skills:
+            with self.subTest(skill=skill):
+                if skill == 'safari-browser':                           # it may have rules for more than it shows
+                    self.assertEqual({one for one in used[skill] if not {one, one.split()[0]} & granted[skill]}, set())
+                else:                                                   # a playbook has a rule for each step, and no other
+                    self.assertEqual(granted[skill], used[skill])
+
+    def test_a_stray_backtick_does_not_hide_a_command(self):
+        command = 'safari-browser exec x'
+        for before in ('```bash\necho "`"\n```\n', '~~~\n`\n~~~\n', 'A \\` in the text.\n', 'One ` alone.\n\n'):
+            for form in ('`%s`', 'Use ``%s`` here', '- run `%s`', '| `%s` | x |'):
+                with self.subTest(before=before, form=form):
+                    self.assertEqual(subcommands(before + form % command), ['exec'])
+        for text in (f'- one ` alone\n- run `{command}`', f'1. one ` alone\n2. run `{command}`',      # each line a block
+                     f'| ` | b |\n| `{command}` | x |', f'## One ` alone\nRun `{command}`.',
+                     f'| a ` b | `{command}` |', f'one ` alone\n***\nrun `{command}`', f'one ` alone\n> run `{command}`',
+                     f'> one ` alone\n>\n> run `{command}`', f'> - one ` alone\n> - run `{command}`',
+                     '> run `safari-browser\nexec x`', '- ```bash\n  safari-browser exec x\n  ```', f'```x``` one, `{command}`',
+                     f'a \\\\`{command}`', f'a \\``{command}`', '> run `safari-browser\nexec x and\n> more` text',
+                     '> ```bash\n> safari-browser \\\n>   exec x\n> ```',
+                     *(f'{before}\none ` alone\n> run `{command}`' for before in (         # only a paragraph goes on without `>`
+                         '> ## Title', '> ```\n> x\n> ```', '> ~~~\n> x\n> ~~~', '> ***', '> | a |\n> |---|', '> ```\n> x',
+                         '> - ## T', '> Title\n> ===', '>     code', '> <!-- x -->', '> a | b\n> --|--', '> [x]: y')),
+                     '> ```x``` run `safari-browser\nexec x`\n> more', '> | x\nrun `safari-browser\n> exec x`',
+                     '> ```x``` run\nthen `safari-browser\n> exec x` more'):
+            with self.subTest(text=text):
+                self.assertEqual(subcommands(text), ['exec'])
+        self.assertEqual(subcommands('One line `safari-browser\nopen <url>` and prose about safari-browser exec.'), ['open'])
+
+    def test_a_command_that_goes_on_after_a_backslash_is_found(self):
+        self.assertEqual(subcommands('```bash\nsafari-browser \\\n    pdf-cache \\\n  get --url x\nsafari-browser open\n```\n'),
+                         ['pdf-cache get', 'open'])
+        self.assertEqual(subcommands('```bash\nsafari-browser\\\n\t exec x\n```\n'), ['exec'])
+        self.assertEqual(subcommands('```bash\nwhich safari-browser\nopen x\n```\n'), [])
 
     def test_reference_links_resolve(self):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'
@@ -165,17 +206,62 @@ class PlaudUploadClaimsTests(unittest.TestCase):
         self.assertEqual(example, self.description)
 
 
+SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
+NEW_BLOCK = r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)'          # a line that starts one
+# A backslash and what it escapes, the backticks around a code span and its text, or backticks without a partner.
+CODE_SPAN = r'\\[^\n]|(`+)(?!`)(.+?)(?<!`)\1(?!`)|`+'
+
+
+def subcommands(markdown):
+    """Every `safari-browser <word>` in a code block or between backticks is a command. The rest is prose.
+    A line without `>` behind a quotation goes on with its last paragraph, but not with a heading, a table, code and so
+    on. Both ways are read, and a command that one of them shows counts: no list of such lines would be complete."""
+    found = read_commands(markdown, True)
+    return found + [command for command in read_commands(markdown, False) if command not in found]
+
+
+def read_commands(markdown, joined):
+    lines, depth = [], 0
+    for line in markdown.splitlines():                          # the lines of a quotation without `>`
+        mark = re.match(r'[ \t]*(?:>[ \t]?)*', line)[0] if line.lstrip().startswith('>') else ''
+        goes_on = (joined and not mark and lines and lines[-1].strip()
+                   and not re.match(NEW_BLOCK + r'|[ \t]*(```|~~~)', line))
+        level = depth if goes_on else mark.count('>')           # a paragraph goes on without its `>`
+        lines += [''] * (level > depth) + [line[len(mark):]]
+        depth = level
+    blocks, prose = split_code('\n'.join(lines))
+    parts = ['']        # backticks pair up inside one paragraph, list item, cell of a table or heading
+    for line in prose.splitlines():
+        if re.match(NEW_BLOCK, line):
+            parts.append('')
+        parts[-1] += line + '\n'
+        if re.match(r'[ \t]*\|', line):
+            parts[-1:] = re.split(r'(?<!\\)\|', line)
+        if re.match(r'[ \t]*(#{1,6}[ \t]|\|)', line):
+            parts.append('')
+    spans = [span for part in parts for _, span in re.findall(CODE_SPAN, part, re.S)]
+    # in a code block a backslash joins the next line
+    code = [block.replace('\\\n', '') for block in blocks] + [span.replace('\n', ' ') for span in spans]
+    return re.findall(rf'safari-browser ({SUBCOMMAND})', re.sub(r'[ \t]+', ' ', '\n'.join(code)))
+
+
 def code_blocks(markdown):
+    return split_code(markdown)[0]
+
+
+def split_code(markdown):
     """Fenced blocks of any info string, paired line by line. A fence may be indented
     (under a list item) and use backticks or tildes; it closes on a line holding only a
-    run of the same character at least as long. An unclosed block runs to the end."""
-    blocks, current, fence = [], None, None
+    run of the same character at least as long. An unclosed block runs to the end.
+    Returns the blocks, and the rest of the text with an empty line for each of them."""
+    blocks, prose, current, fence = [], [], None, None
     for line in markdown.splitlines():
         stripped = line.strip()
         if current is None:
-            match = re.match(r'^(`{3,}|~{3,})', stripped)
+            match = re.match(r'^(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})', stripped)
             if match:
                 current, fence = [], match.group(1)
+            prose.append('' if match else line)
         elif stripped and set(stripped) == {fence[0]} and len(stripped) >= len(fence):
             blocks.append('\n'.join(current))
             current = None
@@ -183,7 +269,7 @@ def code_blocks(markdown):
             current.append(line)
     if current is not None:
         blocks.append('\n'.join(current))
-    return blocks
+    return blocks, '\n'.join(prose)
 
 
 TYPED_TEXT = re.compile(

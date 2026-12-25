@@ -6,7 +6,7 @@ description: |
   "install on device", or wants to test changes on a physical device.
   Handles xcodegen → xcodebuild → install → launch automatically.
 allowed-tools:
-  - Bash
+  - Bash(xcrun xctrace list devices)
   - Read
   - Glob
   - AskUserQuestion

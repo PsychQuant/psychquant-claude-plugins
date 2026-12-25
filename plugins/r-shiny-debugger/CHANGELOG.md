@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-19
+
+### Fixed
+- `/connect-cloud-logs` Path B：`agent-browser network` 單獨執行會以 `Missing arguments for: network` 失敗（0.29.1 與 0.45.1 都是），改為 `agent-browser network requests`。
+
 ## [1.3.0] - 2026-06-23
 
 ### Added

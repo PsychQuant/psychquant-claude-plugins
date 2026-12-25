@@ -29,3 +29,6 @@ __pycache__/
 
 # IDD tree-lock (idd-tree-lock.sh #183) — per-machine session state, not tracked
 .claude/.idd/tree-lock
+
+# IDD config — per-machine; the CI gate refuses a tracked one (#172)
+.claude/.idd/local.json

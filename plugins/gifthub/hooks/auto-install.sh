@@ -32,8 +32,13 @@ fi
 # Do the release build + install
 swift build -c release -q 2>/dev/null
 if [ $? -eq 0 ]; then
-  cp .build/release/gfh "$HOME/bin/gfh"
-  echo "gfh auto-installed to ~/bin/gfh"
+  # Copy to a new file, then rename: writing into a gfh that is running makes macOS kill the next one (#171)
+  if NEW=$(mktemp "$HOME/bin/gfh.XXXXXX") && cp .build/release/gfh "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$HOME/bin/gfh"; then
+    echo "gfh auto-installed to ~/bin/gfh"
+  else
+    [ -n "$NEW" ] && rm -f "$NEW"
+    echo "gfh install failed — ~/bin/gfh was not changed"
+  fi
 else
   echo "gfh release build failed — skipping auto-install"
 fi

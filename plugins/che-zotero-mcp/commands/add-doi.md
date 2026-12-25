@@ -3,9 +3,8 @@ name: add-doi
 description: Add a paper to Zotero by DOI
 argument-hint: <DOI>
 allowed-tools:
-  - mcp__che-zotero-mcp__zotero_add_item_by_doi
-  - mcp__che-zotero-mcp__zotero_get_collections
-  - mcp__che-zotero-mcp__zotero_add_to_collection
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_add_item_by_doi
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_get_collections
 ---
 
 # Add Paper by DOI

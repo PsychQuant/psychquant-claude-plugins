@@ -34,7 +34,7 @@ argument-hint: [公司名，如 QEF_DESIGN]
 | 登入持久 | ✅ 真實 Safari，cookie 天然持久，登一次永久 | ⚠️ 需 `state save/load`（見下方「auth 設定」） |
 | 干擾 | 用到 Safari 視窗（`--url` lock 控） | 不干擾（但 instance 模型 fragile） |
 | 平台 | macOS only | 跨平台 |
-| 看 network | ❌ | ✅ `agent-browser network` |
+| 看 network | ❌ | ✅ `agent-browser network requests` |
 
 **預設走 Path A。** 只有要看 network request timing（診斷某個 API/DB call 慢）才用 Path B。
 
@@ -157,7 +157,7 @@ agent-browser --state ~/.agent-browser-posit-auth.json snapshot -i
 
 ```bash
 # Path B 獨有：看 network（lag = 慢 XHR / DB call）
-agent-browser --state ~/.agent-browser-posit-auth.json network
+agent-browser --state ~/.agent-browser-posit-auth.json network requests
 ```
 
 找耗時最長的 request — 那常是 lag 的真兇（慢 query、慢 OpenAI call、慢 Supabase round-trip）。

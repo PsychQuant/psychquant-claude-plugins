@@ -2,7 +2,7 @@
 name: today
 description: Show today's tasks from Things 3
 allowed-tools:
-  - mcp__che-things-mcp__get_today
+  - mcp__plugin_che-things-mcp_things__get_today
 ---
 
 # Today's Tasks

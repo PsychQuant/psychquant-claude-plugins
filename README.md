@@ -151,11 +151,11 @@ macOS 原生行事曆與提醒事項整合，使用 EventKit 框架。
 ### plugin / MCP / CLI 開發工具 → 已遷出
 
 `plugin-tools`、`mcp-tools`、`cli-tools`、`doc-tools` 於 2026-07-30 遷至獨立
-marketplace **[che-plugin-devtools](https://github.com/PsychQuant/che-plugin-devtools)**，
+marketplace **[che-plugin-devtools](https://github.com/PsychQuantAgent/che-plugin-devtools)**，
 並整併為兩個 plugin：
 
 ```bash
-/plugin marketplace add PsychQuant/che-plugin-devtools
+/plugin marketplace add PsychQuantAgent/che-plugin-devtools
 /plugin install devtools@che-plugin-devtools       # plugin + MCP + CLI 發布管道（24 skills）
 /plugin install doc-guardian@che-plugin-devtools   # 文件紀律守門（4 skills + 3 hooks）
 ```
@@ -205,6 +205,7 @@ Claude Code + OpenAI 文檔查詢助手。整合兩個 Auto-triggered Skills，�
 | Plugin | New home |
 |--------|----------|
 | `perspective-writer` | Standalone marketplace [PsychQuant/perspective-writer](https://github.com/PsychQuant/perspective-writer)（2026-07-18 抽出，#116）。安裝：`claude plugin marketplace add PsychQuant/perspective-writer` + `claude plugin install perspective-writer@perspective-writer` |
+| `che-latex-mcp` | [PsychQuant/macdoc marketplace](https://github.com/PsychQuant/macdoc)（2026-12 移出，PsychQuant/macdoc#258）。既有安裝者依序執行：`claude plugin uninstall che-latex-mcp@psychquant-claude-plugins`、`claude plugin install che-latex-mcp@macdoc`。還沒加過這個 marketplace 時，先執行 `claude plugin marketplace add PsychQuant/macdoc` |
 
 ## License
 

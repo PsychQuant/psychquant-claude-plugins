@@ -46,8 +46,11 @@
 git clone https://github.com/PsychQuant/che-duckdb-mcp.git
 cd che-duckdb-mcp
 swift build -c release
-cp .build/release/CheDuckDBMCP ~/bin/
+mkdir -p ~/bin
+cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMCP.new ~/bin/CheDuckDBMCP
 ```
+
+先複製成新檔再換上，不要直接覆寫 `~/bin/CheDuckDBMCP`：舊版還在執行時就地覆寫，macOS 會終止之後從這個檔案啟動的 server。
 
 然後再 `/plugin install` 即可（wrapper 會偵測到 `~/bin/CheDuckDBMCP` 已存在）。
 

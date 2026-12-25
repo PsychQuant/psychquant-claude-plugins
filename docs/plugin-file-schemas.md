@@ -314,8 +314,8 @@ description: 說明（Claude 用此判斷何時自動觸發）
 argument-hint: <required> [optional]
 allowed-tools:
   - Read
-  - Bash(git:*)
-  - mcp__server__*
+  - Bash(git status *)
+  - mcp__plugin_my-plugin_server__get_items
 disable-model-invocation: true
 user-invocable: true
 context: fork
@@ -333,12 +333,32 @@ model: haiku
 | `name` | 目錄名 | 顯示名稱，也是 `/skill-name` |
 | `description` | 第一段 | Claude 自動觸發的依據 |
 | `argument-hint` | — | autocomplete 提示 |
-| `allowed-tools` | — | 允許的工具（不需 permission） |
+| `allowed-tools` | — | 不跳出詢問就能用的工具；沒列到的照常詢問。`Bash` 與寫檔的規則見下面兩節 |
 | `disable-model-invocation` | false | true = 只能用戶手動觸發 |
 | `user-invocable` | true | false = 不出現在 `/` 選單 |
 | `context` | — | `fork` = 在 subagent 中執行 |
 | `agent` | general-purpose | context: fork 時使用哪個 agent |
 | `model` | — | 指定模型 |
+
+### `allowed-tools` 的 `Bash` 規則
+
+- 只預先放行查得出不會執行任意程式、也不會把檔案寫到任意位置的指令。plugin 自己的 script 也一樣看它的參數：能結束別的程式、連到指定的主機或寫到別處的，就不預先放行。不寫 `Bash`、`Bash(*)`、直譯器與套件管理器（`python3 *`、`npm *`）、`sed *`、`sort *`、`cp *`、`ln *`。
+- 一條規則只寫一個指令。`Bash(ls:*, cat:*)` 比對不到任何指令。
+- 規則要與 skill 寫的指令逐字相符，引號也算：指令是 `"${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" …`，規則就寫 `Bash("${CLAUDE_PLUGIN_ROOT}/scripts/x.sh" *)`。
+- `*` 放在子指令後面：`Bash(git status *)`，不是 `Bash(git *)`。
+- 新的規則要加進 `tests/repo/test_allowed_tools.py` 的清單並寫明理由，不在清單裡的規則測試會失敗。
+
+### `allowed-tools` 的寫檔工具
+
+- 不寫沒有路徑的 `Write`、`Edit`、`MultiEdit`、`NotebookEdit`：`Write` 連專案以外的檔案都不詢問就寫，`Write(*)` 可以寫專案裡的任何檔案。拿掉之後 Claude Code 照常詢問，不會變成不能寫。
+- 真的需要時用 `Edit(路徑)`，它涵蓋每一種寫檔工具；`Write(路徑)` 沒有作用。`Edit(out/**)` 從目前的目錄算起，`Edit(~/…)` 從家目錄，`Edit(//…)` 是絕對路徑；一個斜線的 `Edit(/…)` 不是，不要用。路徑裡要有資料夾：只寫檔名的 `Edit(config.json)` 會比對到每一層的同名檔案。
+- 這種規則要加進 `tests/repo/test_allowed_tools.py` 的 `REVIEWED_WRITES` 並寫明理由，否則測試會失敗。測試只收寫出資料夾或檔案名稱的路徑，最後可以接 `/**`、`/*` 或 `/*.png` 這種寫法。
+
+### `allowed-tools` 的 MCP 工具
+
+- plugin 自己的 server 提供的工具叫 `mcp__plugin_<plugin>_<server>__<tool>`，`<server>` 是 `.mcp.json` 裡的名稱。其他寫法比對不到，也沒有錯誤訊息。
+- 只預先放行讀取、顯示或新增資料的工具，一個一個列出。會覆寫、移動、完成、刪除或復原既有資料、寫檔或上傳、公開、傳送、改金鑰或設定的工具都不放行，也不用 `*`，讓 Claude Code 詢問使用者。唯一的例外是 `telegram-bot` 的 `get_updates`：它讀訊息，同時讓 Telegram 把 `offset` 之前的當作已讀。
+- `tests/repo/test_skills.py` 檢查這兩條：要放行的工具先看過它在 server 的程式裡做什麼，再加進那裡的 `REVIEWED`。它也檢查 `skills/` 底下每個資料夾都有 `SKILL.md`（大小寫要相符；其他檔名 Claude Code 不會載入）。用到別的 plugin 的 server 時，在那裡的 `USES` 加上。
 
 ### 變數替換
 
