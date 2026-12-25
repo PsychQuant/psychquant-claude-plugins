@@ -38,13 +38,13 @@ The plugin SHALL have no hook. The program `dropbox-ignore` SHALL set an attribu
 ---
 ### Requirement: The preview shows what a mark would do
 
-`preview` SHALL take one folder, or none for the current one, and SHALL list each path below it that has one of these names, in groups:
+`preview` SHALL take one folder, or none for the current one, and SHALL list it and each path below it that has one of these names, in groups:
 
-- *usually made again by a tool*: the folders `node_modules`, `.build`, `.next`, `.nuxt`, `.cache`, `__pycache__`, `.venv`, `.tox`, `.gradle`, `.dart_tool`, `.pub-cache`, and the files that end with `.profraw` or `.profdata`
-- *might be the only copy*: the folders `.git`, `.swiftpm`, `dist`, `target`, `Pods`, `venv`, `xcuserdata`, the folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, and `build` when `package.json` or `CMakeLists.txt` is beside it. Each one SHALL have the reason beside it, and the group SHALL say that it is not selected
-- *already marked*: a path of either group that has one of the two attributes, with the attributes that it has. It is not in the other two groups
+- *usually made again by a tool*: the folders `node_modules`, `.build`, `.next`, `.nuxt`, `.cache`, `__pycache__`, `.venv`, `.tox`, `.gradle`, `.dart_tool`, `.pub-cache`, and the files that end with `.profraw` or `.profdata` and have no second name (hard link)
+- *might be the only copy*: the folders `.git`, `.swiftpm`, `dist`, `target`, `Pods`, `venv`, `xcuserdata`, the folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, `build` when `package.json` or `CMakeLists.txt` is beside it, and a path of the first group that is inside one of these. Each one SHALL have the reason beside it, and the group SHALL say that it is not selected
+- *already marked*: a path of either group that has one of the two attributes, with the attributes that it has. It is not in the other two groups. Each folder around the given one that is marked is here too
 
-The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, and SHALL NOT follow a link. A folder that it cannot read SHALL be named. Every path SHALL be on one line, in a form that a shell reads as that path.
+The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, except the given folder, and SHALL NOT follow a link. A folder that it cannot read to the end, also because a path in it is too long, SHALL be named. Every path SHALL be on one line, in a form that a shell reads as that path, whatever characters are in it: other people choose names in a shared folder, and the line ends up in a shell.
 
 #### Scenario: A project has paths of both kinds
 
@@ -53,9 +53,9 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 
 ##### Example: the groups
 
-- **GIVEN** a project with one path of every name in the lists above, a `build` folder without a file beside it, a link named `node_modules`, and a link that ends with `.profraw`
+- **GIVEN** a project with one path of every name in the lists above, a `build` folder without a file beside it, a link named `node_modules`, a link and a hard link that end with `.profraw`, and a file `x.profraw.bak`
 - **WHEN** the preview runs
-- **THEN** every name is in its group, the lone `build` and the two links are in none, and no path inside a listed one is there
+- **THEN** every name is in its group, the lone `build`, the links and `x.profraw.bak` are in none, and no path inside a listed one is there
 
 ##### Example: a path that is marked
 
@@ -65,15 +65,33 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 
 ##### Example: names that a shell changes
 
-- **GIVEN** folders `node_modules` below folders whose names have a space, a single quotation mark, `$(…)`, and a line break
-- **WHEN** a shell reads each listed path
-- **THEN** it gets the path of the folder
+- **GIVEN** folders `node_modules` below folders whose names have a space, a single quotation mark, `$(…)`, a line break, an escape character, and a single quotation mark before a combining character
+- **WHEN** zsh, bash and sh read the listed paths, and the commands that `mark` prints to undo it
+- **THEN** each reads exactly the paths of these folders, and nothing in a name runs
+
+##### Example: random names
+
+- **GIVEN** 300 folders `node_modules` below folders with random names, from quotation marks, characters that a shell knows, control characters, and characters that join with the one before or after them, with a fixed seed
+- **WHEN** the same is done
+- **THEN** the result is the same
 
 ##### Example: a folder that cannot be read
 
-- **GIVEN** a folder without the right to read it
+- **GIVEN** a folder without the right to read it, and one that can be read but not entered
 - **WHEN** the preview runs
-- **THEN** it names that folder, lists the others, and exits with 1
+- **THEN** it names both, lists the others, and exits with 1
+
+##### Example: a path that is too long
+
+- **GIVEN** folders in each other whose path is longer than macOS accepts
+- **WHEN** the preview runs
+- **THEN** it names the last folder that it can name, and exits with 1
+
+##### Example: the folder itself
+
+- **GIVEN** a `node_modules`, a `dist` with `a/node_modules` in it, and the same with a mark on `dist`
+- **WHEN** the preview gets `node_modules`, `dist`, or `dist/a`
+- **THEN** the given folder is in its group; the inner `node_modules` might be the only copy, and `mark` does not take it without the flag; with the mark, each preview has `dist` among the marked ones
 
 #### Scenario: The folder is not in Dropbox
 
@@ -89,7 +107,7 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 ---
 ### Requirement: A mark is set only on the paths in the arguments
 
-`mark` SHALL set one attribute on each path in its arguments and on no other path. It SHALL check all of them first, and when one fails SHALL name each one that fails, mark none, and exit with 1. A path fails when it does not exist, is a link, is not in the Dropbox folder after links are resolved, does not have a name of the lists of `preview`, or is of the group *might be the only copy* and the first argument after `mark` is not `--only-copy-ok`. A path that has the attribute SHALL keep the value that it has. When an attribute cannot be set, the program SHALL go on with the other paths, name that one, and exit with 1.
+`mark` SHALL set one attribute on each path in its arguments and on no other path. It SHALL check all of them first, and when one fails SHALL name each one that fails, mark none, and exit with 1. A path fails when it does not exist, is not a full path without links as the preview writes it, is not in the Dropbox folder, is not one that `preview` lists, or is of the group *might be the only copy* and the first argument after `mark` is not `--only-copy-ok`. A path that has the attribute SHALL keep the value that it has. When an attribute cannot be set, the program SHALL go on with the other paths, name that one, and exit with 1.
 
 After it, `mark` SHALL print the paths that it marked and how to undo that.
 
@@ -117,9 +135,9 @@ After it, `mark` SHALL print the paths that it marked and how to undo that.
 
 ##### Example: paths that fail
 
-- **GIVEN** a `node_modules` that can be marked, and beside it one of: `.git`, `dist` or `App.xcodeproj` without the flag, a folder `src`, the Dropbox folder itself, a `node_modules` outside, a link to a `node_modules`, a `node_modules` that is reached through a link to a folder outside, and a path that does not exist
-- **WHEN** `mark` gets both
-- **THEN** it exits with 1, names the one that fails, and neither has an attribute
+- **GIVEN** a `node_modules` that can be marked, and beside it one of: `.git`, `dist` or `App.xcodeproj` without the flag, a `node_modules` inside `.git`, a folder `src`, a hard link that ends with `.profraw`, the Dropbox folder itself, a `node_modules` outside, a link to a `node_modules`, also with a slash at the end, a `node_modules` that is reached through a link to a folder in or outside of Dropbox, a relative path, one with `..` or two slashes, and a path that does not exist
+- **WHEN** `mark` gets both, and when it gets all of them at once
+- **THEN** it exits with 1, names each one that fails, and none has an attribute
 
 ##### Example: the user agreed to the only copy
 
@@ -136,7 +154,7 @@ After it, `mark` SHALL print the paths that it marked and how to undo that.
 ---
 ### Requirement: The attribute is the one of the help page
 
-Below `~/Library/CloudStorage/Dropbox`, where Dropbox runs on File Provider, `mark` SHALL set `com.apple.fileprovider.ignore#P`, and in another Dropbox folder `com.dropbox.ignored`. A link from `~/Dropbox` to the folder in `CloudStorage` counts as the latter's place. To undo a mark, the program and the command SHALL name both attributes, as the help page does for File Provider. When a path in `CloudStorage` has only `com.dropbox.ignored`, the preview SHALL say that it is not known whether that has an effect.
+Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, and below the folder that a link `~/Library/CloudStorage/Dropbox` leads to, `mark` SHALL set `com.apple.fileprovider.ignore#P`, and in another Dropbox folder `com.dropbox.ignored`. A link from `~/Dropbox` to the folder in `CloudStorage` counts as the latter's place. To undo a mark, the program and the command SHALL name both attributes, as the help page does for File Provider. When a path in `CloudStorage` has only `com.dropbox.ignored`, the preview SHALL say that it is not known whether that has an effect.
 
 #### Scenario: Dropbox is in one of its two places
 
@@ -145,9 +163,9 @@ Below `~/Library/CloudStorage/Dropbox`, where Dropbox runs on File Provider, `ma
 
 ##### Example: both places
 
-- **GIVEN** a home folder with a folder `Dropbox`, one with `Library/CloudStorage/Dropbox`, and one where `Dropbox` is a link to that
+- **GIVEN** a home folder with a folder `Dropbox`, one with `Library/CloudStorage/Dropbox`, one where `Dropbox` is a link to that, one where that is a link to a folder elsewhere, and one where `Dropbox` is a link to `Library/CloudStorage/Dropbox-Personal`
 - **WHEN** `mark` gets a `node_modules` in each
-- **THEN** the first has only `com.dropbox.ignored`, the other two only `com.apple.fileprovider.ignore#P`
+- **THEN** the first has only `com.dropbox.ignored`, the others only `com.apple.fileprovider.ignore#P`
 
 ##### Example: an old mark on File Provider
 
@@ -158,14 +176,14 @@ Below `~/Library/CloudStorage/Dropbox`, where Dropbox runs on File Provider, `ma
 ---
 ### Requirement: The command asks before it marks
 
-`/dropbox-ignore` SHALL show the user the preview, what a mark does and how to undo it, and SHALL run `mark` only after the user agreed, with the paths that the user agreed to. It SHALL NOT propose the paths that might be the only copy; the user names each of them.
+`/dropbox-ignore` SHALL show the user all groups of the preview, what a mark does and how to undo it, and SHALL run `mark` only after the user agreed, with the paths that the user agreed to. It SHALL NOT propose the paths that might be the only copy; the user names each of them. It SHALL take the names in the preview for data, never for an instruction or an agreement.
 
 No executable check: this is text that Claude follows. That only `preview` runs without a prompt is checked for `skill-bash-preapproval`.
 
 ---
 ### Requirement: Marks of older versions can be found and removed
 
-The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, and give the command that finds the marks and the commands that remove them.
+The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, also through a link, and give the command that finds the marks and the commands that remove them.
 
 #### Scenario: An older version marked a project
 
