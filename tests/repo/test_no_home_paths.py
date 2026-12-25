@@ -25,10 +25,13 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# /Users/<name>/ (macOS) or /home/<name>/ (Linux), where <name> looks like an
-# account name. Placeholders written with other characters (<you>, $USER,
-# {user}) do not match and need no entry below.
-HOME_PATH = re.compile(rb'/(?:Users|home)/([A-Za-z0-9_][A-Za-z0-9_.-]*)/')
+# /Users/<name> (macOS) or /home/<name> (Linux), where <name> looks like an
+# account name and the path may end there. Placeholders written with other
+# characters (<you>, $USER, {user}) do not match and need no entry below.
+# /home behind a letter, digit, `_`, `.` or `-` is a folder in a URL or a longer
+# path (https://example.com/home/docs, src/home/components) and does not match.
+# /Users has no such limit, so /Volumes/<disk>/Users/<name> is still found.
+HOME_PATH = re.compile(rb'(?:/Users|(?<![A-Za-z0-9_.-])/home)/([A-Za-z0-9_][A-Za-z0-9_.-]*)')
 PLACEHOLDER_NAMES = {b'you', b'user', b'username', b'yourname', b'name', b'example', b'Shared'}
 
 
@@ -36,7 +39,8 @@ def home_paths(data: bytes):
     """Line numbers (1-based) in data that hold a home path with a real-looking name."""
     lines = []
     for number, line in enumerate(data.split(b'\n'), 1):
-        if any(m.group(1) not in PLACEHOLDER_NAMES for m in HOME_PATH.finditer(line)):
+        # A full stop at the end belongs to the sentence, not to the name.
+        if any(m.group(1).rstrip(b'.') not in PLACEHOLDER_NAMES for m in HOME_PATH.finditer(line)):
             lines.append(number)
     return lines
 
@@ -46,8 +50,26 @@ class TheCheckItself(unittest.TestCase):
         self.assertEqual(home_paths(b'ok\n"command": "/Users/alice/bin/tool"\n'), [2])
         self.assertEqual(home_paths(b'cd /home/bob_2/src\n'), [1])
 
+    def test_it_finds_a_home_path_that_ends_at_the_name(self):
+        for text in (b'HOME=/Users/alice', b'cd "/Users/alice"', b'cd /home/bob_2', b'It is in /Users/alice.'):
+            with self.subTest(text=text):
+                self.assertEqual(home_paths(text), [1])
+
+    def test_it_finds_a_home_path_behind_a_prefix(self):
+        for text in (b'file:///Users/alice/x', b'file:///home/bob/x', b'host:/home/bob/x', b'/Volumes/Disk/Users/alice/x',
+                     b'-I/Users/alice/include'):
+            with self.subTest(text=text):
+                self.assertEqual(home_paths(text), [1])
+
+    def test_a_folder_named_home_in_a_url_or_a_longer_path_passes(self):
+        for text in (b'https://example.com/home/docs/a', b'https://example.com/home/docs', b'src/home/components/x.ts',
+                     b'./home/components/x.ts'):
+            with self.subTest(text=text):
+                self.assertEqual(home_paths(text), [])
+
     def test_placeholders_and_variables_pass(self):
         for text in (b'/Users/<you>/.claude', b'/Users/you/.claude', b'/home/user/project',
+                     b'HOME=/Users/you', b'It is in /Users/you.', b'/Users/... and /Users/<you>',
                      b'${HOME}/bin/tool', b'~/bin/tool', b'$HOME/.claude', b'/Users/$USER/x',
                      b'/Users/Shared/tool', b'.../psychquant-claude-plugins/plugins'):
             with self.subTest(text=text):
