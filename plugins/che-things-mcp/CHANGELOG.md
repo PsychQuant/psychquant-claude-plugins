@@ -11,9 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
+### Changed
+
+- Uses CheThingsMCP 1.8.0. The auth token of Things 3 can stay in the macOS keychain, so it is kept across restarts and updates. `search_todos` and four other tools read in bulk: one search took about 6 seconds, with 1.7.1 about 82, each measured once on one Mac at a load average of 20 to 45. It takes longer when several calls come together, and much longer on a busy Mac (79 seconds in one case). A call no longer waits for Things 3 without an end: it fails after 120 seconds of waiting for its turn, or when Things 3 does not answer in time (about 120 seconds for one question, 300 for a whole request). In the second case the change may still have been made. Several calls that were accepted before are errors now: a date that could mean two days (`04/12/2027`, `next friday`), an argument of the wrong type, a tag name with a comma, and `set_auth_token` when there is a token already. `get_todos_in_area` no longer lists the projects of the area. See the [release notes](https://github.com/PsychQuant/che-things-mcp/releases/tag/v1.8.0).
+- The README says how to store the token (#161). The skill and `/quick-task` say to give dates as `YYYY-MM-DD`.
+
 ### Fixed
 
-- The wrapper names the release of the binary it installs, v1.7.1. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
+- The wrapper names the release of the binary it installs, v1.8.0 in this version. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
 - The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
 - Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
 - The SessionStart hook says that the server is registered with Claude Code only when `claude mcp add` succeeded. When it failed, the hook shows the reason and the command to register by hand (#186).
