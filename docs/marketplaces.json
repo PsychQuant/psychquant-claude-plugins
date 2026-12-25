@@ -54,6 +54,6 @@
     "parallel-ai-agents@parallel-ai-agents": "多個 AI 從不同角度同時審閱程式碼、論文、講義或會議記錄，再合併結果",
     "codex-pro@codex-pro": "在 Claude Code 裡使用 Codex：審查、挑戰設計、交付難題、批次處理與圖片核對",
     "axiom-driven-dev@axiom-driven-development": "以公理系統描述一個存放庫的開發方法。目前只有骨架，還沒有 skill",
-    "archive-first@psychquant-claude-plugins": "阻止 AI 刪除 archive/ 與 archived/ 底下的檔案"
+    "archive-first@psychquant-claude-plugins": "擋下 AI 用 rm、rmdir、unlink 刪除或改寫 archive/ 與 archived/ 底下的檔案"
   }
 }

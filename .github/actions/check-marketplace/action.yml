@@ -33,7 +33,11 @@ runs:
       run: |
         if [[ "$BASE" =~ ^0*$ ]]; then
           BASE=
-        else
-          git -C "$FOLDER" fetch --quiet --no-tags --depth=1 origin "$BASE"
+          echo "::notice::There is no earlier commit to compare with: plugins that were removed or renamed are not checked."
+        # Fetch only a commit that is missing: --depth would cut the history of a full clone.
+        elif ! git -C "$FOLDER" cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             ! git -C "$FOLDER" fetch --quiet --no-tags --depth=1 origin "$BASE"; then
+          echo "::warning::The commit before this one, $BASE, cannot be fetched: plugins that were removed or renamed are not checked."
+          BASE=
         fi
         python3 "$ACTION_PATH/check_marketplace.py" "$FOLDER" --base "$BASE" --known "$KNOWN"

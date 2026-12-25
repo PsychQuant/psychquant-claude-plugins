@@ -5,6 +5,7 @@
 
 - the version of an entry is the version of its plugin.json (`validate` only warns);
 - the folder or repository that an entry names exists, can be read without a login, and holds that plugin;
+- `validate` also runs on the plugins in other repositories, which it leaves out by itself;
 - an entry that was removed or renamed since the base commit is in `renames`, so that installed copies follow;
 - a problem that is already known does not fail the check, but it has to leave the list once it is solved.
 
@@ -23,7 +24,11 @@ from pathlib import Path
 MANIFEST = '.claude-plugin/marketplace.json'
 PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
 # The addresses come from a file that a pull request can change. Git also knows transports that run a command.
-PROTOCOLS = 'https'
+PROTOCOLS = 'https:http'
+# A folder without a plugin.json is a plugin when it holds one of these, or when its entry has one of these fields.
+CONTENTS = ('skills', 'commands', 'agents', 'hooks', 'output-styles', 'themes', 'monitors', 'SKILL.md', '.mcp.json',
+            '.lsp.json')
+FIELDS = ('skills', 'commands', 'agents', 'hooks', 'outputStyles', 'themes', 'monitors', 'mcpServers', 'lspServers')
 
 
 class CannotCheck(Exception):
@@ -31,8 +36,11 @@ class CannotCheck(Exception):
 
 
 def git(*args, cwd=None):
-    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GIT_ALLOW_PROTOCOL': PROTOCOLS, 'GIT_LFS_SKIP_SMUDGE': '1'}
-    return subprocess.run(['git', *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+    # Without the logins of this computer, because other people do not have them.
+    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GIT_ASKPASS': 'true', 'GIT_ALLOW_PROTOCOL': PROTOCOLS,
+           'GIT_LFS_SKIP_SMUDGE': '1'}
+    return subprocess.run(['git', '-c', 'credential.helper=', *args], cwd=cwd, env=env, capture_output=True, text=True,
+                          timeout=120)
 
 
 def last_line(text):
@@ -41,7 +49,7 @@ def last_line(text):
 
 
 def validate(root):
-    """What `claude plugin validate` finds, as (problems, warnings)."""
+    """What `claude plugin validate` finds, as (problems, warnings) that are each (where, message)."""
     try:
         result = subprocess.run(['claude', 'plugin', 'validate', str(root), '--json'], capture_output=True, text=True,
                                 timeout=300)
@@ -54,86 +62,122 @@ def validate(root):
     problems, warnings = [], []
     for part in parts:
         file = os.path.relpath(part['file'], Path(root).resolve())
-        problems += [f'{file}: {found["path"]}: {found["message"]}' for found in part['errors']]
+        problems += [(f'{file}: {found["path"]}', found['message']) for found in part['errors']]
         # compared below, with an error of its own
-        warnings += [f'{file}: {found["path"]}: {found["message"]}' for found in part['warnings']
+        warnings += [(f'{file}: {found["path"]}', found['message']) for found in part['warnings']
                      if not re.fullmatch(r'plugins\[\d+\]\.version', found['path'] or '')]
     return problems, warnings
 
 
 def address(source):
-    """The https address of the repository of a source."""
-    url = source.get('url') or source.get('repo') or ''
-    if re.fullmatch(r'[\w.-]+/[\w.-]+', url):
+    """The address of the repository of a source, in the forms that Claude Code takes for that kind."""
+    kind = source['source']
+    url = source.get('repo' if kind == 'github' else 'url') or ''
+    short = re.fullmatch(r'[\w.-]+/[\w.-]+', url)
+    if kind == 'github' and not short:
+        raise LookupError(f'the "repo" of a source of the kind "github" is owner/repository, not {url!r}')
+    if kind == 'url' and short:
+        raise LookupError(f'the "url" of a source of the kind "url" is a full address, not {url!r}')
+    if short:
         return f'https://github.com/{url}.git'
     return re.sub(r'^(?:ssh://)?git@github\.com[:/]', 'https://github.com/', url)
 
 
-def read_remote(source, folder):
-    """The plugin.json of a source in another repository: its text, or None when the plugin has none."""
+def fetch(source, clone):
+    """Check out a source in another repository, and return the folder of its plugin."""
     ref, sha, url = source.get('ref'), source.get('sha'), address(source)
     path = '' if source['source'] != 'git-subdir' else source.get('path', '').strip('/').removeprefix('./')
-    git('init', '-q', folder)
-    fetched = git('fetch', '-q', '--depth=1', '--filter=blob:none', '--', url, sha or ref or 'HEAD', cwd=folder)
-    if fetched.returncode:
+    git('init', '-q', clone)
+    # A partial clone gets the files later, from a remote with a name.
+    git('config', 'remote.origin.url', url, cwd=clone)
+    git('config', 'remote.origin.promisor', 'true', cwd=clone)
+    # Claude Code takes a ref as the name of a branch or a tag, and of nothing else.
+    for what in [sha] if sha else [f'refs/heads/{ref}', f'refs/tags/{ref}'] if ref else ['HEAD']:
+        fetched = git('fetch', '-q', '--depth=1', '--filter=blob:none', '--', url, what, cwd=clone)
+        if fetched.returncode == 0:
+            break
+    else:
         at = f' at {sha or ref}' if sha or ref else ''
         raise LookupError(f'{url}{at} cannot be read without a login: {last_line(fetched.stderr)}')
-    git('remote', 'add', 'origin', url, cwd=folder)
-    git('config', 'remote.origin.promisor', 'true', cwd=folder)
-    if path and git('cat-file', '-t', f'FETCH_HEAD:{path}', cwd=folder).stdout.strip() != 'tree':
-        raise LookupError(f'{url} has no folder {path}')
-    shown = git('show', f'FETCH_HEAD:{path + "/" if path else ""}{PLUGIN_MANIFEST}', cwd=folder)
-    return shown.stdout if shown.returncode == 0 else None
+    if path:
+        if git('cat-file', '-t', f'FETCH_HEAD:{path}', cwd=clone).stdout.strip() != 'tree':
+            raise LookupError(f'{url} has no folder {path}')
+        git('sparse-checkout', 'set', '--cone', '--', path, cwd=clone)
+    checkout = git('checkout', '-q', 'FETCH_HEAD', cwd=clone)
+    if checkout.returncode:
+        raise LookupError(f'{url} cannot be checked out: {last_line(checkout.stderr)}')
+    return Path(clone, path)
 
 
-def read_local(root, source):
-    """The plugin.json of a source in this repository, in the same form."""
+def validate_fetched(root, entry, folder, seen):
+    """What `claude plugin validate` finds in a plugin below `root`, without the messages in `seen`."""
+    entry = {**entry, 'source': f'./{folder.relative_to(root).as_posix()}'}
+    Path(root, MANIFEST).parent.mkdir()
+    Path(root, MANIFEST).write_text(
+        json.dumps({'name': 'one-entry', 'owner': {'name': 'x'}, 'plugins': [entry]}), encoding='utf-8')
+    return [f'{where}: {message}' for where, message in validate(root)[0] if message not in seen]
+
+
+def local_folder(marketplace, source):
+    """The folder of a source that is a path, from the top of the marketplace."""
+    root = (marketplace.get('metadata') or {}).get('pluginRoot', '')
+    return source if source == '.' or source.startswith('./') else os.path.join(root, source)
+
+
+def find_local(root, source):
+    """The folder of a source in this repository."""
     root = Path(root).resolve()
     folder = (root / source).resolve()
     if folder != root and root not in folder.parents:
         raise LookupError(f'{source} is outside this repository')
-    if not folder.is_dir():
+    if not folder.is_dir() or not any(folder.iterdir()):
         # A submodule that was not checked out is an empty folder.
         hint = '' if not (root / '.gitmodules').is_file() else \
             '. If it is in a submodule, the workflow has to check out submodules'
-        raise LookupError(f'there is no folder {source}{hint}')
+        raise LookupError(f'{"the folder is empty:" if folder.is_dir() else "there is no folder"} {source}{hint}')
+    return folder
+
+
+def compare(entry, folder):
+    """The problems of an entry with the plugin in a folder."""
     file = folder / PLUGIN_MANIFEST
-    return file.read_text(encoding='utf-8') if file.is_file() else None
-
-
-def local_folder(marketplace, source):
-    """The folder of a source that is a path, from the top of the repository."""
-    root = (marketplace.get('metadata') or {}).get('pluginRoot', '')
-    return source if source.startswith('./') else os.path.join(root, source)
-
-
-def check_entry(root, marketplace, entry):
-    """The problems of one entry, and a note when its kind of source is not checked."""
-    source = entry.get('source')
+    if not file.is_file():
+        holds = any(os.path.lexists(folder / name) for name in CONTENTS) or any(entry.get(field) for field in FIELDS)
+        return [] if holds else ['its source holds no plugin: no plugin.json, skills, hooks or other parts']
     try:
-        if isinstance(source, str):
-            text = read_local(root, local_folder(marketplace, source))
-        elif isinstance(source, dict) and source.get('source') in ('github', 'git', 'url', 'git-subdir'):
-            with tempfile.TemporaryDirectory() as folder:
-                text = read_remote(source, folder)
-        else:
-            kind = source.get('source') if isinstance(source, dict) else source
-            return [], f'a source of the kind {kind!r} is not checked'
-        if text is None:
-            return [], None
-        manifest = json.loads(text)
-    except LookupError as error:
-        return [str(error)], None
+        manifest = json.loads(file.read_text(encoding='utf-8-sig'))
     except ValueError as error:
-        return [f'its plugin.json is not valid JSON: {error}'], None
-    except subprocess.TimeoutExpired:
-        return ['its repository did not answer within two minutes'], None
+        return [f'its plugin.json is not valid JSON: {error}']
+    if not isinstance(manifest, dict):
+        return ['its plugin.json does not hold an object']
     problems = []
     if manifest.get('name') != entry.get('name'):
         problems.append(f'its plugin.json has the name {manifest.get("name")!r}')
     if entry.get('version') and manifest.get('version') and entry['version'] != manifest['version']:
         problems.append(f'the entry has version {entry["version"]}, its plugin.json {manifest["version"]}')
-    return problems, None
+    return problems
+
+
+def check_entry(root, marketplace, entry, seen=()):
+    """The problems of one entry, and a note when it is not checked. `seen` has what `validate` said about the whole."""
+    source = entry.get('source')
+    kind = source.get('source') if isinstance(source, dict) else None
+    try:
+        if isinstance(source, str):
+            return compare(entry, find_local(root, local_folder(marketplace, source))), None
+        if kind in ('github', 'url', 'git-subdir'):
+            with tempfile.TemporaryDirectory() as root:
+                folder = fetch(source, Path(root, 'clone'))
+                return compare(entry, folder) or validate_fetched(root, entry, folder, seen), None
+        return [], f'a source of the kind {kind!r} is not checked'
+    except LookupError as error:
+        return [str(error)], None
+    except subprocess.TimeoutExpired:
+        return ['its repository did not answer within two minutes'], None
+    except OSError as error:
+        return [f'its source cannot be read: {error.strerror}'], None
+    except (AttributeError, TypeError):
+        return [], 'not checked further, because a value in its entry has the wrong type'
 
 
 def names(marketplace):
@@ -142,7 +186,7 @@ def names(marketplace):
 
 def check_removed(root, marketplace, base):
     """Entries, and lines of `renames`, that the base commit has and this version has lost."""
-    shown = git('show', f'{base}:{MANIFEST}', cwd=root)
+    shown = git('show', f'{base}:./{MANIFEST}', cwd=root)     # ./ is the folder, not the top of the repository
     if shown.returncode:
         if git('cat-file', '-e', f'{base}^{{commit}}', cwd=root).returncode:
             raise CannotCheck(f'the base commit {base} is not in this clone')
@@ -163,21 +207,25 @@ def leftovers(root, marketplace):
     used = {(root / local_folder(marketplace, entry['source'])).resolve()
             for entry in marketplace['plugins'] if isinstance(entry.get('source'), str)}
     return [f'{file.parent.parent.relative_to(root)} is a plugin that no entry names'
-            for file in sorted(root.glob(f'plugins/*/{PLUGIN_MANIFEST}')) if file.parent.parent not in used]
+            for file in sorted(root.glob(f'plugins/*/{PLUGIN_MANIFEST}')) if file.parent.parent.resolve() not in used]
 
 
 def check(root, base=None, known=()):
     """Everything, as (problems, warnings)."""
     try:
-        marketplace = json.loads((Path(root) / MANIFEST).read_text(encoding='utf-8'))
-        plugins = marketplace['plugins']
+        marketplace = json.loads((Path(root) / MANIFEST).read_text(encoding='utf-8-sig'))
     except FileNotFoundError:
         raise CannotCheck(f'there is no {MANIFEST} in {root}') from None
-    except (ValueError, KeyError, TypeError) as error:
-        return [f'{MANIFEST} cannot be read: {error!r}'], []
-    problems, warnings = validate(root)
+    except ValueError as error:
+        return [f'{MANIFEST} is not valid JSON: {error}'], []
+    errors, hints = validate(root)
+    problems, warnings = [[f'{where}: {message}' for where, message in found] for found in (errors, hints)]
+    plugins = marketplace.get('plugins') if isinstance(marketplace, dict) else None
+    if not isinstance(plugins, list) or not all(isinstance(entry, dict) for entry in plugins):
+        return problems or [f'{MANIFEST} has no list of plugins'], warnings
+    seen = {message for _, message in errors}
     for entry in plugins:
-        found, note = check_entry(root, marketplace, entry)
+        found, note = check_entry(root, marketplace, entry, seen)
         problems += [f'{entry.get("name")}: {problem}' for problem in found]
         warnings += [f'{entry.get("name")}: {note}'] if note else []
     if base:
@@ -213,6 +261,9 @@ def main(arguments=None):
                                    [line.strip() for line in options.known.splitlines() if line.strip()])
     except CannotCheck as error:
         report('error', f'The check could not run: {error}')
+        return 2
+    except Exception as error:      # a traceback could show text that the runner takes for a command
+        report('error', f'The check stopped with a fault of its own: {error!r}')
         return 2
     for warning in warnings:
         report('warning', warning)

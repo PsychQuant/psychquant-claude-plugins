@@ -164,7 +164,8 @@ claude plugin update {name}@psychquant-claude-plugins
 `.github/actions/check-marketplace` 檢查一個 marketplace 裡的每個 plugin 都裝得起來。用法與會擋下哪些問題見 [它的 README](.github/actions/check-marketplace/README.md)。在本機執行：
 
 ```bash
-python3 .github/actions/check-marketplace/check_marketplace.py . --base origin/main
+python3 .github/actions/check-marketplace/check_marketplace.py . --base "$(git merge-base origin/main HEAD)" \
+  --known 'Plugin name "claude-switch" is reserved'
 ```
 
 ## 安裝方式
