@@ -1,10 +1,10 @@
 ---
-description: Disable archive protection (allow operations on archived/ temporarily)
+description: Disable archive protection (allow operations on archive/ and archived/ temporarily)
 ---
 
 # Archive-First: Unlock
 
-Temporarily disable the PreToolUse hooks to allow operations on `archived/` paths.
+Temporarily disable the PreToolUse hooks to allow operations on `archive/` and `archived/` paths.
 
 ## Steps
 
