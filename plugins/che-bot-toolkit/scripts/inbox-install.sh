@@ -92,15 +92,32 @@ print_command() {
 TASKS=("$PLIST_NAME")
 NOTES=""
 find_tasks() {
-  local kind name folder labels left
+  local kind name folder labels left kept complete=""
   while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder && IFS= read -r -d '' labels; do
     left="$(shown "$name") 的 plist"
+    # 不是這個 plist 的任務，指令就不碰它，也說出來：只刪 plist 時，那個任務還會在
+    kept=""
+    case "$kind $labels" in
+      renamed*label*) ;;
+      renamed*)       kept="（launchd 裡叫 $(shown "$folder") 的任務屬於別的 plist 或這個專案，指令不移除它）" ;;
+      *file*)         ;;
+      *)              kept="（launchd 裡叫這個名稱的任務屬於別的 plist，指令不移除它）" ;;
+    esac
     case "$kind" in
       own)     TASKS+=("$name") ;;
       other)   NOTES+="$(shown "$name") 是另一個同名專案（$(shown "$folder")）的任務，沒有動它"$'\n' ;;
-      renamed) NOTES+="$left 裡寫的任務名稱是 $(shown "$folder")，和檔名不同，看不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels" "$folder")"$'\n' ;;
-      unknown) NOTES+="$left 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
-      gone)    NOTES+="$(shown "$name") 的專案資料夾（$(shown "$folder")）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
+      renamed) NOTES+="$left 裡寫的任務名稱是 $(shown "$folder")，和檔名不同，看不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除${kept}："$'\n'"$(removal "$name" "$labels" "$folder")"$'\n' ;;
+      unknown) NOTES+="$left 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除${kept}："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
+      gone)    NOTES+="$(shown "$name") 的專案資料夾（$(shown "$folder")）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除${kept}："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
+      missing)
+        if ! is_loaded "$name"; then
+          :
+        elif [ -n "$folder" ]; then
+          NOTES+="launchd 裡的 $(shown "$name") 是 $(shown "$folder").plist 設定的，沒有動它"$'\n'
+        else
+          NOTES+="launchd 裡有 $(shown "$name")，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n'
+        fi ;;
+      end)     complete=1 ;;
     esac
   done < <(python3 -I -X utf8 - "$AGENTS" "$PROJECT_DIR" "$PLIST_NAME" "$OLD_NAME" <<'PY'
 import os
@@ -112,11 +129,14 @@ tasks = {}      # the name of each plist, and what is in it
 for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
     name, end = os.path.splitext(file)
     if end == '.plist':
+        path = os.path.join(agents, file)
+        tasks[name] = None
         try:
-            with open(os.path.join(agents, file), 'rb') as plist:
-                tasks[name] = plistlib.load(plist)
+            if os.path.isfile(path):        # not a pipe, which would wait for a writer
+                with open(path, 'rb') as plist:
+                    tasks[name] = plistlib.load(plist)
         except Exception:       # whatever is in the file: nobody knows whose it is
-            tasks[name] = None
+            pass
 
 
 def label_of(name):
@@ -126,12 +146,23 @@ def label_of(name):
     return label if isinstance(label, str) and label and set(label).isdisjoint('/\0') else None
 
 
+def say(*texts):
+    sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in texts))
+
+
+def plists_with(label, name):
+    """The other plists that give a task this label."""
+    return [other for other in tasks if other != name and label_of(other) == label]
+
+
 def is_of_another(label, name):
     """Whether the task with this label belongs to a plist other than the one with this name, or to the present task."""
+    if label == name == label_of(name):     # a copy of this plist does not take its task away
+        return False
     file = os.path.join(agents, f'{label}.plist')
     # a disk that ignores the letter case finds the plist itself
     has_the_name = os.path.exists(file) and not os.path.samefile(file, os.path.join(agents, f'{name}.plist'))
-    return label == present or has_the_name or any(label_of(other) == label for other in tasks if other != name)
+    return label == present or has_the_name or bool(plists_with(label, name))
 
 
 for name, task in tasks.items():
@@ -155,11 +186,15 @@ for name, task in tasks.items():
     else:
         kind = 'own' if os.path.samefile(folder, project) else 'other'
     if kind in ('own', 'gone') or name == old:
-        sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in (kind, name, folder, labels)))
+        say(kind, name, folder, labels)
+if old != present and not os.path.exists(os.path.join(agents, f'{old}.plist')):
+    say('missing', old, ''.join(plists_with(old, old)[:1]), 'file')      # when launchd has it, which only the script asks
+say('end', '', '', '')
 PY
   )
-  if [ ! -f "$AGENTS/$OLD_NAME.plist" ] && is_loaded "$OLD_NAME"; then
-    NOTES+="launchd 裡有 $(shown "$OLD_NAME")，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$OLD_NAME" file)"$'\n'
+  if [ -z "$complete" ]; then
+    echo "錯誤：讀不完 $(shown "$AGENTS") 裡的任務，所以沒有繼續。請再試一次"
+    exit 1
   fi
 }
 
@@ -227,7 +262,7 @@ install() {
 
   # 確認 daemon 腳本存在且可執行
   if [ ! -f "$DAEMON_SCRIPT" ]; then
-    echo "錯誤：找不到 $DAEMON_SCRIPT"
+    echo "錯誤：找不到 $(shown "$DAEMON_SCRIPT")"
     exit 1
   fi
   chmod +x "$DAEMON_SCRIPT"
@@ -297,7 +332,7 @@ PY
 
   echo ""
   echo "已安裝！每 ${INTERVAL} 秒（$(( INTERVAL / 60 )) 分鐘）檢查一次"
-  echo "Plist: $PLIST_PATH"
+  echo "Plist: $(shown "$PLIST_PATH")"
   echo "Log:   $(shown "$LOG_FILE")"
   echo ""
   echo "管理指令："
