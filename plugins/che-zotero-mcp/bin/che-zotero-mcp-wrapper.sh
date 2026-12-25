@@ -199,9 +199,8 @@ install_metallib() (
         echo "the download does not have the SHA-256 of the file in release v$DESIRED_VERSION"
         exit 1
     fi
-    # ln never replaces what another program put there meanwhile; "mv -n" of macOS can. Into a directory it would go inside.
-    out=""
-    if [[ ! -e "$METALLIB" && ! -L "$METALLIB" ]] && out=$(ln "$tmp" "$METALLIB" 2>&1); then
+    # link fails when another program put anything there meanwhile. "mv -n" of macOS can replace that, and ln goes into a directory.
+    if out=$(link "$tmp" "$METALLIB" 2>&1); then
         echo "installed mlx.metallib, the GPU code for semantic search"
     elif [[ -e "$METALLIB" || -L "$METALLIB" ]]; then
         echo "another program put an mlx.metallib there meanwhile, and it stays"

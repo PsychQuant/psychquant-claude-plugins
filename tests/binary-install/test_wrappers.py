@@ -597,13 +597,16 @@ class GPUCode(Case):
     # spectra-scenario: plugin-binary-install / The server needs a second file / file put there at the last moment
     def test_file_put_there_at_the_last_moment(self):
         """After the wrapper looked for the file and before it puts its own there."""
-        self.put('wanted')
-        for name in ('ln', 'mv'):
-            self.tool(name, '#!/bin/sh\n[ -e "$HOME/bin/mlx.metallib" ] || printf "of another program" >"$HOME/bin/mlx.metallib"\nexec /bin/%s "$@"\n' % name)
-        rc, out = self.start(self.PLUGIN)
-        self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
-        self.assertIn('another program put', out)
-        self.assertEqual((self.file.read_text(), len(list(self.file.parent.iterdir()))), ('of another program', 3))
+        for kind, command in (('file', 'printf "of another program" >"$HOME/bin/mlx.metallib"'), ('directory', 'mkdir "$HOME/bin/mlx.metallib"')):
+            with self.subTest(kind=kind):
+                self.put('wanted')
+                for name in ('link', 'ln', 'mv'):
+                    self.tool(name, '#!/bin/sh\n[ -e "$HOME/bin/mlx.metallib" ] || %s\nexec /bin/%s "$@"\n' % (command, name))
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertIn('another program put', out)
+                self.assertEqual(self.file.read_text() if kind == 'file' else list(self.file.iterdir()), 'of another program' if kind == 'file' else [])
+                self.assertEqual(len(list(self.file.parent.iterdir())), 3)
 
     # spectra-scenario: plugin-binary-install / The server needs a second file / file left by an interrupted download
     def test_file_left_by_an_interrupted_download(self):
