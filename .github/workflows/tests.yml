@@ -1,0 +1,44 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          status=0
+          for test in tests/repo/*.py tests/mcp-tcc/*.py tests/safari-browser/test_{guidance,recall}.py; do
+            echo "== $test"; python3 "$test" || status=1
+          done
+          echo "== archive-first"; bash tests/archive-first/test_hooks.sh || status=1
+          exit $status
+  # These run the wrappers and hooks as a Mac runs them: with its bash 3.2, its command line tools, or launchd.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - tests/batch-ocr/test_batch_ocr.py
+          - tests/binary-install/test_update_commands.py
+          - tests/binary-install/test_wrappers.py
+          - tests/che-bot-toolkit/test_inbox_check.py
+          - tests/mcp-tcc/test_tcc.py
+          - tests/safari-browser/test_check_cli.py
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 "$TEST"
+        env:
+          TEST: ${{ matrix.test }}

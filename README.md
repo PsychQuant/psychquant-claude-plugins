@@ -2,6 +2,8 @@
 
 個人 Claude Code Plugin Marketplace，專注於學術研究與生產力工具。
 
+**要找 plugin 時，先看 [所有 marketplace 的總目錄](MARKETPLACES.md)**：它列出這裡與其他公開 marketplace 目前收錄的每一個 plugin，以及安裝時要用的名稱。
+
 > ## 📦 IDD has moved
 >
 > **`issue-driven-dev` 從本 marketplace 搬到 [`PsychQuant/issue-driven-development`](https://github.com/PsychQuant/issue-driven-development) 自立門戶（自 2026-05-02）。**
@@ -63,6 +65,8 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 | **完全自治**（連 entry 都自持） | 自架 marketplace（先例：che-word-mcp／macdoc、che-apple-mail-mcp）——適用於 plugin 家族自成生態者；與 git-subdir 的取捨：自架＝安裝入口也自管，git-subdir＝仍列本 marketplace |
 
 ## Plugins
+
+這裡只挑幾個說明。完整的清單在 [總目錄](MARKETPLACES.md)。
 
 | Plugin | 說明 | MCP Tools |
 |--------|------|-----------|
