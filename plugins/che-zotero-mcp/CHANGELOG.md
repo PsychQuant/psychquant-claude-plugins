@@ -11,10 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-25
+
+The binary is still 1.17.2.
+
 ### Fixed
 
 - The SessionStart hook ends a server that is still running 2 seconds after it was asked for its version. The start of the session waited until such a server ended (#200).
-- The skill and the commands pre-approve the tools under the names that the server of this plugin has. No rule matched, so Claude Code asked for each tool. It still asks before a tool that changes, merges, removes or deletes something, adds an item to a collection, uploads or saves a file, builds the index or the graph, changes "My Publications", or changes the configuration (#217).
+- The skill and the commands pre-approve the tools under the names that the server of this plugin has. No rule matched, so Claude Code asked for each tool. It no longer asks before the tools that only read or search, nor before `zotero_create_item`, `zotero_add_item_by_doi`, `zotero_create_collection` and `import_publications_to_zotero`, which add new entries to your library. It still asks before a tool that changes, merges, removes or deletes something, adds an item to a collection, uploads or saves a file, builds the index or the graph, changes "My Publications", or changes the configuration (#217).
+- The wrapper and the SessionStart hook take the latest version only from an address on github.com. A network that sends the request to another host could name a version that does not exist (#209).
 
 ## [1.0.3] - 2026-12-24
 

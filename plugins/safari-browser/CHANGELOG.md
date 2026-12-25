@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this plugin will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+This file starts with 2.14.0. For earlier versions, see the commits that changed this directory.
+
+## [Unreleased]
+
+## [2.14.0] - 2026-12-25
+
+### Added
+
+- The session start says when there is a newer release of `safari-browser` than the installed one. The hook asks github.com once a day at most, for 3 seconds at most, and keeps the answer in `~/.cache/safari-browser/latest-release`. It only prints a line and never updates by itself (#155).
+- `SAFARI_BROWSER_SOURCE_DIR` tells the hook where your source checkout is, when it is not `~/Developer/safari-browser` (#167).
+- The skill says where to look for a file that you saved (the download folder, and the temporary folder that Safari uses when you open a PDF in another app), and how to look at the Safari window with `orca` when it cannot read the page (#249).
+
+### Changed
+
+- The four skills no longer pre-approve every `safari-browser` command. `safari-browser` pre-approves the subcommands that act in Safari or read its data; `safari-github-star`, `safari-google-fill` and `safari-plaud-upload` pre-approve only the ones of their own steps. Claude Code now asks before `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`: they can write a file, run code in the page or change the installation (#147). In the other three skills, Claude Code also asks before a subcommand that they do not pre-approve, for example `open` in `safari-google-fill`. This is in Manual mode; in auto mode a classifier decides.
+- **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those subcommands. `safari-github-star` uses `js` in its steps. Allow what a run needs, for example with `--allowedTools "Bash(safari-browser js *),Bash(safari-browser screenshot *)"`, or under `permissions.allow` in your settings.
+- For pauses between requests, the skill uses `safari-browser wait --jitter cauchy` in place of a `sleep` with a time from Python. It needs `safari-browser` v2.7.0 or later; an older one refuses the option (#134).
+
+### Fixed
+
+- The hook prints a clone command only for a place that git can clone into, and otherwise says why not (#203, #205, #212).
+- The hook also finds a checkout that is a linked worktree of git (#167).
+- The hook reads the times of files correctly when the `stat` and `date` of GNU coreutils come first in `PATH` (#208).

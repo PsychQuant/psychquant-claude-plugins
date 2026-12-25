@@ -30,7 +30,7 @@
     },
     {
       "name": "che-things-mcp",
-      "version": "1.7.2",
+      "version": "1.8.0",
       "description": "Things 3 任務管理 MCP Server - 47 個工具支援完整 GTD 工作流程",
       "author": {
         "name": "Che Cheng"
@@ -40,7 +40,7 @@
     },
     {
       "name": "che-duckdb-mcp",
-      "version": "2.3.1",
+      "version": "2.4.0",
       "description": "Swift-native DuckDB MCP + guidance Skill — dual-source docs (llms.txt + full) with TF-IDF search + fuzzy function matching, plus 6 local DB tools (14 total). Pinned duckdb-swift, real DuckDB error messages, SessionStart hook for version check.",
       "author": {
         "name": "Che Cheng"
@@ -70,7 +70,7 @@
     },
     {
       "name": "che-xcode-mcp",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC API",
       "author": {
         "name": "Che Cheng"
@@ -110,7 +110,7 @@
     },
     {
       "name": "che-zotero-mcp",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "Zotero reference manager + academic search + knowledge graph MCP Server",
       "author": {
         "name": "Che Cheng"
@@ -130,7 +130,7 @@
     },
     {
       "name": "che-apple-dev",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Apple platform development toolkit — build, deploy, debug, device management for Xcode projects; Apple Developer Portal automation via Safari (Sign In / OAuth setup, and agreement acceptance to unblock notarization when the Program License Agreement updates)",
       "author": {
         "name": "Che Cheng"
@@ -140,7 +140,7 @@
     },
     {
       "name": "tool-finder",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "找出任務可用的工具（MCP、Skills、CLI）或搜尋更好的替代方案",
       "author": {
         "name": "Che Cheng"
@@ -150,7 +150,7 @@
     },
     {
       "name": "safari-browser",
-      "version": "2.13.1",
+      "version": "2.14.0",
       "description": "macOS native browser automation via Safari + AppleScript — permanent login, upload --native, site-specific playbook skills, persistent daemon (Phase 1 commands ~50ms vs ~370ms stateless), exec script v2 (single-invocation multi-step JSON), --mark-tab opt-in tab ownership marker, daemon security hardening (socket/pid 0600, log redaction, stale-pid liveness, dirty-build handshake, lifecycle bypass); in-memory recall candidates, explicit stderr/status handling, and a Google Forms handoff playbook.",
       "author": {
         "name": "Che Cheng"
@@ -160,7 +160,7 @@
     },
     {
       "name": "gifthub",
-      "version": "1.2.2",
+      "version": "1.3.0",
       "description": "GiftHub CLI integration — auto-detect GiftHub config (v2 .claude/.gfs/config.json or v1 .gfh.json), inject usage context, auto-install after build",
       "author": {
         "name": "Che Cheng"
@@ -180,7 +180,7 @@
     },
     {
       "name": "agent-cacher",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Explicit-lookup cache for AI agent shell calls — records every invocation to SQLite, exposes cache.{lookup,fetch,recent,diff} via MCP",
       "author": {
         "name": "Che Cheng"
@@ -200,7 +200,7 @@
     },
     {
       "name": "che-biblatex-mcp",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "description": "BibLaTeX MCP server — parse, validate (APA 7), auto-fix, section classify, and diff against Zotero",
       "author": {
         "name": "Che Cheng"
@@ -210,8 +210,8 @@
     },
     {
       "name": "mcp-tcc",
-      "version": "0.1.2",
-      "description": "MCP 開發時的 macOS TCC 授權：診斷 Apple Events／EventKit 授權卡住，並把 Info.plist、entitlements 與可行動的授權錯誤訊息做進 Swift MCP。取自 che-ical-mcp，補上 Apple Events。",
+      "version": "0.2.0",
+      "description": "MCP 開發時的 macOS TCC 授權：診斷 EventKit、Apple Events、Accessibility、Full Disk Access 授權卡住，量出 macOS 檢查的是哪個程序，並把 Info.plist、entitlements 與可行動的授權錯誤訊息做進 Swift MCP。後兩項只涵蓋該授權給哪一個程序。取自 che-ical-mcp。",
       "author": {
         "name": "Che Cheng"
       },

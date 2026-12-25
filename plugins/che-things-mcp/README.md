@@ -56,6 +56,21 @@ Add to `~/.claude/settings.json`:
 }
 ```
 
+## Auth Token
+
+Only `add_checklist_items` and `set_checklist_items` need the auth token of Things 3. Store it once; it is kept in the macOS keychain, across restarts and updates.
+
+1. Run this in a terminal:
+
+   ```bash
+   ~/bin/CheThingsMCP --store-auth-token
+   ```
+
+2. When it asks, copy the token in Things 3 (Settings > General > Enable Things URLs > Manage), paste it and press Return. It is not shown. Do not type the token after the command: nothing is stored then, and the token stays in the shell history.
+3. Ask Claude to run `check_auth_status`. It says where the token comes from, never what it is: `"source": "keychain"` means that it is stored. `"environment"` means that the variable `THINGS3_AUTH_TOKEN` is set where the server is configured: it goes first, also when the keychain has a token. `"none"` means that there is no token, and `"unknown"` that the keychain could not be read.
+
+To replace the token, run the same command again. The tool `set_auth_token` stores a token only while there is none, and the token then passes through the conversation. The command needs CheThingsMCP 1.8.0 or later (`~/bin/CheThingsMCP --version`); an older one starts the server instead of asking.
+
 ## How It Works
 
 The plugin automatically detects your MCP installation from these locations:
@@ -159,15 +174,15 @@ Or just ask naturally:
 
 ### Advanced Queries
 - `get_todos_in_project` - Tasks in specific project
-- `get_todos_in_area` - Tasks in specific area
+- `get_todos_in_area` - Tasks directly in specific area, without its projects
 - `get_projects_in_area` - Projects in specific area
 - `get_selected_todos` - Currently selected tasks
 
 ### Utility
 - `empty_trash` - Empty Things 3 trash
 - `log_completed_now` - Move completed to Logbook
-- `set_auth_token` - Set auth token for URL Scheme
-- `check_auth_status` - Check auth token status
+- `set_auth_token` - Store the auth token when there is none; never replaces one
+- `check_auth_status` - Check whether there is an auth token, and where it comes from
 
 ## Permissions
 
@@ -176,10 +191,11 @@ This plugin requires macOS permissions:
 
 ## Version
 
-Plugin version: 1.7.2 (MCP server version: 1.7.1)
+Plugin version: 1.8.0 (MCP server version: 1.8.0)
 
 ### Changelog
 
+- **1.8.0** (2026-12-25) — The auth token can stay in the macOS keychain (see [Auth Token](#auth-token)). Dates are stored as the day that was given, in every region; a date that could mean two days is refused. `search_todos` and four other tools read in bulk. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)
 - **1.7.1** (2026-10-19) — Tool calls no longer stall for minutes: AppleScript runs on the main thread, and `get_tags` / `get_areas` read in bulk. Tool calls now run one at a time, so a slow tool delays the others. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)
 - **1.7.0** (2026-10-18) — Binary is Developer ID signed and notarized; Automation permission diagnostics (`--setup`, `--print-tcc-path`, actionable error instead of the raw `-1743`); the update hint removes the old binary first. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)
 - **1.6.2** (2026-04-22) — Wrapper auto-download now version-aware (re-downloads when `~/bin/CheThingsMCP` lags upstream)
