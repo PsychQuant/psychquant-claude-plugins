@@ -47,7 +47,7 @@ When one path fails the check, nothing is marked. Show the user what was marked 
 
 ## Undo a mark
 
-When version 2.1.0 or earlier was installed before, first ask the user to restart every other open session of Claude Code, or to run `/reload-plugins` in it, and to check that `claude plugin list` shows 3.0.0 or later for each installation. An old session can still run the hook of version 2.1.0, also after `/clear` or a compaction, and mark everything again.
+When version 2.1.0 or earlier was installed before, first ask the user to check that `claude plugin list` shows 3.0.0 or later for each installation, to update one that shows less, and then to restart every other open session of Claude Code, or to run `/reload-plugins` in it. An old session can still run the hook of version 2.1.0, also after `/clear` or a compaction, and mark everything again.
 
 Remove the attribute that the path has. The help page says that Dropbox then syncs it again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Nobody has tested this with this plugin. Put the path in place of `<path>`: a path from the preview or from `mark` with the quotation marks that it already has, any other path in single quotes, with a single quote in it written as `'\''`. Ask the user before you run these:
 
