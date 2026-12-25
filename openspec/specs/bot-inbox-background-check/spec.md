@@ -312,15 +312,15 @@ Older versions named the task after the folder. `inbox-install.sh` SHALL tell wh
 |---|---|
 | this project, also through a link | `status` shows it and says to install again; `install` removes it, but only after launchd took the new one, and leaves no plist of the new one when launchd refuses; `uninstall` removes it |
 | another project | leaves it, and when it has the name that this project had, says so with the folder |
-| nothing that the script can read, no absolute path, a folder with a NUL in it, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it. When the plist is gone and another plist gives a task this name, says which plist it is, and prints no command |
+| nothing that the script can read, no absolute path, a folder with a NUL in it, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it. When the plist is gone and another plist gives a task this name, says which plist it is and that the task may be the one of that plist, and prints no command |
 | anything, but gives the task a label that is not the name of the plist | when the plist has the name that this project had, leaves it, says which label it gives, and prints the commands that remove the task with that label and the plist. When launchd has a task with the name of the plist, because the label was changed after it took the plist, the command names that task, and the one with the label only when launchd has it too |
 | a folder that does not exist | leaves it, says so with the folder, and prints the commands that remove it |
 
-A plist whose label is its own name owns the task with that name, also when there is a copy of it under another name. In every other case no command SHALL remove the present task of this project, a task whose label another plist gives, or one whose name another plist has; the script SHALL say that the commands leave the task with the label of the plist, when they do. A disk of macOS finds a file also in other letter case and in another Unicode form; a plist that the script finds in this way is the plist itself, not another one.
+A plist whose label is its own name owns the task with that name, also when there is a copy of it under another name. In every other case no command that the script prints SHALL remove the present task of this project, a task whose label another plist gives, or one whose name another plist has. When launchd has the task that the plist names and the printed commands leave it, the script SHALL say so. A disk of macOS finds a file also in other letter case and in another Unicode form; a plist that the script finds in this way is the plist itself, not another one.
 
 launchd knows a task by its label, not by the name of the plist. No command that the script prints SHALL name a label that is empty or holds a slash, because `launchctl` would take it for something else than this task; for such a plist the script SHALL say that it cannot read whose it is.
 
-When the script cannot read the plists to the end, it SHALL say so, do nothing, and end with an error. It SHALL not open what is no regular file.
+When the script cannot read the plists to the end, it SHALL say so, do nothing, and end with an error. It SHALL NOT open what is no regular file.
 
 The script SHALL say that a task is removed only when launchd does not have it any more. When launchd keeps it, the script SHALL say so, leave the plist, print the command that shows the reason, and end with an error. What it says SHALL be the same in every locale.
 
@@ -400,7 +400,13 @@ A name in the output, of a task, a folder or a file, SHALL be on one line: each 
 
 - **GIVEN** a plist with the old name of this project and another plist, each with the name of the other one as its label, and launchd with both tasks
 - **WHEN** a person asks for the state, runs the printed command, and then asks again, installs the task and removes it
-- **THEN** the only printed command deletes the first plist, and the output says that the task stays; after it no command is printed, the output names the plist that gives the task its name, and both tasks are still there
+- **THEN** the only printed command deletes the first plist, and the output says that the task stays; after it no command is printed, the output names the plist that gives a task this name, and both tasks are still there
+
+##### Example: a plist that cannot be read, and another with its name
+
+- **GIVEN** a broken plist with the old name of this project, and another plist that gives its task this name, with and without the task in launchd
+- **WHEN** a person asks for the state
+- **THEN** the only printed command deletes the broken plist, and the output says that the task stays only when launchd has it
 
 ##### Example: a copy of the plist
 
