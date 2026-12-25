@@ -41,10 +41,10 @@ The plugin SHALL have no hook. The program `dropbox-ignore` SHALL set an attribu
 `preview` SHALL take one folder, or none for the current one, and SHALL list it and each path below it that has one of these names, in groups:
 
 - *usually made again by a tool*: the folders `node_modules`, `.build`, `.next`, `.nuxt`, `.cache`, `__pycache__`, `.venv`, `.tox`, `.gradle`, `.dart_tool`, `.pub-cache`, and the files that end with `.profraw` or `.profdata` and have no second name (hard link)
-- *might be the only copy*: the folders `.git`, `.swiftpm`, `dist`, `target`, `Pods`, `venv`, `xcuserdata`, the folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, `build` when `package.json` or `CMakeLists.txt` is beside it, and a path of the first group that is inside one of these. Each one SHALL have the reason beside it, and the group SHALL say that it is not selected
-- *already marked*: a path of either group that has one of the two attributes, with the attributes that it has. It is not in the other two groups. Each folder around the given one that is marked is here too
+- *might be the only copy*: the folders `.git`, `.swiftpm`, `dist`, `target`, `Pods`, `venv`, `xcuserdata`, the folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, `build` when `package.json` or `CMakeLists.txt` is beside it, and a path of the first group that is inside one of these. Each one SHALL have the reason on the line below it, and the group SHALL say that it is not selected
+- *already marked*: a path of either group that has one of the two attributes, with the attributes that it has on the line below it. It is not in the other two groups. The given folder, each folder around it and the Dropbox folder are here too when they are marked, whatever their names are, each one once
 
-The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, except the given folder, and SHALL NOT follow a link. A folder that it cannot read to the end, also because a path in it is too long, SHALL be named. Every path SHALL be on one line, in a form that a shell reads as that path, whatever characters are in it: other people choose names in a shared folder, and the line ends up in a shell.
+The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, except the given folder, and SHALL NOT follow a link. A folder that it cannot read to the end, also because a path in it is too long, SHALL be named, and then the preview SHALL NOT say that nothing was found without saying that this is only about what it could read. Every path SHALL be alone on one line, in a form that a shell reads as that path, whatever characters are in it: other people choose names in a shared folder, and the line ends up in a shell.
 
 #### Scenario: A project has paths of both kinds
 
@@ -79,7 +79,7 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 
 - **GIVEN** a folder without the right to read it, and one that can be read but not entered
 - **WHEN** the preview runs
-- **THEN** it names both, lists the others, and exits with 1
+- **THEN** it names both, lists the others, and exits with 1; for the folder that cannot be entered alone, it says that nothing was found in what could be read
 
 ##### Example: a path that is too long
 
@@ -92,6 +92,12 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 - **GIVEN** a `node_modules`, a `dist` with `a/node_modules` in it, and the same with a mark on `dist`
 - **WHEN** the preview gets `node_modules`, `dist`, or `dist/a`
 - **THEN** the given folder is in its group; the inner `node_modules` might be the only copy, and `mark` does not take it without the flag; with the mark, each preview has `dist` among the marked ones
+
+##### Example: marked folders with other names
+
+- **GIVEN** a project folder `p` and the Dropbox folder, both with a mark, also when `~/Dropbox` is a link to the folder in `CloudStorage`
+- **WHEN** the preview gets the Dropbox folder, `p`, or a folder in `p`
+- **THEN** each of the two that is the given folder or around it is among the marked ones, once
 
 #### Scenario: The folder is not in Dropbox
 
@@ -183,7 +189,7 @@ No executable check: this is text that Claude follows. That only `preview` runs 
 ---
 ### Requirement: Marks of older versions can be found and removed
 
-The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, also through a link, and give the command that finds the marks and the commands that remove them.
+The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, also through a link, and give the command that finds the marks in the Dropbox folder and the commands that remove them, with how to write a path in them. They SHALL say that a mark on a file outside of the Dropbox folder is not found.
 
 #### Scenario: An older version marked a project
 
