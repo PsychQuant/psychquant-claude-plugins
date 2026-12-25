@@ -1026,7 +1026,7 @@ esac""")
             with self.subTest(there=there):
                 said = self.install(str(self.project), 'status', LC_ALL=LATIN)
                 self.assertEqual(self.printed(said), [self.rm(name)])
-                self.assertEqual(f'launchd 裡叫 {name} 的任務' in said and '指令不移除它' in said, there, said)
+                self.assertEqual(f'launchd 裡有叫 {name} 的任務' in said and '指令不移除它' in said, there, said)
                 (self.loaded / name).unlink(missing_ok=True)
 
     # spectra-scenario: bot-inbox-background-check / A task has an old name / a copy of the plist

@@ -102,7 +102,7 @@ find_tasks() {
       unknown | gone) [[ " $labels " == *" file "* ]] || kept="$name" ;;
     esac
     if [ -n "$kept" ]; then
-      is_loaded "$kept" && kept="（launchd 裡叫 $(shown "$kept") 的任務屬於別的 plist 或這個專案，指令不移除它）" || kept=""
+      is_loaded "$kept" && kept="（launchd 裡有叫 $(shown "$kept") 的任務，指令不移除它，因為別的 plist 或這個專案也用到這個名稱）" || kept=""
     fi
     case "$kind" in
       own)     TASKS+=("$name") ;;
@@ -194,7 +194,7 @@ say('end', '', '', '')
 PY
   )
   if [ -z "$complete" ]; then
-    echo "錯誤：讀不完 $(shown "$AGENTS") 裡的 plist，所以沒有繼續。原因是 Python 印出的那一行"
+    echo "錯誤：讀不完 $(shown "$AGENTS") 裡的 plist，所以沒有繼續。上面若有 Python 的訊息，原因在它的最後一行"
     exit 1
   fi
 }
