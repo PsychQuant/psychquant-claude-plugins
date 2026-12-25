@@ -53,6 +53,7 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
 
 3. Choose an option by its `<label>`, not by the element with `role="radio"`: in the session of 2026-10-19 a click on that element, and the mouse events sent by hand, changed nothing, and a click on the label around it did. The snapshot does not list these elements, so read the question first with `get html` and take the selectors from there. `CHOICE` is a selector for the label of this option in this question, `CHOICE_STATE` one for the option itself; both have to match exactly one element:
    ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
    safari-browser get html 'form' --url "$FORM"
    : "${CHOICE:?A selector for the label of the option}" "${CHOICE_STATE:?A selector for the element with role=radio in it}"
    safari-browser get count "$CHOICE" --url "$FORM"
@@ -84,12 +85,13 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    : "${FORM:?Set FORM to the verified host and path}"
    safari-browser snapshot --page --url "$FORM"
    safari-browser get html 'form' --url "$FORM"
-   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i]' --url "$FORM"
+   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
    ```
    Expected: the fields, their names and the button that sends the form are known. The snapshot prints no names, no pictures and no frames, so a CAPTCHA can be missing in it; look at the HTML (with a selector for the form itself when the page has several), and take a count above 0 as one that is there. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
 
 2. Fill, choose and check each field with the command for its kind. The selectors are examples; take them from the page:
    ```bash
+   : "${FORM:?Set FORM to the verified host and path}" "${ANSWER?The prepared answer to this field}" "${OPTION_VALUE?The value of the option}"
    safari-browser fill 'input[name="NAME"]' "$ANSWER" --url "$FORM"
    safari-browser get value 'input[name="NAME"]' --url "$FORM"
    safari-browser select 'select[name="COUNTRY"]' "$OPTION_VALUE" --url "$FORM"
@@ -97,7 +99,7 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    safari-browser click 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
    safari-browser is checked 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
    ```
-   Expected: `get value` prints what was meant, and `is checked` prints `true`. `select` takes the `value` of the option, which can differ from its text. A field with a widget (a date picker, a list that completes what is typed) can show one value and send another; compare the page with `get value`, and hand the field to the user if they differ.
+   Expected: `get value` prints what was meant, and `is checked` prints `true`. `select` takes the `value` of the option, which can differ from its text. A field with a widget (a date picker, a list that completes what is typed) can show one value and send another; compare the page with `get value`, and hand the field to the user if they differ. A file field (`input[type=file]`) goes to the user before the form is sent, also when it is optional: say which field it is and which file it asks for, and wait. After that `get value` prints the name of the chosen file, behind `C:\fakepath\`, and nothing when none is chosen.
 
 3. If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together:
    > The form is filled in and checked. Please enter the code, look the answers over and send it. Tell me when it is sent; I will check the result.

@@ -1,4 +1,5 @@
 import contextlib
+from html.parser import HTMLParser
 import io
 import json
 from pathlib import Path
@@ -89,6 +90,8 @@ class PackagingTests(unittest.TestCase):
         # The snapshot prints no names, pictures or frames.
         self.assertIn("safari-browser get html 'form'", inspect)
         self.assertRegex(inspect, r'safari-browser get count .*iframe\[src\*="captcha" i\].*\[name\*="captcha" i\].*img\[')
+        # A file field goes to the user before the form is sent, as the description says.
+        self.assertRegex(fill, r'A file field \(`input\[type=file\]`\) goes to the user')
         # With a CAPTCHA the user sends the form; without one, only what the request authorizes.
         self.assertIn('If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together', send)
         self.assertNotIn('safari-browser click', send)
@@ -104,6 +107,43 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn(' '.join(after[:2]), {'fill': ('get value',), 'select': ('get value',), 'click': ('get attr', 'is checked')}[one[0]], one)
         self.assertIn('safari-browser documents --json', result)
         self.assertIn('--window-id "$WINDOW_ID" --tab-in-window "$TAB"', result)
+
+    def test_the_captcha_count_sees_what_each_service_leaves_in_the_page(self):
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        selector = re.search(r"safari-browser get count '([^']*captcha[^']*)'", body)[1]
+        parts = [re.fullmatch(r'(\w*)\[(\w+)\*="(\w+)" i\]', part).groups() for part in selector.split(', ')]
+
+        def count(html):
+            elements, parser = [], HTMLParser()
+            parser.handle_starttag = lambda tag, attributes: elements.append((tag, dict(attributes)))
+            parser.feed(html)
+            return sum(any(tag in ('', name) and text in (attributes.get(attribute) or '').lower() for tag, attribute, text in parts)
+                       for name, attributes in elements)
+
+        for html in ('<div class="g-recaptcha"></div>', '<iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe>',
+                     '<div class="h-captcha"></div>', '<input name="Captcha">', '<img src="/code.php" alt="CAPTCHA">',
+                     # Cloudflare Turnstile: its iframe is in a closed shadow root, which no selector reaches
+                     '<div class="cf-turnstile"></div>', '<div id="check"><input type="hidden" name="cf-turnstile-response"></div>'):
+            with self.subTest(html=html):
+                self.assertEqual(count(html), 1)
+        self.assertEqual(count('<form class="registration"><input name="email"><img src="/logo.png" alt="Logo"></form>'), 0)
+
+    def test_a_form_step_stops_when_a_value_is_missing(self):
+        # Each step can run in a new shell. An unset variable would reach the CLI as an empty answer or an empty --url.
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+
+        def calls(block, names=()):
+            script = 'safari-browser() { printf "<%s>" "$@"; }\n' + block
+            return subprocess.run(['bash', '-c', script], env=dict.fromkeys(names, 'x'), capture_output=True, text=True).stdout
+
+        for block in code_blocks(body):
+            self.assertNotIn('<>', calls(block), block)
+        for block in code_blocks(body.split('### An ordinary HTML form')[1]):
+            names = set(re.findall(r'\$\{?([A-Z_]+)', block))
+            self.assertIn('<x>', calls(block, names), block)
+            for name in names:
+                with self.subTest(missing=name):
+                    self.assertNotIn('<>', calls(block, names - {name}), block)
 
     PLAYBOOKS_FOR_A_KIND_OF_PAGE = {'forms-fill'}   # a closed list, in playbook-skills of the safari-browser repository
 
@@ -135,6 +175,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(plugin['version'], '2.14.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
+        self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
         self.assertTrue((ROOT / entry['source']).is_dir())
 
     # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
