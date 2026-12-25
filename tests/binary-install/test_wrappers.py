@@ -61,7 +61,7 @@ class Case(base.Case):
     def prepare(self, plugin, installed):
         """An empty ~/bin, or version 1.0.0 recorded as 0.0.1. The other program of agent-cacher is in a second directory,
         as the specification says for the Examples about all wrappers, so that its wrapper has only the server to install;
-        `TwoPrograms` is about both."""
+        `TwoPrograms` is about both. For the same reason che-zotero-mcp has its second file; `GPUCode` is about that one."""
         if plugin == 'agent-cacher':
             cli = self.home / '.local' / 'bin' / 'cacher'
             cli.parent.mkdir(parents=True, exist_ok=True)
@@ -76,6 +76,9 @@ class Case(base.Case):
             self.path(plugin).write_bytes(base.program('1.0.0'))
             self.path(plugin).chmod(0o755)
             self.sidecar(plugin).write_text('0.0.1\n')
+        if plugin == 'che-zotero-mcp':
+            (self.home / 'bin').mkdir(exist_ok=True)
+            (self.home / 'bin' / 'mlx.metallib').write_text('of another program')
 
     def start(self, plugin, script=None):
         """Exit status and all output. The messages of a wrapper are on stderr: stdout belongs to the MCP protocol."""
@@ -91,7 +94,8 @@ class Case(base.Case):
         self.assertEqual({urlsplit(u)[:2] for u in self.urls()}, {('https', 'github.com')})
 
     def files(self, plugin):
-        return sorted(p.name for p in self.path(plugin).parent.iterdir())
+        """What is in ~/bin, without the file that `prepare` puts there for che-zotero-mcp."""
+        return sorted(p.name for p in self.path(plugin).parent.iterdir() if (plugin, p.name) != ('che-zotero-mcp', 'mlx.metallib'))
 
     def each(self, check, installed=(False, True)):
         for plugin in WRAPPERS:
@@ -428,7 +432,7 @@ class Failures(Case):
     # spectra-scenario: plugin-binary-install / Another session installs the binary during the download / start the copy of the other session
     def test_start_the_copy_of_the_other_session(self):
         def check(plugin, installed):
-            self.path(plugin).parent.mkdir()
+            self.path(plugin).parent.mkdir(exist_ok=True)
             self.serve(tag='v' + wanted(plugin), other_session=str(self.path(plugin)))
             rc, out = self.start(plugin)
             self.assertEqual(rc, 0, out)
@@ -453,6 +457,109 @@ class Failures(Case):
             self.assertEqual(self.start(plugin)[0], 0)
             self.assertEqual((old.exists(), new.exists()), (False, True))
         self.each(check)
+
+
+class GPUCode(Case):
+    """che-zotero-mcp needs mlx.metallib beside its server. Other programs in ~/bin can use a file of the same name."""
+    PLUGIN = 'che-zotero-mcp'
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.home / 'bin' / 'mlx.metallib'
+        self.serve(tag='v' + wanted(self.PLUGIN))
+        self.script = self.plugin(self.PLUGIN) / 'bin' / wrapper(self.PLUGIN).name
+        # the stand-in for curl sends the same file for every asset
+        text, count = re.subn(r'^METALLIB_SHA256="[0-9a-f]{64}"$', 'METALLIB_SHA256="%s"' % self.sha, self.script.read_text(), flags=re.M)
+        self.assertEqual(count, 1)
+        self.script.write_text(text)
+
+    def put(self, server, content=None):
+        """~/bin with the server ('wanted', 'old' or None) and with a file that is there already, or without one."""
+        shutil.rmtree(self.home / 'bin', ignore_errors=True)
+        (self.home / 'bin').mkdir()
+        self.log.write_text('')
+        self.limits().write_text('')
+        if server:
+            self.path(self.PLUGIN).write_bytes(base.program('2.0.0' if server == 'wanted' else '1.0.0'))
+            self.path(self.PLUGIN).chmod(0o755)
+            self.sidecar(self.PLUGIN).write_text(wanted(self.PLUGIN) if server == 'wanted' else '1.17.2')
+        if content is not None:
+            self.file.write_text(content)
+
+    def asked(self):
+        return [u for u in self.urls() if u.endswith('/mlx.metallib')]
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file that is missing
+    def test_file_that_is_missing(self):
+        for server in (None, 'old', 'wanted'):
+            with self.subTest(server=server):
+                self.put(server)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertIn('installed mlx.metallib', out)
+                self.assertEqual(self.file.read_bytes(), self.release.read_bytes())
+                self.assertRegex(self.asked()[0], r'^https://github\.com/[^/]+/[^/]+/releases/download/v%s/mlx\.metallib$' % re.escape(wanted(self.PLUGIN)))
+                self.assertEqual(len(self.asked()), 1)
+                self.assertEqual({l.split()[0] for l in self.limits().read_text().splitlines() if '/mlx.metallib' in l}, {'20'})
+                self.assertEqual(sorted(p.name for p in self.file.parent.iterdir()), ['.CheZoteroMCP.version', 'CheZoteroMCP', 'mlx.metallib'])
+                self.log.write_text('')
+                self.assertEqual((self.start(self.PLUGIN), self.urls()), ((0, '2.0.0\n'), []))
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file that is there
+    def test_file_that_is_there(self):
+        for server in (None, 'old', 'wanted'):
+            for kind in ('file', 'link', 'broken link'):
+                with self.subTest(server=server, kind=kind):
+                    self.put(server, 'of another program' if kind == 'file' else None)
+                    if kind != 'file':
+                        target = self.root / 'other.metallib'
+                        target.write_text('of another program')
+                        self.file.symlink_to(target)
+                        if kind == 'broken link':
+                            target.unlink()
+                    before = self.file.lstat()
+                    rc, out = self.start(self.PLUGIN)
+                    self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                    self.assertEqual(self.asked(), [])
+                    self.assertEqual((self.file.lstat().st_ino, self.file.lstat().st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+                    if kind != 'broken link':
+                        self.assertEqual(self.file.read_text(), 'of another program')
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file that cannot be installed
+    def test_file_that_cannot_be_installed(self):
+        for mode, reason in (('offline', 'curl: (6)'), ('404', 'SHA-256'), ('page', 'SHA-256'), ('cut', 'curl: (18)'), ('other content', 'SHA-256')):
+            with self.subTest(mode=mode):
+                self.put('wanted')
+                self.serve(mode='ok' if mode == 'other content' else mode, page='<html>log in</html>', tag='v' + wanted(self.PLUGIN))
+                if mode == 'other content':
+                    self.release.write_bytes(base.program('3.0.0'))
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertRegex(out, r'WARNING — mlx\.metallib was not installed: .*' + re.escape(reason))
+                self.assertIn('emantic search', out)
+                self.assertEqual(sorted(p.name for p in self.file.parent.iterdir()), ['.CheZoteroMCP.version', 'CheZoteroMCP'])
+                self.release.write_bytes(base.program('2.0.0'))
+                self.serve(tag='v' + wanted(self.PLUGIN))
+                self.assertIn('installed mlx.metallib', self.start(self.PLUGIN)[1])         # the next start tries again
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file put there during the download
+    def test_file_put_there_during_the_download(self):
+        self.put('wanted')
+        self.serve(tag='v' + wanted(self.PLUGIN))
+        curl = self.tools / 'real-curl'
+        (self.tools / 'curl').rename(curl)
+        self.tool('curl', '#!/bin/sh\nprintf "of another program" >"$HOME/bin/mlx.metallib"\nexec "%s" "$@"\n' % curl)
+        rc, out = self.start(self.PLUGIN)
+        self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+        self.assertEqual(self.file.read_text(), 'of another program')
+        self.assertEqual(len(list(self.file.parent.iterdir())), 3)
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / old session without the file
+    def test_old_session_without_the_file(self):
+        self.put('old')
+        (self.plugin(self.PLUGIN) / '.orphaned_at').write_text('1766500000000')
+        self.assertEqual(self.start(self.PLUGIN)[0], 0)
+        self.assertEqual((self.urls(), self.file.exists()), ([], False))
 
 
 class TwoPrograms(Case):
