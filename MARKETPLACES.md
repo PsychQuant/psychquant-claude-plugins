@@ -1,6 +1,6 @@
 # 所有 marketplace 的總目錄
 
-87 個 plugin，分在 36 個公開的 marketplace。先加 marketplace，再安裝 plugin，例如：
+86 個 plugin，分在 35 個公開的 marketplace。先加 marketplace，再安裝 plugin，例如：
 
 ```bash
 claude plugin marketplace add PsychQuant/macdoc
@@ -56,7 +56,6 @@ claude plugin install che-word-mcp@macdoc
 | `che-latex-mcp@macdoc` | 讓 AI 完全清楚 LaTeX 修正的結果 — 改一行 source 立刻知道 PDF 第幾頁變了、變成什麼樣、有沒有副作用、有沒有新 bug、PDF review 紅圈對到哪個… | [PsychQuant/macdoc](https://github.com/PsychQuant/macdoc) |
 | `akashic-mcp@akashic` | Akashic-Library MCP server — file-based canonical literature store: search, relations… | [PsychQuant/Akashic-Library](https://github.com/PsychQuant/Akashic-Library) |
 | `akashic-discovery@akashic` | Akashic-Library 文獻探索 skills（引用追溯、被引、關聯、作者與期刊著作）——依賴 akashic-mcp 的 canonical store | [PsychQuant/Akashic-Library](https://github.com/PsychQuant/Akashic-Library) |
-| `truth-conditions@truth-conditions` | 文件對來源素材的忠實度查核 | [PsychQuant/truth-conditions](https://github.com/PsychQuant/truth-conditions) |
 
 ## 學術研究與寫作
 
