@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.3.0] - 2026-12-25
 
 ### Changed
-- `gfh-status` and `gfh-import` no longer pre-approve every Bash command. Claude Code asks before `gws`, `gfh link` and `gfh pull`. (#147)
-- **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those commands, and `gfh-import` cannot import a file. Allow what a run needs, for example with `--allowedTools "Bash(gws drive files *),Bash(gfh link *),Bash(gfh pull *)"`, or under `permissions.allow` in your settings.
+- `gfh-status` and `gfh-import` no longer pre-approve every Bash command. Claude Code asks before `gws`, `gfh link`, `gfh pull` and, when you want the file staged, `git add`. (#147) This is in Manual mode; in auto mode a classifier decides.
+- **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those commands, and `gfh-import` cannot import a file. Allow what a run needs, for example with `--allowedTools "Bash(gws drive files *),Bash(gfh link *),Bash(gfh pull *),Bash(git add *)"`, or under `permissions.allow` in your settings.
 
 ### Fixed
 

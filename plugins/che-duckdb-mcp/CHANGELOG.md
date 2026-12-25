@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The skill lets Claude use nine tools without a question: those that read the documentation, `db_list_tables` and `db_info`. Claude Code now asks before the other five. It allowed every tool of the server, also `db_execute`, which can delete tables (#226). The five are `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`.
+- The skill lets Claude use nine tools without a question: those that read the documentation, `db_list_tables` and `db_info`. Claude Code now asks before the other five. It allowed every tool of the server, also `db_execute`, which can delete tables (#226). The five are `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. This is in Manual mode; in auto mode a classifier decides.
 - **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those five tools. Allow the ones that a run needs, for example with `--allowedTools "mcp__plugin_che-duckdb-mcp_duckdb__db_connect,mcp__plugin_che-duckdb-mcp_duckdb__db_query"`, or under `permissions.allow` in your settings.
 
 ### Fixed

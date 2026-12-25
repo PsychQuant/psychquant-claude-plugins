@@ -6,7 +6,7 @@
 
 ### Added
 
-- `scripts/responsible-process.swift`：印出每個程序的負責程序。只讀取，不需要 root。
+- `scripts/responsible-process.swift`：印出每個程序的負責程序。只讀取，不需要 root；`tcc-diagnose` 執行它時不先詢問。
 - **E44–E57**：負責程序的量測（macOS 27.4）、父程序不等於負責程序、Accessibility 與 Automation 看負責程序的授權、self-disclaim 的做法與兩個專案的條件、背景 session 的對話框、裸執行檔加不進 Accessibility 的清單。Full Disk Access 的部分標為類推：沒有人看過授權給 server 之後的結果。
 - `tcc-instrument` Step 4：錯誤訊息點名負責程序；self-disclaim 的條件、實作要點、代價與沒有驗證的部分。
 - `tcc-instrument` Step 5：只需要 Accessibility 或 Full Disk Access 的專案也走得完，不必補 Info.plist 與 entitlements。
@@ -15,8 +15,8 @@
 ### Changed
 
 - `tcc-diagnose` Step 2 改成直接量負責程序。原本從父程序鏈推 host，在背景 session 會指錯對象；父程序鏈留著當輔助與量不到時的退路。
-- `codesign -d` 與 `sqlite3` 不再預先核准：它們的參數能寫檔，`sqlite3` 還能執行別的程式（E57）。執行前 Claude Code 會先問。
-- **在 `claude -p` 裡跑這兩個 skill，這一版之後可能做不完**：那裡沒有人能回答，Claude Code 會直接拒絕這兩個指令，讀簽章與 `TCC.db` 的步驟就沒有結果。需要的話用 `--allowedTools` 放行，或寫進設定的 `permissions.allow`。
+- `codesign -d` 與 `sqlite3` 不再預先核准：它們的參數能寫檔，`sqlite3` 還能執行別的程式（E57）。執行前 Claude Code 會先問。這是 Manual 模式的情形；auto 模式由分類器決定。
+- **在 `claude -p` 裡跑 `tcc-diagnose`，這一版之後可能做不完**：那裡沒有人能回答，Claude Code 會直接拒絕這兩個指令，讀簽章與 `TCC.db` 的步驟就沒有結果。`tcc-instrument` 讀簽章的步驟也一樣。需要的話用 `--allowedTools "Bash(codesign -dv *),Bash(codesign -d --entitlements *),Bash(sqlite3 -readonly -safe *)"` 放行，或寫進設定的 `permissions.allow`。
 - README 與 CLAUDE.md 的分工表、`tcc-instrument` Step 6、`tcc-diagnose` 的回報格式寫明哪些步驟與欄位只適用 EventKit 與 Apple Events（#234）。
 - 範圍從兩項變成四項。Accessibility 與 Full Disk Access 只涵蓋「該授權給哪一個程序」與 self-disclaim，沒有 Info.plist key、entitlement 與日誌的資料。
 - 「macOS 27.x 沒有任何實測」改成「EventKit 在 macOS 27.x 沒有實測」：Apple Events（E41–E43）與負責程序（E44 起）已經在 27.x 上量過。
