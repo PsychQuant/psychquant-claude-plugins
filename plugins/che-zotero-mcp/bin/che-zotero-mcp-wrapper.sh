@@ -8,6 +8,7 @@
 # - Re-downloads when the two differ
 # - Downloads to a new file, checks its SHA-256 and renames it, so a failed download never breaks things
 # - Falls back to releases/latest if that release is missing
+# - Puts mlx.metallib beside the binary when there is none; a file that is there stays, whoever put it there
 
 set -u
 
@@ -23,7 +24,10 @@ KEYCHAIN_ACCOUNT="che-zotero-mcp"
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The release of the binary to install. The plugin has a version number of its own (#176).
-DESIRED_VERSION="1.17.2"
+DESIRED_VERSION="1.18.0"
+
+# The SHA-256 of mlx.metallib in that release. Change the two together.
+METALLIB_SHA256="3d23346b362793ddfc1092af485264670c7d3034fe4f9c5b4d4cca842f465538"
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""
@@ -166,6 +170,56 @@ if $NEED_DOWNLOAD; then
         exit 1
     fi
 fi
+
+# --- The GPU code for semantic search ---
+# Without mlx.metallib beside the binary, MLX ends the whole server when it first uses the GPU. Other programs in ~/bin
+# use a file of the same name, so this one is only added, never replaced. The server does not wait long for it and starts
+# without it; the next start tries again.
+METALLIB="$INSTALL_DIR/mlx.metallib"
+
+# Puts the file there and prints what it did, or returns 1 and prints why it could not. A subshell, for its own curl.
+install_metallib() (
+    # curl takes the last of each option; "retry" in ~/.curlrc would multiply the time
+    curl() { command curl "$@" --connect-timeout 5 --max-time 20 --retry 0; }
+    if ! tmp=$(mktemp "$METALLIB.download.XXXXXX" 2>&1); then
+        echo "$tmp"
+        exit 1
+    fi
+    trap 'rm -f "$tmp" 2>/dev/null' EXIT
+    trap 'exit 1' HUP INT TERM
+    if ! download "https://github.com/$REPO/releases/download/v$DESIRED_VERSION/mlx.metallib" "$tmp"; then
+        echo "$INSTALL_ERROR"
+        exit 1
+    fi
+    if ! sum=$(shasum -a 256 2>/dev/null < "$tmp"); then
+        echo "the SHA-256 of the download could not be computed with shasum"
+        exit 1
+    fi
+    if [[ "${sum%% *}" != "$METALLIB_SHA256" ]]; then
+        echo "the download does not have the SHA-256 of the file in release v$DESIRED_VERSION"
+        exit 1
+    fi
+    # link fails when another program put anything there meanwhile. "mv -n" of macOS can replace that, and ln goes into a directory.
+    if out=$(link "$tmp" "$METALLIB" 2>&1); then
+        echo "installed mlx.metallib, the GPU code for semantic search"
+    elif [[ -e "$METALLIB" || -L "$METALLIB" ]]; then
+        echo "another program put an mlx.metallib there meanwhile, and it stays"
+    else
+        echo "$out"
+        exit 1
+    fi
+)
+
+# left behind by a wrapper that was killed during a download
+find "$INSTALL_DIR/" -maxdepth 1 -name "mlx.metallib.download.*" -mmin +60 -delete 2>/dev/null
+if [[ ! -e "$METALLIB" && ! -L "$METALLIB" && ! -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
+    if RESULT=$(install_metallib 2>/dev/null); then
+        echo "$BINARY_NAME: $RESULT" >&2
+    else
+        echo "$BINARY_NAME: WARNING — mlx.metallib was not installed: $RESULT. Semantic search cannot run without it, and zotero_build_index ends the server" >&2
+    fi
+fi
+# --- End of: the GPU code for semantic search ---
 
 # Read credentials from macOS Keychain
 export ZOTERO_API_KEY="$(security find-generic-password -a "$KEYCHAIN_ACCOUNT" -s "ZOTERO_API_KEY" -w 2>/dev/null)"

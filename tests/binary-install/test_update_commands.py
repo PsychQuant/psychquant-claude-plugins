@@ -46,7 +46,7 @@ while i < len(args):
     if args[i] == '-o': out = args[i + 1]; i += 1
     elif args[i] == '--max-time': limit = float(args[i + 1]); i += 1
     elif args[i] == '--connect-timeout': connect = float(args[i + 1]); i += 1
-    elif args[i] == '-w': i += 1
+    elif args[i] in ('-w', '--retry'): i += 1
     elif not args[i].startswith('-'): urls.append(args[i])     # every address, whatever its protocol
     i += 1
 url = urls[0] if urls else ''
