@@ -44,7 +44,7 @@ The plugin SHALL have no hook. The program `dropbox-ignore` SHALL set an attribu
 - *might be the only copy*: the folders `.git`, `.swiftpm`, `dist`, `target`, `Pods`, `venv`, `xcuserdata`, the folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, `build` when `package.json` or `CMakeLists.txt` is beside it, and a path of the first group that is inside one of these. Each one SHALL have the reason on the line below it, and the group SHALL say that it is not selected
 - *already marked*: a path of either group that has one of the two attributes, with the attributes that it has on the line below it. It is not in the other two groups. The given folder, each folder around it and the Dropbox folder are here too when they are marked, whatever their names are, each one once
 
-The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, except the given folder, and SHALL NOT follow a link. A folder that it cannot read to the end, also because a path in it is too long, SHALL be named, and then the preview SHALL NOT say that nothing was found without saying that this is only about what it could read. Every path SHALL be alone on one line, in a form that a shell reads as that path, whatever characters are in it: other people choose names in a shared folder, and the line ends up in a shell.
+The preview SHALL say that nothing was changed, that Dropbox deletes the copy on its server and on the other devices when a path is marked, that it does the same with what is moved into a marked folder later, that files which are only online cannot be ignored, and how to undo a mark. It SHALL say that the effect was not tested. It SHALL NOT look inside a path that it lists, except the given folder, and SHALL NOT follow a link. A folder that it cannot read to the end, also because a path in it is too long, SHALL be named, and then the preview SHALL NOT say that nothing was found without saying that this is only about what it could read. Every path SHALL be alone on one line, in a form that a shell reads as that path, whatever characters are in it: other people choose names in a shared folder, and the line ends up in a shell.
 
 #### Scenario: A project has paths of both kinds
 
@@ -143,7 +143,7 @@ After it, `mark` SHALL print the paths that it marked and how to undo that.
 
 - **GIVEN** a `node_modules` that can be marked, and beside it one of: `.git`, `dist` or `App.xcodeproj` without the flag, a `node_modules` inside `.git`, a folder `src`, a hard link that ends with `.profraw`, the Dropbox folder itself, a `node_modules` outside, a link to a `node_modules`, also with a slash at the end, a `node_modules` that is reached through a link to a folder in or outside of Dropbox, a relative path, one with `..` or two slashes, and a path that does not exist
 - **WHEN** `mark` gets both, and when it gets all of them at once
-- **THEN** it exits with 1, names each one that fails, and none has an attribute
+- **THEN** it exits with 1, names each one that fails, and none has an attribute; with `--only-copy-ok` the same is true for each of them that is not, or is not in, one that might be the only copy
 
 ##### Example: the user agreed to the only copy
 
@@ -189,7 +189,7 @@ No executable check: this is text that Claude follows. That only `preview` runs 
 ---
 ### Requirement: Marks of older versions can be found and removed
 
-The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, also through a link, and give the command that finds the marks in the Dropbox folder and the commands that remove them, with how to write a path in them. They SHALL say that a mark on a file outside of the Dropbox folder is not found.
+The changelog of the version that removes the hook and the text of `/dropbox-ignore` SHALL say which names older versions marked, also through a link, and give the command that finds the marks in the Dropbox folder and the commands that remove them, with how to write a path in them. They SHALL say that a mark on a file outside of the Dropbox folder is not found, that a path on two lines has a line break in a name and what to do then, and, before the commands that remove a mark, that a session which was open during the update can still run the hook until it is restarted or its plugins are reloaded.
 
 #### Scenario: An older version marked a project
 
