@@ -1,4 +1,4 @@
-# claude-switch
+# account-switch
 
 Claude Code 多帳號管理工具。解決使用 `CLAUDE_CONFIG_DIR` 切換帳號時 `/ide` 無法偵測 VS Code 的問題。
 
@@ -16,14 +16,16 @@ Claude Code 多帳號管理工具。解決使用 `CLAUDE_CONFIG_DIR` 切換帳�
 ~/.claude-account2/ide/       → symlink to ~/.claude/ide/
 ```
 
+原名 `claude-switch`。Claude Code 把 `claude-` 開頭的 plugin 名稱保留給 Anthropic，所以改名。已經安裝的人更新 marketplace 之後會自動換成新名稱，只有命令要改打 `/account-switch:…`；`~/.zshrc` 裡的 `claude-switch` 函數不受影響。
+
 ## 命令
 
-### `/claude-switch:list`
+### `/account-switch:list`
 
 列出所有可用的 Claude Code 帳號。
 
 ```bash
-/claude-switch:list
+/account-switch:list
 ```
 
 輸出範例：
@@ -39,29 +41,29 @@ Claude Code 多帳號管理工具。解決使用 `CLAUDE_CONFIG_DIR` 切換帳�
      路徑: /Users/che/.claude-kiki830621
 ```
 
-### `/claude-switch:current`
+### `/account-switch:current`
 
 顯示目前使用的帳號及其狀態。
 
 ```bash
-/claude-switch:current
+/account-switch:current
 ```
 
-### `/claude-switch:setup <account-name>`
+### `/account-switch:setup <account-name>`
 
 建立新帳號目錄並自動設定 IDE symlink。
 
 ```bash
-/claude-switch:setup work
-/claude-switch:setup personal
+/account-switch:setup work
+/account-switch:setup personal
 ```
 
-### `/claude-switch:switch <account-name>`
+### `/account-switch:switch <account-name>`
 
 切換到指定帳號（輸出需要執行的 shell 命令）。
 
 ```bash
-/claude-switch:switch kiki830621
+/account-switch:switch kiki830621
 ```
 
 ## Shell 函數（建議）
@@ -88,7 +90,7 @@ claude-switch() {
 
     if [ ! -d "$config_dir" ]; then
         echo "Account not found: $config_dir"
-        echo "Run: /claude-switch:setup $account"
+        echo "Run: /account-switch:setup $account"
         return 1
     fi
 
@@ -125,11 +127,12 @@ claude-switch default       # 切換回預設帳號
 ## 安裝
 
 ```bash
-/plugin install claude-switch@PsychQuant/psychquant-claude-plugins
+/plugin install account-switch@psychquant-claude-plugins
 ```
 
 ## 版本歷史
 
+- **v2.0.0** - plugin 從 `claude-switch` 改名為 `account-switch`，命令的前綴跟著改變
 - **v1.0.0** - 初始版本
   - 支援帳號列表、目前帳號、設定新帳號、切換帳號
   - 自動建立 IDE symlink 解決 VS Code 偵測問題

@@ -59,13 +59,13 @@
       "category": "development"
     },
     {
-      "name": "claude-switch",
-      "version": "1.0.0",
+      "name": "account-switch",
+      "version": "2.0.0",
       "description": "Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題",
       "author": {
         "name": "Che Cheng"
       },
-      "source": "./plugins/claude-switch",
+      "source": "./plugins/account-switch",
       "category": "productivity"
     },
     {
@@ -220,6 +220,7 @@
     }
   ],
   "renames": {
+    "claude-switch": "account-switch",
     "akashic-mcp": null,
     "math-tools": null,
     "che-telegram-mcp": null,

@@ -4,7 +4,7 @@ argument-hint: <account-name>
 allowed-tools: Bash(mkdir:*), Bash(ls:*), Bash(echo:*), Read
 ---
 
-# Claude Switch - 設定新帳號
+# Account Switch - 設定新帳號
 
 建立新的 Claude Code 帳號目錄並設定 IDE symlink。
 

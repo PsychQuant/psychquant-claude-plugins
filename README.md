@@ -77,7 +77,7 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 | **ai-docs-guide** | Claude Code + OpenAI 文檔查詢助手 | - |
 | **postgresql-guide** | PostgreSQL 文檔查詢助手 | - |
 | **che-dropbox-ignore** | Dropbox 同步排除管理 | - |
-| **claude-switch** | Claude Code 模型切換 | - |
+| **account-switch** | Claude Code 多帳號切換（原名 `claude-switch`） | - |
 | **che-bot-toolkit** | Bot 開發工具集 | - |
 | **che-xcode-mcp** | Xcode / App Store Connect | 80+ |
 
