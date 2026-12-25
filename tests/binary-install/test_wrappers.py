@@ -527,32 +527,102 @@ class GPUCode(Case):
 
     # spectra-scenario: plugin-binary-install / The server needs a second file / file that cannot be installed
     def test_file_that_cannot_be_installed(self):
-        for mode, reason in (('offline', 'curl: (6)'), ('404', 'SHA-256'), ('page', 'SHA-256'), ('cut', 'curl: (18)'), ('other content', 'SHA-256')):
+        for mode, reason in (('offline', 'curl: (6)'), ('404', 'HTTP 404'), ('page', 'SHA-256'), ('cut', 'curl: (18)'), ('other content', 'SHA-256'),
+                             ('no shasum', 'shasum')):
             with self.subTest(mode=mode):
                 self.put('wanted')
-                self.serve(mode='ok' if mode == 'other content' else mode, page='<html>log in</html>', tag='v' + wanted(self.PLUGIN))
+                self.serve(mode='ok' if mode in ('other content', 'no shasum') else mode, page='<html>log in</html>', tag='v' + wanted(self.PLUGIN))
                 if mode == 'other content':
                     self.release.write_bytes(base.program('3.0.0'))
-                rc, out = self.start(self.PLUGIN)
-                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
-                self.assertRegex(out, r'WARNING — mlx\.metallib was not installed: .*' + re.escape(reason))
-                self.assertIn('emantic search', out)
-                self.assertEqual(sorted(p.name for p in self.file.parent.iterdir()), ['.CheZoteroMCP.version', 'CheZoteroMCP'])
+                if mode == 'no shasum':
+                    self.tool('shasum', '#!/bin/sh\nexit 127\n')
+                self.assert_missing(self.start(self.PLUGIN), reason)
+                (self.tools / 'shasum').unlink(missing_ok=True)
                 self.release.write_bytes(base.program('2.0.0'))
                 self.serve(tag='v' + wanted(self.PLUGIN))
                 self.assertIn('installed mlx.metallib', self.start(self.PLUGIN)[1])         # the next start tries again
 
+    def assert_missing(self, result, reason, left=0):
+        """The server runs, the reason is on standard error, and ~/bin has only the server (and `left` temporary files)."""
+        rc, out = result
+        self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+        self.assertRegex(out, r'WARNING — mlx\.metallib was not installed: .*' + re.escape(reason))
+        self.assertIn('emantic search', out)
+        self.assertNotIn('installed mlx.metallib', out)
+        names = [p.name for p in self.file.parent.iterdir()]
+        self.assertEqual(sorted(n for n in names if '.download.' not in n), ['.CheZoteroMCP.version', 'CheZoteroMCP'])
+        self.assertEqual(len(names), 2 + left)
+
+    def during_the_download(self, command):
+        """A shell command that runs in ~/bin when curl starts."""
+        self.tool('curl', '#!/bin/sh\ncd "$HOME/bin" && { %s; }\nexec other-curl "$@"\n' % command)
+        self.tool('other-curl', base.FAKE_CURL)
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / directory that cannot be written
+    @unittest.skipIf(os.geteuid() == 0, 'root can write everywhere')
+    def test_directory_that_cannot_be_written(self):
+        for when in ('before', 'after the download'):
+            with self.subTest(when=when):
+                self.put('wanted')
+                self.serve(tag='v' + wanted(self.PLUGIN))
+                if when == 'before':
+                    self.file.parent.chmod(0o555)
+                else:
+                    self.tool('other-curl', base.FAKE_CURL)
+                    self.tool('curl', '#!/bin/sh\nother-curl "$@"\nstatus=$?\nchmod 555 "$HOME/bin"\nexit $status\n')
+                try:
+                    result = self.start(self.PLUGIN)
+                finally:
+                    self.file.parent.chmod(0o755)
+                self.assert_missing(result, 'ermission denied', left=int(when != 'before'))    # which a later start removes
+
     # spectra-scenario: plugin-binary-install / The server needs a second file / file put there during the download
     def test_file_put_there_during_the_download(self):
+        for kind, command in (('file', 'printf "of another program" >mlx.metallib'), ('broken link', 'ln -s gone mlx.metallib'), ('directory', 'mkdir mlx.metallib')):
+            with self.subTest(kind=kind):
+                self.put('wanted')
+                self.serve(tag='v' + wanted(self.PLUGIN))
+                self.during_the_download(command)
+                rc, out = self.start(self.PLUGIN)
+                self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
+                self.assertNotIn('installed', out)
+                self.assertIn('another program put', out)
+                self.assertEqual({'file': self.file.is_file(), 'broken link': self.file.is_symlink(), 'directory': self.file.is_dir()}[kind], True)
+                if kind == 'file':
+                    self.assertEqual(self.file.read_text(), 'of another program')
+                if kind == 'directory':
+                    self.assertEqual(list(self.file.iterdir()), [])
+                self.assertEqual(len(list(self.file.parent.iterdir())), 3)
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file put there at the last moment
+    def test_file_put_there_at_the_last_moment(self):
+        """After the wrapper looked for the file and before it puts its own there."""
         self.put('wanted')
-        self.serve(tag='v' + wanted(self.PLUGIN))
-        curl = self.tools / 'real-curl'
-        (self.tools / 'curl').rename(curl)
-        self.tool('curl', '#!/bin/sh\nprintf "of another program" >"$HOME/bin/mlx.metallib"\nexec "%s" "$@"\n' % curl)
+        for name in ('ln', 'mv'):
+            self.tool(name, '#!/bin/sh\n[ -e "$HOME/bin/mlx.metallib" ] || printf "of another program" >"$HOME/bin/mlx.metallib"\nexec /bin/%s "$@"\n' % name)
         rc, out = self.start(self.PLUGIN)
         self.assertEqual((rc, out.splitlines()[-1]), (0, '2.0.0'), out)
-        self.assertEqual(self.file.read_text(), 'of another program')
-        self.assertEqual(len(list(self.file.parent.iterdir())), 3)
+        self.assertIn('another program put', out)
+        self.assertEqual((self.file.read_text(), len(list(self.file.parent.iterdir()))), ('of another program', 3))
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / file left by an interrupted download
+    def test_file_left_by_an_interrupted_download(self):
+        for content in (None, 'of another program'):
+            with self.subTest(content=content):
+                self.put('wanted', content)
+                left, running = (self.home / 'bin' / ('mlx.metallib.download.' + x) for x in ('aaaaaa', 'bbbbbb'))
+                left.write_text('part')
+                running.write_text('part')
+                os.utime(left, (time.time() - 7200,) * 2)
+                self.assertEqual(self.start(self.PLUGIN)[0], 0)
+                self.assertEqual((left.exists(), running.exists(), self.file.exists()), (False, True, True))
+
+    # spectra-scenario: plugin-binary-install / The server needs a second file / slow or repeated download
+    def test_slow_or_repeated_download(self):
+        self.put('wanted')
+        self.during_the_download('echo "$*" >>"%s"' % (self.root / 'arguments'))
+        self.assertIn('installed mlx.metallib', self.start(self.PLUGIN)[1])
+        self.assertRegex((self.root / 'arguments').read_text(), r'--connect-timeout 5 --max-time 20 --retry 0\n$')     # curl takes the last of each
 
     # spectra-scenario: plugin-binary-install / The server needs a second file / old session without the file
     def test_old_session_without_the_file(self):

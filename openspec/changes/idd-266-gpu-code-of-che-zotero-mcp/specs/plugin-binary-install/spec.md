@@ -2,9 +2,9 @@
 
 ### Requirement: The wrapper of che-zotero-mcp installs the GPU code when it is missing
 
-The server of `che-zotero-mcp` needs `~/bin/mlx.metallib` for semantic search, and ends when it uses the GPU without it. Other programs use a file of that name in the same directory, so the wrapper SHALL only add it: when a file or a link with that name is there, also a link that leads nowhere, the wrapper SHALL leave it as it is and SHALL NOT send a request for it. When there is none, the wrapper SHALL download `releases/download/v<wanted version>/mlx.metallib` into a new file, SHALL compare its SHA-256 with the one that the wrapper names in its own text, and SHALL then rename it to its place, unless another program put a file there meanwhile. It SHALL NOT take the file from another release, because the checksum belongs to the wanted one.
+The server of `che-zotero-mcp` needs `~/bin/mlx.metallib` for semantic search, and ends when it uses the GPU without it. Other programs use a file of that name in the same directory, so the wrapper SHALL only add it: when a file or a link with that name is there, also a link that leads nowhere, the wrapper SHALL leave it as it is and SHALL NOT send a request for it. When there is none, the wrapper SHALL download `releases/download/v<wanted version>/mlx.metallib` into a new file, SHALL compare its SHA-256 with the one that the wrapper names in its own text, and SHALL then give it the name in one step that fails when something has that name already, so that what another program put there meanwhile stays, whenever that was. It SHALL say which of the two happened. It SHALL NOT take the file from another release, because the checksum belongs to the wanted one.
 
-The server SHALL start also when the file could not be installed: the wrapper SHALL end that download after 20 seconds, SHALL say on standard error that the file is missing, why, and what does not work without it, and SHALL leave no other file. The next start SHALL try again. A wrapper of a replaced plugin version SHALL NOT download the file.
+The server SHALL start also when the file could not be installed: the wrapper SHALL end that download after 20 seconds, also when `~/.curlrc` asks for another limit or for retries, and SHALL say on standard error that the file is missing, why, and what does not work without it. It SHALL leave no other file, except where the system does not let it remove one; each start SHALL remove such a file, or one of a wrapper that was killed, when it is older than an hour. The next start SHALL try again. A wrapper of a replaced plugin version SHALL NOT download the file.
 
 #### Scenario: The server needs a second file
 
@@ -25,15 +25,39 @@ The server SHALL start also when the file could not be installed: the wrapper SH
 
 ##### Example: file that cannot be installed
 
-- **GIVEN** the wanted version of the server installed, no `mlx.metallib`, and a name that cannot be resolved, status 404, a page in place of the file, a transfer that stops part-way, or a file with another checksum
+- **GIVEN** the wanted version of the server installed, no `mlx.metallib`, and a name that cannot be resolved, status 404, a page in place of the file, a transfer that stops part-way, a file with another checksum, or a system without `shasum`
 - **WHEN** the wrapper starts, and starts again when the file can be downloaded
 - **THEN** the first start names the reason and semantic search on standard error, leaves no new file and runs the server, and the second start installs the file
 
+##### Example: directory that cannot be written
+
+- **GIVEN** the wanted version of the server installed, no `mlx.metallib`, and `~/bin` in which nothing can be written, from the start or after the download
+- **WHEN** the wrapper starts
+- **THEN** it says so and runs the server, and there is no `mlx.metallib`
+
 ##### Example: file put there during the download
 
-- **GIVEN** the wanted version of the server installed, and another program that writes `~/bin/mlx.metallib` while the wrapper downloads
+- **GIVEN** the wanted version of the server installed, and another program that makes `~/bin/mlx.metallib` while the wrapper downloads: a file, a link that leads nowhere or a directory
+- **WHEN** the wrapper starts
+- **THEN** what the other program made stays as it is, no other file is left, the wrapper says that it did not install its own, and the server runs
+
+##### Example: file put there at the last moment
+
+- **GIVEN** the wanted version of the server installed, and another program that writes `~/bin/mlx.metallib` after the wrapper looked for it and before the wrapper puts its own there
 - **WHEN** the wrapper starts
 - **THEN** the file of the other program stays, no other file is left, and the server runs
+
+##### Example: file left by an interrupted download
+
+- **GIVEN** two temporary files of earlier downloads in `~/bin`, one two hours old and one new, with and without an `mlx.metallib`
+- **WHEN** the wrapper starts
+- **THEN** it removes the old one and leaves the new one, which another session can be writing
+
+##### Example: slow or repeated download
+
+- **GIVEN** the wanted version of the server installed and no `mlx.metallib`
+- **WHEN** the wrapper starts
+- **THEN** the last limits on the command line of `curl` are 5 seconds to connect, 20 seconds in all and no retry
 
 ##### Example: old session without the file
 
@@ -45,7 +69,7 @@ The server SHALL start also when the file could not be installed: the wrapper SH
 
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the nine wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. For the same reason `~/bin` already has an `mlx.metallib` for the wrapper of `che-zotero-mcp`, and what such an Example says about the files in `~/bin` leaves that file out; the requirement about it is below. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrapper of `agent-cacher` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
+The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the nine wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. For the same reason `~/bin` already has an `mlx.metallib` for the wrapper of `che-zotero-mcp`, and what such an Example says about the files in `~/bin` leaves that file out; the requirement about it is below. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request, except for the second file of `che-zotero-mcp` below. The wrapper of `agent-cacher` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
 The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404 SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to the address of a tag `v<version>` on `https://github.com`, under any owner and repository name; without such an address it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 

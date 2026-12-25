@@ -177,33 +177,47 @@ fi
 # without it; the next start tries again.
 METALLIB="$INSTALL_DIR/mlx.metallib"
 
-# Puts the file there, or returns 1 with METALLIB_ERROR.
-install_metallib() {
-    local tmp out sum
-    find "$INSTALL_DIR/" -maxdepth 1 -name "mlx.metallib.download.*" -mmin +60 -delete 2>/dev/null
+# Puts the file there and prints what it did, or returns 1 and prints why it could not. A subshell, for its own curl.
+install_metallib() (
+    # curl takes the last of each option; "retry" in ~/.curlrc would multiply the time
+    curl() { command curl "$@" --connect-timeout 5 --max-time 20 --retry 0; }
     if ! tmp=$(mktemp "$METALLIB.download.XXXXXX" 2>&1); then
-        METALLIB_ERROR="$tmp"
-        return 1
+        echo "$tmp"
+        exit 1
     fi
-    rm -f "$tmp"        # "no-clobber" in ~/.curlrc would write beside an existing file
-    out=$(curl -sSL --no-remote-time --connect-timeout 5 --max-time 20 -o "$tmp" \
-        "https://github.com/$REPO/releases/download/v$DESIRED_VERSION/mlx.metallib" 2>&1)
-    sum=$(shasum -a 256 2>/dev/null < "$tmp")
+    trap 'rm -f "$tmp" 2>/dev/null' EXIT
+    trap 'exit 1' HUP INT TERM
+    if ! download "https://github.com/$REPO/releases/download/v$DESIRED_VERSION/mlx.metallib" "$tmp"; then
+        echo "$INSTALL_ERROR"
+        exit 1
+    fi
+    if ! sum=$(shasum -a 256 2>/dev/null < "$tmp"); then
+        echo "the SHA-256 of the download could not be computed with shasum"
+        exit 1
+    fi
     if [[ "${sum%% *}" != "$METALLIB_SHA256" ]]; then
-        out=$(grep -m1 '^curl: (' <<< "$out")
-        METALLIB_ERROR="${out:-what was downloaded does not have the SHA-256 of the file in release v$DESIRED_VERSION}"
-        rm -f "$tmp"
-        return 1
+        echo "the download does not have the SHA-256 of the file in release v$DESIRED_VERSION"
+        exit 1
     fi
-    mv -n "$tmp" "$METALLIB"        # -n: another program can have put its own file there meanwhile
-    rm -f "$tmp"
-}
-
-if [[ ! -e "$METALLIB" && ! -L "$METALLIB" && ! -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
-    if install_metallib 2>/dev/null; then
-        echo "$BINARY_NAME: installed mlx.metallib, the GPU code for semantic search" >&2
+    # ln never replaces what another program put there meanwhile; "mv -n" of macOS can. Into a directory it would go inside.
+    out=""
+    if [[ ! -e "$METALLIB" && ! -L "$METALLIB" ]] && out=$(ln "$tmp" "$METALLIB" 2>&1); then
+        echo "installed mlx.metallib, the GPU code for semantic search"
+    elif [[ -e "$METALLIB" || -L "$METALLIB" ]]; then
+        echo "another program put an mlx.metallib there meanwhile, and it stays"
     else
-        echo "$BINARY_NAME: WARNING — mlx.metallib was not installed: $METALLIB_ERROR. Semantic search cannot run without it, and zotero_build_index ends the server" >&2
+        echo "$out"
+        exit 1
+    fi
+)
+
+# left behind by a wrapper that was killed during a download
+find "$INSTALL_DIR/" -maxdepth 1 -name "mlx.metallib.download.*" -mmin +60 -delete 2>/dev/null
+if [[ ! -e "$METALLIB" && ! -L "$METALLIB" && ! -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
+    if RESULT=$(install_metallib 2>/dev/null); then
+        echo "$BINARY_NAME: $RESULT" >&2
+    else
+        echo "$BINARY_NAME: WARNING — mlx.metallib was not installed: $RESULT. Semantic search cannot run without it, and zotero_build_index ends the server" >&2
     fi
 fi
 # --- End of: the GPU code for semantic search ---

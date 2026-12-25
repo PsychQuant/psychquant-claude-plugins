@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [x] 1.1 The wrapper of che-zotero-mcp installs the GPU code when it is missing: class `GPUCode` in `tests/binary-install/test_wrappers.py` with a missing file, a file, a link, a broken link, five failed downloads, a file put there meanwhile, and a replaced plugin; verification: they fail with the wrapper before this change.
+- [x] 1.1 The wrapper of che-zotero-mcp installs the GPU code when it is missing: class `GPUCode` in `tests/binary-install/test_wrappers.py` with a missing file, a file, a link, a broken link, six failed installs, a directory that cannot be written, something put there meanwhile, a file left behind, and a replaced plugin; verification: they fail with the wrapper before this change.
 
 ## 2. Wrapper
 

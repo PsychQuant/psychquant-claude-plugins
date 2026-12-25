@@ -33,3 +33,4 @@ Semantic search of `che-zotero-mcp` needs `mlx.metallib`, the GPU code of MLX, b
     - plugins/che-zotero-mcp/CHANGELOG.md
     - .claude-plugin/marketplace.json
     - tests/binary-install/test_wrappers.py
+    - tests/binary-install/test_update_commands.py
