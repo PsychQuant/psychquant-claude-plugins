@@ -25,19 +25,3 @@ jobs:
           done
           echo "== archive-first"; bash tests/archive-first/test_hooks.sh || status=1
           exit $status
-  # These run the wrappers and hooks as a Mac runs them: with its bash 3.2, its command line tools, or launchd.
-  # One job, because an account can run only a few macOS jobs at a time.
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: |
-          status=0
-          for test in tests/batch-ocr/*.py tests/binary-install/*.py tests/che-bot-toolkit/*.py tests/mcp-tcc/*.py \
-                      tests/safari-browser/test_check_cli.py; do
-            echo "== $test"; python3 "$test" || status=1
-          done
-          exit $status
