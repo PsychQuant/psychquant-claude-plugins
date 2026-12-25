@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-25
 
 直接量負責程序，並涵蓋 Accessibility 與 Full Disk Access（PsychQuant/psychquant-claude-plugins#169）。
 
@@ -16,6 +16,7 @@
 
 - `tcc-diagnose` Step 2 改成直接量負責程序。原本從父程序鏈推 host，在背景 session 會指錯對象；父程序鏈留著當輔助與量不到時的退路。
 - `codesign -d` 與 `sqlite3` 不再預先核准：它們的參數能寫檔，`sqlite3` 還能執行別的程式（E57）。執行前 Claude Code 會先問。
+- **在 `claude -p` 裡跑這兩個 skill，這一版之後可能做不完**：那裡沒有人能回答，Claude Code 會直接拒絕這兩個指令，讀簽章與 `TCC.db` 的步驟就沒有結果。需要的話用 `--allowedTools` 放行，或寫進設定的 `permissions.allow`。
 - README 與 CLAUDE.md 的分工表、`tcc-instrument` Step 6、`tcc-diagnose` 的回報格式寫明哪些步驟與欄位只適用 EventKit 與 Apple Events（#234）。
 - 範圍從兩項變成四項。Accessibility 與 Full Disk Access 只涵蓋「該授權給哪一個程序」與 self-disclaim，沒有 Info.plist key、entitlement 與日誌的資料。
 - 「macOS 27.x 沒有任何實測」改成「EventKit 在 macOS 27.x 沒有實測」：Apple Events（E41–E43）與負責程序（E44 起）已經在 27.x 上量過。

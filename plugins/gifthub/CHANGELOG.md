@@ -11,12 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
 ### Changed
 - `gfh-status` and `gfh-import` no longer pre-approve every Bash command. Claude Code asks before `gws`, `gfh link` and `gfh pull`. (#147)
+- **Runs with `claude -p` can fail after this update.** Nobody can answer a question there, so Claude Code denies those commands, and `gfh-import` cannot import a file. Allow what a run needs, for example with `--allowedTools "Bash(gws drive files *),Bash(gfh link *),Bash(gfh pull *)"`, or under `permissions.allow` in your settings.
 
 ### Fixed
 
 - SessionStart hook 詢問 `gfh` 的版本，2 秒後 `gfh` 還在跑就結束它。原本 session 會等到它自己結束 (#200)。
+- 查最新版本時只認 github.com 的網址。網路把請求轉到別的主機時，原本可能提示一個不存在的版本 (#209)。
 
 ## [1.2.2] - 2026-12-24
 
