@@ -149,7 +149,8 @@ class PlaudUploadClaimsTests(unittest.TestCase):
     def setUpClass(cls):
         cls.path = PLUGIN / 'skills/safari-plaud-upload/SKILL.md'
         cls.front, cls.body = cls.path.read_text().split('---', 2)[1:]
-        cls.description = re.search(r'^description: (.*)$', cls.front, re.M).group(1)
+        cls.value = re.search(r'^description: (.*)$', cls.front, re.M).group(1)
+        cls.description = cls.value.strip('"')
         parts = re.split(r'^## (.*)$', cls.body, flags=re.M)
         cls.sections = dict(zip(parts[1::2], parts[2::2]))
 
@@ -161,6 +162,10 @@ class PlaudUploadClaimsTests(unittest.TestCase):
         self.assertEqual(list(self.sections),
                          ['When to use', 'Preconditions', 'Steps', 'Error handling', 'Verification', 'Gotchas'])
 
+    def test_yaml_can_read_the_description(self):
+        # Without quotes, `: ` (as in "Upload only: it") is an error in YAML, and ` #` starts a comment.
+        self.assertRegex(self.value, r'^(?:"[^"\\]*"|(?!["\'])(?:(?!: | #).)*)$')
+
     def test_description_does_not_promise_transcription(self):
         self.assertNotRegex(self.description, r'(?i)trigger\w* (Plaud )?transcri')
         self.assertNotRegex(self.description, r'(?i)\btranscribe\b')
@@ -169,14 +174,16 @@ class PlaudUploadClaimsTests(unittest.TestCase):
                          [' Upload only: it does not start transcription'])
 
     def test_no_step_presses_generate_and_the_body_says_so(self):
-        steps = '\n'.join(code_blocks(self.sections['Steps']))
-        self.assertIn('safari-browser upload', steps)
+        steps = self.sections['Steps']
+        self.assertIn('safari-browser upload', '\n'.join(code_blocks(steps)))
+        # The whole section: the command is `click @eN`, and only the prose around it names the button.
         self.assertNotRegex(steps, r'(?i)generate|產生|生成')
         intro = self.body.split('## When to use')[0]
         self.assertIn('stops when the upload is complete', intro)
         self.assertIn('does not start transcription', intro)
         for label in ('準備生成 / Ready to generate', '產生 / Generate', '立即產生 / Generate now'):
             self.assertIn(label, intro)
+        self.assertIn('While it waits, tell the user', intro)
 
     def test_a_request_to_start_transcription_is_routed_out(self):
         when = self.sections['When to use']
@@ -198,12 +205,15 @@ class PlaudUploadClaimsTests(unittest.TestCase):
         self.assertIn('is not a finished transcript', verification)
 
     def test_gotchas_say_that_upload_does_not_transcribe(self):
-        self.assertIn('**Upload does not transcribe**', self.sections['Gotchas'])
+        gotcha = re.search(r'^- \*\*Upload does not transcribe\*\*.*$', self.sections['Gotchas'], re.M).group()
+        # Verification lets the agent report another status that the page shows, so this is not for every upload.
+        self.assertIn('When the status is Ready to generate, say that Generate has not been pressed', gotcha)
+        self.assertNotRegex(gotcha, r'(?i)always say')
 
     def test_the_contributor_example_shows_the_same_description(self):
         guide = (PLUGIN / 'skills/CONTRIBUTING-PLAYBOOKS.md').read_text()
         example = re.search(r'^name: safari-plaud-upload\ndescription: (.*)$', guide, re.M).group(1)
-        self.assertEqual(example, self.description)
+        self.assertEqual(example, self.value)
 
 
 SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'

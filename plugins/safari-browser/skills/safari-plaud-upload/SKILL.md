@@ -1,6 +1,6 @@
 ---
 name: safari-plaud-upload
-description: Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud or add tracks to a Plaud folder. Upload only: it does not start transcription.
+description: "Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud or add tracks to a Plaud folder. Upload only: it does not start transcription."
 allowed-tools:
   - Bash(safari-browser get *)
   - Bash(safari-browser snapshot *)
@@ -13,7 +13,7 @@ allowed-tools:
 
 Upload an audio file to Plaud via the user's already-logged-in Safari session.
 
-This skill stops when the upload is complete. It does not start transcription: the uploaded file waits at 準備生成 / Ready to generate until somebody presses 產生 / Generate and then 立即產生 / Generate now in the Plaud web app. Tell the user that this step is still theirs.
+This skill stops when the upload is complete. It does not start transcription: the uploaded file waits at 準備生成 / Ready to generate until somebody presses 產生 / Generate and then 立即產生 / Generate now in the Plaud web app. While it waits, tell the user that this step is still theirs.
 
 ## When to use
 
@@ -100,7 +100,7 @@ Report the result as "uploaded", and quote the status the page shows. Do not rep
 
 ## Gotchas
 
-- **Upload does not transcribe**: Plaud starts no transcript on upload, and nothing on the page reports that as an error. A user who is not told will wait for a transcript that never comes. Always say that Generate has not been pressed.
+- **Upload does not transcribe**: Plaud starts no transcript on upload, and nothing on the page reports that as an error. A user who is not told will wait for a transcript that never comes. When the status is Ready to generate, say that Generate has not been pressed.
 - **Plan-specific limits**: Free-tier Plaud has lower file-size and duration limits than Pro. A failure on Free may "just work" on Pro without any UI change — check plan tier in Preconditions if uploads keep failing.
 - **Folder vs library root**: Plaud treats the library root differently from folders (some uploads to root re-appear only after a manual refresh). Prefer uploading into a named folder.
 - **Reactive title resets**: Plaud may reset `document.title` on navigation; a `🟢` ownership marker you set earlier will disappear. This is harmless; do not interpret it as the tab being "lost".
