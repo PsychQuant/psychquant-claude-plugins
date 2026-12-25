@@ -192,7 +192,7 @@ The background check SHALL send nothing to the group and look up nothing on GitH
 ---
 ### Requirement: The task is installed for any path
 
-`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project, as the folder to work in and nowhere else, and that of the log, both as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale.
+`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project, as the folder to work in and nowhere else, and that of the log, both as text only. It SHALL be in the binary format: XML turns a carriage return in a name into a line break, and cannot hold other control characters. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale.
 
 The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write, or when the log is a pipe, which waits for a reader: nobody would read why a check failed. `status` SHALL say when the log is a folder.
 
@@ -206,6 +206,12 @@ The PATH in the plist SHALL start with the folder of the `claude` that the scrip
 - **GIVEN** a home directory without `Library/LaunchAgents`, a project whose name holds `&`, `<`, spaces, quotes, `;`, `$(…)` and a Chinese character, and a log name that holds the tags of another key, or a log with an absolute path outside the project
 - **WHEN** the task is installed, in the locales `C`, ISO 8859-1 and Big5
 - **THEN** the plist holds exactly the eight keys of the task and the environment, with the paths and the log name as they are
+
+##### Example: names that XML cannot hold
+
+- **GIVEN** a project folder, a log and a folder of `claude` whose names each hold a carriage return, a carriage return before a line break, or other control characters
+- **WHEN** the task is installed, its state is asked for, and it is removed
+- **THEN** the plist that launchd gets has the three names as they are, the state says that the task is installed, and nothing is left
 
 ##### Example: place of claude
 
