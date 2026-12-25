@@ -86,6 +86,7 @@ find_tasks() {
     case "$kind" in
       own)     TASKS+=("$name") ;;
       other)   NOTES+="$name 是另一個同名專案（${folder}）的任務，沒有動它"$'\n' ;;
+      renamed) NOTES+="$name 的 plist 裡寫的任務名稱是 ${folder}，和檔名不同，看不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$folder")"$'\n' ;;
       unknown) NOTES+="$name 的 plist 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
       gone)    NOTES+="$name 的專案資料夾（${folder}）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
     esac
@@ -99,15 +100,20 @@ for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
     label, end = os.path.splitext(file)
     if not label.startswith('com.bot-inbox.') or end != '.plist' or label == name:
         continue
+    known = ''
     try:
         with open(os.path.join(agents, file), 'rb') as plist:
             task = plistlib.load(plist)
+        known = task['Label']
         # a task that runs something else, or that launchd knows under another name, is none of ours
-        ours = os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' and task['Label'] == label
+        ours = os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' and known == label
         folder = task['WorkingDirectory'] if ours else None
     except Exception:       # whatever is in the file: nobody knows whose it is
         folder = None
-    if not isinstance(folder, str) or not os.path.isabs(folder):
+    # not an empty label: "launchctl bootout gui/501/" ends the whole login session
+    if isinstance(known, str) and known not in ('', label) and set(known).isdisjoint('/\0'):
+        kind, folder = 'renamed', known
+    elif not isinstance(folder, str) or not os.path.isabs(folder):
         kind, folder = 'unknown', ''
     elif not os.path.isdir(folder):
         kind = 'gone'
@@ -122,11 +128,15 @@ PY
   fi
 }
 
-# 用名稱指任務，不用 plist：plist 可能讀不出來，或已經不在
+# 用名稱指任務，不用 plist：plist 可能讀不出來，或已經不在。$1 是檔名；launchd 用 plist 裡的名稱認任務，和檔名不同時放在 $2。
+# 那個名稱是這個專案現在的任務，或另有自己的 plist 時，只刪這個 plist，不移除別人的任務
 removal() {
-  printf '    %s' "$(print_command launchctl bootout "gui/$(id -u)/$1")"
+  local label="${2:-$1}"
+  if [ "$label" = "$1" ] || { [ "$label" != "$PLIST_NAME" ] && [ ! -f "$AGENTS/$label.plist" ]; }; then
+    printf '    %s\n' "$(print_command launchctl bootout "gui/$(id -u)/$label")"
+  fi
   if [ -f "$AGENTS/$1.plist" ]; then
-    printf '\n    %s' "$(print_command rm "$AGENTS/$1.plist")"
+    printf '    %s\n' "$(print_command rm "$AGENTS/$1.plist")"
   fi
 }
 

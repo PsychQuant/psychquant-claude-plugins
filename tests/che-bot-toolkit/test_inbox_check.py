@@ -729,6 +729,14 @@ esac""")
     def install(self, *args, **extra):
         return self.run_script(INSTALL, *(args or (str(self.project), 'install')), **extra)
 
+    def follow(self, said):
+        """Runs the commands that the output gives for the removal of a task, and gives their number."""
+        commands = re.findall(r'^    (launchctl bootout .*|rm .*)$', said, re.M)
+        for command in commands:
+            self.tool('pasted', command)
+            self.run_script(self.tools / 'pasted')
+        return len(commands)
+
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / the plist
     def test_the_plist(self):
         for locale in ('C', *OTHER_LOCALES):
@@ -864,17 +872,18 @@ esac""")
 
     # spectra-scenario: bot-inbox-background-check / A task has an old name / plist of the task is gone
     def test_plist_of_the_task_is_gone(self):
-        old = self.old_task(self.project)
-        (self.agents / f'{old}.plist').unlink()
-        for what in ('status', 'install', 'uninstall'):
-            said = self.install(str(self.project), what, LC_ALL=LATIN)
-            for part in (old, 'plist 已經不在', '沒有動它'):
-                self.assertIn(part, said)
-            self.assertIn(old, self.tasks()[1])
-        command, = re.findall(r'^    (launchctl bootout .*|rm .*)$', said, re.M)
-        self.tool('pasted', command)
-        self.run_script(self.tools / 'pasted')
-        self.assertEqual(self.tasks(), (set(), set()))
+        (self.root / 'link').symlink_to(self.project)
+        for project in (self.project, self.root / 'link'):              # the old name is the one for the path that the person gives
+            with self.subTest(project=project.name):
+                old = self.old_task(project)
+                (self.agents / f'{old}.plist').unlink()
+                for what in ('status', 'install', 'uninstall'):
+                    said = self.install(str(project), what, LC_ALL=LATIN)
+                    for part in (old, 'plist 已經不在', '沒有動它'):
+                        self.assertIn(part, said)
+                    self.assertIn(old, self.tasks()[1])
+                self.assertEqual(self.follow(said), 1)
+                self.assertEqual(self.tasks(), (set(), set()))
 
     # spectra-scenario: bot-inbox-background-check / A task has an old name / task that is not touched
     def test_task_that_is_not_touched(self):
@@ -884,7 +893,7 @@ esac""")
             {'Label': label, 'ProgramArguments': [program], 'WorkingDirectory': folder})
         for content, reason in ((None, str(other)), (b'<plist><string>a & b</string>', '讀不出'), (plistlib.dumps([1]), '讀不出'),
                                 (plist(5), '讀不出'), (plist('.'), '讀不出'), (plist(str(self.project), '/bin/my backup'), '讀不出'),
-                                (plist(str(self.project), label='my.inbox'), '讀不出')):
+                                *((plist(str(self.project), label=label), '讀不出') for label in ('', 'a/b', 5))):
             with self.subTest(content=content):
                 if content is not None:
                     (self.agents / f'{name}.plist').write_bytes(content)
@@ -894,13 +903,43 @@ esac""")
                     self.assertEqual(self.tasks(), (there | {name},) * 2)
                     self.assertTrue(name in said and reason in said and '沒有動它' in said, said)
                     self.assertEqual('launchd: 未安裝' in said, what == 'status' and not there)
+                    for service in re.findall(r"launchctl bootout (?:\$')?(.*)", said):
+                        self.assertRegex(service, r'^gui/\d+/com\.bot-inbox\.')          # gui/501/ alone is the whole login session
                 self.assertEqual((self.agents / f'{name}.plist').read_bytes(), before)
         for file in (self.agents / f'{name}.plist', self.loaded / name):
             file.unlink()
         name = self.old_task(self.project, 'com.bot-inbox.by-hand', ProgramArguments=['/bin/my backup'])       # a person made it
-        for what, there in (('status', set()), ('install', {self.label}), ('uninstall', set())):
-            self.assertNotIn(name, self.install(str(self.project), what))
+        before = (self.agents / f'{name}.plist').read_bytes()
+        for what, there in (('status', set()), ('install', {self.label}), ('status', {self.label}), ('uninstall', set())):
+            said = self.install(str(self.project), what, LC_ALL=LATIN)
+            self.assertNotIn(name, said)
             self.assertEqual(self.tasks(), (there | {name},) * 2)
+            self.assertEqual('launchd: 未安裝' in said, what == 'status' and not there)
+        self.assertEqual((self.agents / f'{name}.plist').read_bytes(), before)
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / another label in the plist
+    def test_another_label_in_the_plist(self):
+        other = self.another('other')
+        self.install(str(other), 'install')
+        others = {self.label_of(other)}
+        for label, its_own in (('my inbox $(touch RAN) 王', True), (self.label_of(other), False), (self.label, False)):
+            with self.subTest(label=label):
+                name = self.old_task(self.project, Label=label)
+                (self.loaded / name).unlink()                           # launchd knows a task by its label, not by the name of the file
+                loaded = {label} if its_own else set()
+                for task in loaded:
+                    (self.loaded / task).touch()
+                before = (self.agents / f'{name}.plist').read_bytes()
+                for what, there in (('status', set()), ('uninstall', set()), ('install', {self.label}), ('status', {self.label})):
+                    said = self.install(str(self.project), what, LC_ALL=LATIN)
+                    for part in (name, f'任務名稱是 {label}，', '沒有動它'):
+                        self.assertIn(part, said)
+                    self.assertEqual('launchctl bootout' in said, its_own)         # not the task of a project, also when it is not there yet
+                    self.assertEqual(self.tasks(), (others | there | {name}, others | there | loaded))
+                    self.assertEqual((self.agents / f'{name}.plist').read_bytes(), before)
+                self.assertEqual(self.follow(said), 2 if its_own else 1)
+                self.assertEqual(self.tasks(), (others | {self.label},) * 2)
+                self.install(str(self.project), 'uninstall')
 
     # spectra-scenario: bot-inbox-background-check / A task has an old name / folder of the project is gone
     def test_folder_of_the_project_is_gone(self):
@@ -914,11 +953,7 @@ esac""")
             for part in (*names, str(other), "it's gone", '沒有動它'):
                 self.assertIn(part, said)
         self.assertEqual(self.tasks(), (names | {self.label},) * 2)
-        commands = re.findall(r'^    (launchctl bootout .*|rm .*)$', said, re.M)
-        self.assertEqual(len(commands), 4)
-        for command in commands:
-            self.tool('pasted', command)
-            self.run_script(self.tools / 'pasted')
+        self.assertEqual(self.follow(said), 4)
         self.assertEqual(self.tasks(), ({self.label}, {self.label}))
 
     # spectra-scenario: bot-inbox-background-check / The plugin is updated / state of the task
