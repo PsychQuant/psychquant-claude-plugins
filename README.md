@@ -35,8 +35,8 @@
 /plugin marketplace add PsychQuant/psychquant-claude-plugins
 
 # 安裝 Plugin
-/plugin install che-things-mcp@PsychQuant/psychquant-claude-plugins
-/plugin install che-duckdb-mcp@PsychQuant/psychquant-claude-plugins
+/plugin install che-things-mcp@psychquant-claude-plugins
+/plugin install che-duckdb-mcp@psychquant-claude-plugins
 ```
 
 ## 遷移公告（2026-07）
@@ -113,9 +113,10 @@ Things 3 任務管理，提供完整的 GTD 工作流程支援。
 
 ```bash
 /plugin marketplace add PsychQuant/che-ical-mcp
+/plugin install che-ical-mcp@che-ical-mcp
 ```
 
-plugin 的安裝指令與目前版本請見該 repo 的 README。
+目前版本與其他安裝方式請見該 repo 的 README。
 
 ---
 
@@ -180,8 +181,10 @@ skill 名不變，只有 plugin 前綴改變。
 
 ### ai-docs-guide → 已退役
 
-`ai-docs-guide` 於 2026-07-29（v1.5.0）退役，自本 marketplace 移除，由 `livedocs`
-（livedocs-marketplace）的 `look-up` skill 取代。原始碼保留在
+`ai-docs-guide` 於 2026-07-29（v1.5.0）退役，自本 marketplace 移除，由
+[livedocs](https://github.com/PsychQuantAgent/livedocs) 的 `look-up` skill 取代。livedocs 現在由
+`claude-code-logos` marketplace 發布（原本的 `livedocs-marketplace` 已於 2026-11 移除），
+安裝方式見該 repo 的 README。原始碼保留在
 [`archived/ai-docs-guide/`](archived/ai-docs-guide/)，退役說明見其
 [CHANGELOG](archived/ai-docs-guide/CHANGELOG.md)。
 
