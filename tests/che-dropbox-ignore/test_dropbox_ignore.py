@@ -172,6 +172,11 @@ class DropboxIgnore(unittest.TestCase):
         self.dropbox.symlink_to(cloud)
         project = cloud / self.project.relative_to(self.dropbox)
         self.assertEqual(sorted(self.listed(self.run_program('preview', project, cwd='/').stdout)['marked']), sorted([str(cloud), str(project)]))
+        self.dropbox.unlink()                                           # one place leads to a folder in the other
+        cloud.rename(self.dropbox)
+        cloud.symlink_to(self.project)
+        for folder, found in ((self.project, [self.dropbox, self.project]), (inner, [self.dropbox, self.project])):
+            self.assertEqual(sorted(self.listed(self.run_program('preview', folder, cwd='/').stdout)['marked']), sorted(map(str, found)))
 
     # spectra-scenario: dropbox-ignore / A project has paths of both kinds / names that a shell changes
     def test_a_listed_path_is_one_word_for_a_shell(self):
@@ -342,6 +347,11 @@ class DropboxIgnore(unittest.TestCase):
         self.assertEqual(self.run_program('mark', path).returncode, 0)
         self.assertEqual(marks(path), {OLD: b'1', NEW: b'1'})
         self.assertNotIn('not known', self.run_program('preview', path.parent).stdout)
+        cloud, disk = path.parent, self.home / 'disk'                   # the Dropbox folder itself, on another disk
+        cloud.rename(disk)
+        cloud.symlink_to(disk)
+        set_mark(disk)
+        self.assertIn('not known', self.run_program('preview', disk).stdout)
 
     # spectra-scenario: dropbox-ignore / An older version marked a project / a project that version 2.1.0 marked
     def test_the_documents_find_and_remove_old_marks(self):

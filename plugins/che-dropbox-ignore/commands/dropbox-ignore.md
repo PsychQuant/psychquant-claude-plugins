@@ -58,7 +58,7 @@ Remove the attribute that the path has. The help page says that Dropbox then syn
 
 Those versions marked every path with one of these names at once and did not list them: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When the name of a link ended with `.profraw` or `.profdata`, they marked the file that it leads to, whatever its name and wherever it is. A copy that was installed new since 2026-03-14 did this at each start of Claude Code, in the folder where it started.
 
-The preview shows only marks on the names that it lists, and does not look inside a listed path. This command finds every mark of these versions in the Dropbox folder, but not one that a link put on a file elsewhere. It only reads, and can take minutes. A message that one of the two folders does not exist is normal:
+The preview shows only marks on the names that it lists, on the given folder and on those around it, and does not look inside a listed path. This command finds every mark of these versions in the Dropbox folder, but not one that a link put on a file elsewhere. It only reads, and can take minutes. A message that one of the two folders does not exist is normal:
 
 ```bash
 /usr/bin/find -H ~/Dropbox ~/Library/CloudStorage/Dropbox -xattrname com.dropbox.ignored

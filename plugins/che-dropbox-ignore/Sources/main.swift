@@ -43,7 +43,7 @@ enum Kind { case madeAgain, onlyCopy(String) }
 /// only copy is part of that copy.
 func kind(of path: String) -> Kind? {
     guard let own = kindByName(path) else { return nil }
-    if case .madeAgain = own, let outer = folders(above: path).first(where: isOnlyCopy) {
+    if case .madeAgain = own, let outer = folders(above: path).first(where: { isInDropbox($0) && isOnlyCopy($0) }) {
         return .onlyCopy("is inside \(quoted(outer)), which can be the only copy")
     }
     return own
@@ -117,9 +117,9 @@ let dropboxFolders = [home + "/Library/CloudStorage/Dropbox", home + "/Dropbox"]
 func isDropboxFolder(_ path: String) -> Bool { dropboxFolders.contains { isSame(path, $0) } }
 func isInDropbox(_ path: String) -> Bool { dropboxFolders.contains { isBelow(path, $0) } }
 
-/// The folders that the path is in, below the Dropbox folder, the nearest first.
+/// The folders that the path is in, up to the Dropbox folder, the nearest first. One Dropbox folder can be in the other.
 func folders(above path: String) -> [String] {
-    Array(sequence(first: parent(path)) { parent($0) }.prefix { isInDropbox($0) })
+    Array(sequence(first: parent(path)) { parent($0) }.prefix { isInDropbox($0) || isDropboxFolder($0) })
 }
 
 // MARK: - The mark
@@ -131,7 +131,7 @@ let fileProviderMark = "com.apple.fileprovider.ignore#P"
 
 /// The attribute for the place where the path is. The path has no link in it.
 func markName(for path: String) -> String {
-    fileProviderFolders.contains { isBelow(path, $0) } ? fileProviderMark : plainMark
+    fileProviderFolders.contains { isBelow(path, $0) || isSame(path, $0) } ? fileProviderMark : plainMark
 }
 
 func marks(on path: String) -> [String] {
@@ -216,9 +216,7 @@ func preview(_ argument: String) -> Int32 {
     }
     var listing = Listing()
     // The folder and those around it: a mark on one of them is a mark on all below it.
-    // Both places of Dropbox can lead to one folder, so take one of them.
-    let dropbox = dropboxFolders.first { isBelow(folder, $0) }
-    for outer in folders(above: folder) + (dropbox.map { [$0] } ?? []) { _ = listing.add(outer, onlyMarked: true) }
+    for outer in folders(above: folder) { _ = listing.add(outer, onlyMarked: true) }
     if !listing.add(folder, onlyMarked: true), isInDropbox(folder) { _ = listing.add(folder) }
     listing.look(in: folder)
     say("Nothing was changed. This is a list of folders and files that development tools make, in \(quoted(folder)).\n\n\(effect)")
