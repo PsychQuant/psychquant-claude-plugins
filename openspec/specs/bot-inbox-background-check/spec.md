@@ -312,8 +312,11 @@ Older versions named the task after the folder. `inbox-install.sh` SHALL tell wh
 |---|---|
 | this project, also through a link | `status` shows it and says to install again; `install` removes it, but only after launchd took the new one, and leaves no plist of the new one when launchd refuses; `uninstall` removes it |
 | another project | leaves it, and when it has the name that this project had, says so with the folder |
-| nothing that the script can read, no absolute path, another program or another label; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
+| nothing that the script can read, no absolute path, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
+| anything, but gives the task a label that is not the name of the plist | when the plist has the name that this project had, leaves it, says which label it gives, and prints the commands that remove the task with that label and the plist. When the label is that of the present task of this project, or another plist has its name, the script prints only the command that deletes this plist |
 | a folder that does not exist | leaves it, says so with the folder, and prints the commands that remove it |
+
+launchd knows a task by its label, not by the name of the plist. No command that the script prints SHALL name a label that is empty or holds a slash, because `launchctl` would take it for something else than this task; for such a plist the script SHALL say that it cannot read whose it is.
 
 The script SHALL say that a task is removed only when launchd does not have it any more. When launchd keeps it, the script SHALL say so, leave the plist, print the command that shows the reason, and end with an error. What it says SHALL be the same in every locale.
 
@@ -341,9 +344,15 @@ The script SHALL say that a task is removed only when launchd does not have it a
 
 ##### Example: task that is not touched
 
-- **GIVEN** a task with the old name of this project whose plist names another project, is broken, is a list, holds a number or a relative path as the folder, starts another program, or has another label; or a task for this project that a person made, with a name of its own and another program
+- **GIVEN** a task with the old name of this project whose plist names another project, is broken, is a list, holds a number or a relative path as the folder, starts another program, or has a label that is empty, holds a slash or is a number; or a task for this project that a person made, with a name of its own and another program
 - **WHEN** a person asks for the state, installs the task, asks again and removes it, in the locale ISO 8859-1
-- **THEN** the old task and its plist are as before, and the output says each time which task with the old name it left and why, and nothing about the one that a person made; the state counts the task of this project only
+- **THEN** the old task and its plist are as before, and the output says each time which task with the old name it left and why, with commands that name this task only, and nothing about the one that a person made; the state counts the task of this project only
+
+##### Example: another label in the plist
+
+- **GIVEN** a plist with the old name of this project whose label is another one: one that nothing else has and that holds spaces, `$(…)` and a Chinese character, that of the task of another project, or that of the present task of this project
+- **WHEN** a person asks for the state, removes the task, installs it and asks again, in the locale ISO 8859-1, and then runs the printed commands
+- **THEN** the output names the plist and the label each time and the plist is as before; after the commands the plist and the task with the first label are gone, and the tasks of both projects are still there
 
 ##### Example: task that launchd keeps
 
@@ -353,8 +362,8 @@ The script SHALL say that a task is removed only when launchd does not have it a
 
 ##### Example: plist of the task is gone
 
-- **GIVEN** a task with the old name of this project that launchd still has, and whose plist somebody deleted
-- **WHEN** a person asks for the state, installs the task and removes it
+- **GIVEN** a task with the old name of this project, or named after a symbolic link to it, that launchd still has, and whose plist somebody deleted
+- **WHEN** a person asks for the state, installs the task and removes it, with the path of the project or that of the link
 - **THEN** the output names the old task each time and says that it left it, and the printed command removes it
 
 ##### Example: folder of the project is gone
