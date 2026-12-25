@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins/safari-browser'
 
 
+def commands(text):
+    """The commands of the examples, without the flag that names the form by its address."""
+    return [line.strip().replace(' --url "$FORM"', '') for line in text.splitlines() if line.strip().startswith('safari-browser ')]
+
+
 class CommandExampleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -164,6 +169,36 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('Choose an option by its `<label>`, not by the element with `role="radio"`', '3. ' + choose)
         self.assertRegex(choose, r'A dropdown \(an element with `role="listbox"`\) goes to the user')
         self.assertRegex(body.split('## Steps')[0], r'give every command `--profile`')
+        # The count is made again before the button, and on every page of the form.
+        send, result = (ordinary.split(f'\n{n}. ')[1].split(f'\n{n + 1}. ')[0] for n in (3, 4))
+        self.assertTrue(send.startswith('Count again what can be a CAPTCHA, with the last command of step 1'), send)
+        self.assertEqual(commands(code_blocks(ordinary)[0])[-1], count)
+        self.assertRegex(result, r'When the next page of the same form comes, .*from step 1, the look for a CAPTCHA included')
+        # What a count means, and what is not done about it.
+        self.assertIn('take a count above 0 as one that is there', ordinary)
+        self.assertIn('Expected: 0, and no such field in the HTML', submit)
+        self.assertIn('also when the code stands on the page as text', ordinary)
+        self.assertIn('Do not solve it, reload for an easier one or look for a way around it', body.split('## Error handling')[1])
+        self.assertIn('Do not retry Submit to find out', body.split('## Error handling')[1])
+        # `get value` would print a password, and one `select` takes the choice of another back.
+        self.assertIn('A password, or another secret, goes to the user: do not fill it in and do not read it back', ordinary)
+        self.assertRegex(ordinary, r'`select\[multiple\]`\) goes to the user when more than one is meant')
+        self.assertIn('leave out `snapshot --page` for this form: it prints what a password field holds', ordinary)
+        self.assertEqual(commands(code_blocks(ordinary)[0])[0], "safari-browser get count 'input[type=\"password\"]'")
+
+    def test_the_result_is_read_in_the_tab_of_the_form(self):
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        google, ordinary = body.split('### Google Forms\n')[1].split('### An ordinary HTML form\n')
+        # A sent Google Form has another end of its address, so the lock is the form ID and nothing around it.
+        self.assertIn('the form ID with the part before it, `/d/e/<ID>/`, and nothing in front of it', body.split('## Steps')[0])
+        after = google[google.index('Use the current observed Submit reference once'):]
+        self.assertEqual(commands(after), ['safari-browser snapshot --page', 'safari-browser get text'])
+        # The address is read before the page: another tab can be at that place by then.
+        result = ordinary.split('\n4. ')[1]
+        self.assertEqual(commands(result), ['safari-browser documents --json'] + [f'safari-browser {what} --window-id "$WINDOW_ID" --tab-in-window "$TAB"'
+                                                                                 for what in ('get url', 'snapshot --page', 'get text')])
+        self.assertIn('which has the host of the form}', result)
+        self.assertIn('`get url` prints an address with the host of the form. Read the page only then', result)
 
     def test_an_answer_is_read_back_from_the_field_that_it_went_into(self):
         body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()

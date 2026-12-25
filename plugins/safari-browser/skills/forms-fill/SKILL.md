@@ -30,7 +30,7 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
 - Safari has the account that the form needs and access to the form. On Google Forms, file-upload questions require sign-in; check the displayed file count/type/size restrictions against the specified file.
 - Use the main Safari skill's command-result handling: inspect each exit code and full stderr, beginning with the first line. Stop on failures or blocking warnings; do not discard diagnostics.
 - The supplied form is open in Safari (open its URL first if that is already authorized). Run `safari-browser documents --json`, select the actual form tab and set `FORM` to a text that identifies it before and after it is sent. On Google Forms that is the form ID with the part before it, `/d/e/<ID>/`, and nothing in front of it: a sent form was seen at `/forms/u/0/d/e/<ID>/formResponse`, which `/forms/d/e/<ID>` does not match. For an ordinary form take the host and the path, and note the `window_id` of the tab from the same listing: many of them answer at another address. Do not use a changing query parameter or terminal page name as the lock. For a short link, identify the resolved form tab first. Resolve duplicate matches explicitly and rediscover the target after an unexpected redirect; do not use `--first-match` to guess.
-- When Safari has several profiles, give every command `--profile` with the name of the one that the user works in, `documents` included. Without it the list has the tabs of all profiles, which can belong to other people.
+- When Safari has several profiles, give every command `--profile` with the name of the one that the user works in, `documents` included. Without it the list has the tabs of all profiles, which can belong to other people. `dialog list` takes `--profile` only in versions after 2.10.0: when it answers `Unknown option`, leave it out there and read only what it says about the window of the form.
 - Example variables such as `TEXT_REF`, `CHOICE`, `NEXT_REF` and `ANSWER` must come from the current snapshot and the user's prepared content, not from the numeric examples in another session.
 
 ## Steps
@@ -85,18 +85,25 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    safari-browser get html 'form' --url "$FORM"
    safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
    ```
-   Expected: 0, and no such field in the HTML. With one, the user does it and presses Submit, as in step 3 of the ordinary forms. Submit only if the user's existing request authorizes it; otherwise obtain the missing instruction after preparing the form for review. Use the current observed Submit reference once, then inspect the actual confirmation state. If the user already submitted during takeover, do not submit again. A timeout or ambiguous response is a reason to inspect, not automatically replay the action.
+   Expected: 0, and no such field in the HTML. With one, the user does it and presses Submit, as in step 3 of the ordinary forms. Submit only if the user's existing request authorizes it; otherwise obtain the missing instruction after preparing the form for review. Use the current observed Submit reference once, then read the actual confirmation:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser snapshot --page --url "$FORM"
+   safari-browser get text --url "$FORM"
+   ```
+   Expected: a message that the response was recorded, and no questions that can be edited. The author of a form can write that message; the snapshot leaves out a text of 200 characters and more, so read it in the output of `get text`. If the user already submitted during takeover, do not submit again. A timeout or ambiguous response is a reason to inspect, not automatically replay the action.
 
 ### An ordinary HTML form
 
 1. Inspect the controls, and look for a CAPTCHA before anything is filled in:
    ```bash
    : "${FORM:?Set FORM to the verified host and path}"
-   safari-browser snapshot --page --url "$FORM"
+   safari-browser get count 'input[type="password"]' --url "$FORM"
    safari-browser get html 'form' --url "$FORM"
+   safari-browser snapshot --page --url "$FORM"
    safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
    ```
-   Expected: the fields, their names and the button that sends the form are known. The snapshot prints no names, no pictures and no frames, so a CAPTCHA can be missing in it; look at the HTML (with a selector for the form itself when the page has several), and take a count above 0 as one that is there. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
+   Expected: the fields, their names and the button that sends the form are known. When the first count is above 0, leave out `snapshot --page` for this form: it prints what a password field holds, which Safari can have filled in. The snapshot prints no names, no pictures and no frames, so a CAPTCHA can be missing in it; look at the HTML (with a selector for the form itself when the page has several), and take a count above 0 as one that is there. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
 
 2. Fill, choose and check each field with the command for its kind. The selectors are examples; take them from the page:
    ```bash
@@ -108,9 +115,9 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    safari-browser click 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
    safari-browser is checked 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
    ```
-   Expected: `get value` prints what was meant, and `is checked` prints `true`. `select` takes the `value` of the option, which can differ from its text. A field with a widget (a date picker, a list that completes what is typed) can show one value and send another; compare the page with `get value`, and hand the field to the user if they differ. A file field (`input[type=file]`) goes to the user before the form is sent, also when it is optional: say which field it is and which file it asks for, and wait. After that `get value` prints the name of the chosen file, behind `C:\fakepath\`, and nothing when none is chosen.
+   Expected: `get value` prints what was meant, and `is checked` prints `true`. `select` takes the `value` of the option, which can differ from its text. A field with a widget (a date picker, a list that completes what is typed) can show one value and send another; compare the page with `get value`, and hand the field to the user if they differ. A password, or another secret, goes to the user: do not fill it in and do not read it back, because `get value` prints it. A list that takes several options (`select[multiple]`) goes to the user when more than one is meant: a second `select` takes the first option back, and `get value` prints one option only. A file field (`input[type=file]`) goes to the user before the form is sent, also when it is optional: say which field it is and which file it asks for, and wait. After that `get value` prints the name of the chosen file, behind `C:\fakepath\`, and nothing when none is chosen.
 
-3. If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together:
+3. Count again what can be a CAPTCHA, with the last command of step 1: one can have come while the form was filled in. If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together:
    > The form is filled in and checked. Please enter the code, look the answers over and send it. Tell me when it is sent; I will check the result.
    Without one, send the form as in step 6 above: only if the request authorizes it, with one click on the observed button.
 
@@ -118,10 +125,11 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```bash
    safari-browser documents --json
    : "${WINDOW_ID:?The window_id of the form or of its answer}" "${TAB:?The tab_in_window of the same tab, which has the host of the form}"
+   safari-browser get url --window-id "$WINDOW_ID" --tab-in-window "$TAB"
    safari-browser snapshot --page --window-id "$WINDOW_ID" --tab-in-window "$TAB"
    safari-browser get text --window-id "$WINDOW_ID" --tab-in-window "$TAB"
    ```
-   Expected: the page is one of the host of the form; without `--tab-in-window` it would be the tab that the person looks at. It says that the form was received, with a number or a summary. The snapshot leaves out a text of 200 characters and more, so read the message in the output of `get text`. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form.
+   Expected: `get url` prints an address with the host of the form. Read the page only then: when a tab was closed meanwhile, another one is at that place, so list the tabs again. Without `--tab-in-window` it would be the tab that the person looks at. The page says that the form was received, with a number or a summary. The snapshot leaves out a text of 200 characters and more, so read the message in the output of `get text`. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form. When the next page of the same form comes, nothing is sent yet: go through it from step 1, the look for a CAPTCHA included.
 
 ## Error handling
 
