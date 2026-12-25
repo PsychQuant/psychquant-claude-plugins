@@ -47,6 +47,8 @@ When one path fails the check, nothing is marked. Show the user what was marked 
 
 ## Undo a mark
 
+When version 2.1.0 or earlier was installed before, first ask the user to restart every other open session of Claude Code, or to run `/reload-plugins` in it, and to check that `claude plugin list` shows 3.0.0 or later for each installation. An old session can still run the hook of version 2.1.0, also after `/clear` or a compaction, and mark everything again.
+
 Remove the attribute that the path has. The help page says that Dropbox then syncs it again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Nobody has tested this with this plugin. Put the path in place of `<path>`: a path from the preview or from `mark` with the quotation marks that it already has, any other path in single quotes, with a single quote in it written as `'\''`. Ask the user before you run these:
 
 ```bash
@@ -64,8 +66,6 @@ The preview shows only marks on the names that it lists, on the given folder and
 /usr/bin/find -H ~/Dropbox ~/Library/CloudStorage/Dropbox -xattrname com.dropbox.ignored
 ```
 
-When it prints one path on two lines, a name in that path has a line break. Run the preview for the folder above it: that writes the path in a form that a shell reads.
+When it prints one path on two lines, a name in that path has a line break. Run the preview for the folder that holds that name, and take the path from there.
 
-Ask the user first to restart every other open session of Claude Code, or to run `/reload-plugins` in it. A session that was open during the update can still run the hook of version 2.1.0, also after `/clear` or a compaction, and mark everything again.
-
-Then show the list, and undo the marks that the user names. What was moved into a marked folder is not on dropbox.com either. Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, it is not known whether these marks ever had an effect.
+Show the list, and undo the marks that the user names, as above. What was moved into a marked folder later may be on this Mac only. Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, it is not known whether these marks ever had an effect.

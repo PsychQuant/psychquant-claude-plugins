@@ -15,9 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### If you used an earlier version
 
-Earlier versions marked paths in your Dropbox folder without a list. According to the [help page of Dropbox](https://help.dropbox.com/sync/ignored-files), Dropbox deletes a marked path from dropbox.com and from your other devices, and the copy on this Mac stays. We have not tested what Dropbox does. Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, the page names another attribute than the one these versions set, so it is not known whether those marks had an effect there. This update does not remove any mark. Please look at what was marked, above all `.git`, `.xcodeproj`, `dist` and `target`. The page says that what you move into a marked folder is ignored too, so files that you put there since then are not on dropbox.com either.
+Earlier versions marked paths in your Dropbox folder without a list. According to the [help page of Dropbox](https://help.dropbox.com/sync/ignored-files), Dropbox deletes a marked path from dropbox.com and from your other devices, and the copy on this Mac stays. We have not tested what Dropbox does. Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, the page names another attribute than the one these versions set, so it is not known whether those marks had an effect there. This update does not remove any mark. Please look at what was marked, above all `.git`, `.xcodeproj`, `dist` and `target`. The page says that what you move into a marked folder is ignored too, so files that you put there since then may be on this Mac only.
 
-**Do this first.** Restart every open session of Claude Code, or run `/reload-plugins` in it. A session that was open during the update can still run the hook of 2.1.0, also after `/clear` or a compaction, and mark everything again.
+**Do this first.** Restart every open session of Claude Code, or run `/reload-plugins` in it, and check that `claude plugin list` shows 3.0.0 for each installation. A session that was open during the update can still run the hook of 2.1.0, also after `/clear` or a compaction, and mark everything again.
 
 **What can be marked.** Every path below the folder where it ran that has one of these names: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When a link ended with `.profraw` or `.profdata`, also the file that it leads to, whatever its name and wherever it is. The command below does not find a mark outside the Dropbox folder; such a mark has no effect while the file stays there.
 
@@ -29,9 +29,9 @@ Earlier versions marked paths in your Dropbox folder without a list. According t
 /usr/bin/find -H ~/Dropbox ~/Library/CloudStorage/Dropbox -xattrname com.dropbox.ignored
 ```
 
-When it prints one path on two lines, a name in that path has a line break. Run `/dropbox-ignore` for the folder above it: that writes the path in a form that a shell reads.
+When it prints one path on two lines, a name in that path has a line break. Run `/dropbox-ignore` for the folder that holds that name. The list there writes the path in a form that a shell reads: put it into the command below as it is, without other quotation marks.
 
-**How to undo a mark.** The help page says that Dropbox then syncs the path again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Write the path in single quotes, and a single quote in it as `'\''`. Marks of earlier versions need the first command only. The second is for marks that 3.0.0 sets below `~/Library/CloudStorage`:
+**How to undo a mark.** The help page says that Dropbox then syncs the path again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Write a path that `find` printed in single quotes, and a single quote in it as `'\''`. Marks of earlier versions need the first command only. The second is for marks that 3.0.0 sets below `~/Library/CloudStorage`:
 
 ```bash
 /usr/bin/xattr -d com.dropbox.ignored '<path>'
