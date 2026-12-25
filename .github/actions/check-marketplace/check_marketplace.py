@@ -128,6 +128,12 @@ def check_entry(root, marketplace, entry):
         return [f'its plugin.json is not valid JSON: {error}'], None
     except subprocess.TimeoutExpired:
         return ['its repository did not answer within two minutes'], None
+    except OSError as error:
+        return [f'its source cannot be read: {error.strerror}'], None
+    except (AttributeError, TypeError):
+        return [], 'not checked further, because a value in its entry has the wrong type'
+    if not isinstance(manifest, dict):
+        return ['its plugin.json does not hold an object'], None
     problems = []
     if manifest.get('name') != entry.get('name'):
         problems.append(f'its plugin.json has the name {manifest.get("name")!r}')
@@ -142,7 +148,7 @@ def names(marketplace):
 
 def check_removed(root, marketplace, base):
     """Entries, and lines of `renames`, that the base commit has and this version has lost."""
-    shown = git('show', f'{base}:{MANIFEST}', cwd=root)
+    shown = git('show', f'{base}:./{MANIFEST}', cwd=root)     # ./ is the folder, not the top of the repository
     if shown.returncode:
         if git('cat-file', '-e', f'{base}^{{commit}}', cwd=root).returncode:
             raise CannotCheck(f'the base commit {base} is not in this clone')
@@ -170,12 +176,14 @@ def check(root, base=None, known=()):
     """Everything, as (problems, warnings)."""
     try:
         marketplace = json.loads((Path(root) / MANIFEST).read_text(encoding='utf-8'))
-        plugins = marketplace['plugins']
     except FileNotFoundError:
         raise CannotCheck(f'there is no {MANIFEST} in {root}') from None
-    except (ValueError, KeyError, TypeError) as error:
-        return [f'{MANIFEST} cannot be read: {error!r}'], []
+    except ValueError as error:
+        return [f'{MANIFEST} is not valid JSON: {error}'], []
     problems, warnings = validate(root)
+    plugins = marketplace.get('plugins') if isinstance(marketplace, dict) else None
+    if not isinstance(plugins, list) or not all(isinstance(entry, dict) for entry in plugins):
+        return problems or [f'{MANIFEST} has no list of plugins'], warnings
     for entry in plugins:
         found, note = check_entry(root, marketplace, entry)
         problems += [f'{entry.get("name")}: {problem}' for problem in found]
@@ -213,6 +221,9 @@ def main(arguments=None):
                                    [line.strip() for line in options.known.splitlines() if line.strip()])
     except CannotCheck as error:
         report('error', f'The check could not run: {error}')
+        return 2
+    except Exception as error:      # a traceback could carry text of the marketplace that the runner takes for a command
+        report('error', f'The check stopped with a fault of its own: {error!r}')
         return 2
     for warning in warnings:
         report('warning', warning)

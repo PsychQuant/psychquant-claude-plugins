@@ -9,6 +9,8 @@
 - `source` 指的資料夾不存在，或指的存放庫、branch、資料夾讀不到。私人的存放庫也算讀不到，因為別人裝不起來。
 - 移除或改名的 plugin 沒有寫進 `renames`，或 `renames` 裡原有的一行被拿掉。
 
+最後一項是和上一個 commit 比較：PR 比的是目標分支，push 比的是推送前的 commit。所以直接推到 `main` 而漏寫 `renames` 時，只有那一次會失敗；手動執行時沒有可以比較的 commit，會寫明沒有檢查這一項。
+
 `claude plugin validate` 的 warning，以及 `plugins/` 底下沒有收錄的資料夾，只會提醒，不會擋。
 
 ## 用在別的存放庫

@@ -214,6 +214,13 @@ class Removed(Case):
         self.marketplace(self.a, self.b)
         self.assertEqual(self.run_check(base=base), ([], []))
 
+    def test_a_marketplace_in_a_subfolder(self):
+        top, self.root = self.root, self.root / 'sub'
+        self.marketplace({'name': 'c', 'source': './c'})
+        base = self.commit(top)
+        self.marketplace()
+        self.assertProblem('c: it is no longer listed', base=base)
+
     def test_the_base_commit_is_missing(self):
         with self.assertRaisesRegex(check.CannotCheck, 'not in this clone'):
             self.run_check(base='1' * 40)
@@ -256,6 +263,25 @@ class Report(Case):
         with mock.patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
             _, output = self.main()
         self.assertIn('100%25%0A::error::made up', output)
+
+    def test_values_of_the_wrong_type(self):
+        for plugins in (['x'], 'x', None, [{'name': 'a', 'source': {'source': 'url', 'url': 5}}],
+                        [{'name': 'a', 'source': {'source': 'git-subdir', 'url': 'o/r', 'path': 7}}]):
+            self.write(self.root, check.MANIFEST, {'name': 'm', 'plugins': plugins})
+            with self.subTest(plugins):
+                code, output = self.main()
+                self.assertEqual(code, 1)
+                self.assertIn('"x" is reserved', output)
+
+    def test_no_text_of_the_marketplace_without_escaping(self):
+        self.marketplace({'name': 'a', 'source': './' + 'x' * 300 + '##[error]made up'})
+        for fault in (None, ValueError('##[error]made up')):
+            with mock.patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), \
+                    mock.patch.object(check, 'leftovers', side_effect=fault, return_value=[]), self.subTest(fault):
+                code, output = self.main()
+                self.assertEqual(code, 2 if fault else 1)
+                for line in output.splitlines()[:-1]:
+                    self.assertRegex(line, '^::(error|warning)::')
 
     def test_the_check_itself_fails(self):
         for report in ('', 'null', '{}'):
