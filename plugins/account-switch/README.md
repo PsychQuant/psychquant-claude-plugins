@@ -16,7 +16,12 @@ Claude Code 多帳號管理工具。解決使用 `CLAUDE_CONFIG_DIR` 切換帳�
 ~/.claude-account2/ide/       → symlink to ~/.claude/ide/
 ```
 
-原名 `claude-switch`。Claude Code 把 `claude-` 開頭的 plugin 名稱保留給 Anthropic，所以改名。已經安裝的人更新 marketplace 之後會自動換成新名稱，只有命令要改打 `/account-switch:…`；`~/.zshrc` 裡的 `claude-switch` 函數不受影響。
+原名 `claude-switch`。Claude Code 把 `claude-` 開頭的 plugin 名稱保留給 Anthropic，所以改名，命令改打 `/account-switch:…`。更新 marketplace 之後，啟用中的 plugin 會自動換成新名稱，新的命令可能要到第二次開 Claude Code 才會出現。兩種情形要自己動手：
+
+- 裝在專案範圍的：執行 `claude plugin install account-switch@psychquant-claude-plugins --scope project`。專案的 `.claude/settings.json` 也會跟著改名，有進 git 的話要 commit。
+- 停用中的：重新啟用之後才會換。
+
+`~/.zshrc` 裡的 `claude-switch` 函數照常使用，只有找不到帳號時提示的 `/claude-switch:setup` 要改打 `/account-switch:setup`。
 
 ## 命令
 
