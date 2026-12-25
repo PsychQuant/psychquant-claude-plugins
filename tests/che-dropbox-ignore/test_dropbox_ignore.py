@@ -85,10 +85,13 @@ class DropboxIgnore(unittest.TestCase):
         for line in output.splitlines():
             if not line.startswith(' '):
                 group = next((name for name, title in GROUPS.items() if line.startswith(title)), None)
+            elif group and line.startswith('      '):                  # below its path
+                groups[group][path] = line.strip()
             elif group:
                 self.assertEqual(words(line), words(line, '/bin/bash'))
-                path, = words(line)
-                groups[group][path] = line.rpartition('  # ')[2] if '  # ' in line else ''
+                path, = words(line)                                     # a line of its own
+                self.assertFalse([path for found in groups.values() if path in found], 'listed twice')
+                groups[group][path] = ''
         return groups
 
     def names(self, group):
@@ -155,6 +158,21 @@ class DropboxIgnore(unittest.TestCase):
         for folder in (dist, dist / 'a', inner):
             self.assertEqual(list(self.listed(self.run_program('preview', folder).stdout)['marked']), [str(dist)])
 
+    # spectra-scenario: dropbox-ignore / A project has paths of both kinds / marked folders with other names
+    def test_a_marked_folder_with_another_name(self):
+        inner = self.folders('node_modules')
+        for folder in (self.project, self.dropbox):
+            set_mark(folder)
+        for folder, found in ((self.dropbox, [self.dropbox]), (self.project, [self.dropbox, self.project]), (inner, [self.dropbox, self.project])):
+            with self.subTest(folder=folder):
+                self.assertEqual(sorted(self.listed(self.run_program('preview', folder).stdout)['marked']), sorted(map(str, found)))
+        cloud = self.home / 'Library/CloudStorage/Dropbox'              # both places lead to one folder
+        cloud.parent.mkdir(parents=True)
+        self.dropbox.rename(cloud)
+        self.dropbox.symlink_to(cloud)
+        project = cloud / self.project.relative_to(self.dropbox)
+        self.assertEqual(sorted(self.listed(self.run_program('preview', project, cwd='/').stdout)['marked']), sorted([str(cloud), str(project)]))
+
     # spectra-scenario: dropbox-ignore / A project has paths of both kinds / names that a shell changes
     def test_a_listed_path_is_one_word_for_a_shell(self):
         made = self.folders(*(f'{name}/node_modules' for name in (
@@ -193,6 +211,7 @@ class DropboxIgnore(unittest.TestCase):
             folder.chmod(mode)
             self.addCleanup(folder.chmod, 0o700)
         result = self.run_program('preview')
+        self.assertIn('in what could be read', self.run_program('preview', no_entry).stdout)
         groups = self.listed(result.stdout)
         self.assertEqual((result.returncode, list(groups['unread'])), (1, [str(closed), str(no_entry)]))
         self.assertEqual(list(groups['again']), [str(open_one)])
@@ -338,7 +357,7 @@ class DropboxIgnore(unittest.TestCase):
                 found = subprocess.run(['/bin/zsh', '-c', find], capture_output=True, text=True, env=env).stdout.splitlines()
                 self.assertEqual(sorted(set(found)), sorted(map(str, made)))
                 set_mark(made[0], NEW)
-                remove = re.findall(r'^\s*(/usr/bin/xattr -d .*) \'<path>\'$', text, re.M)
+                remove = re.findall(r"^\s*(/usr/bin/xattr -d .*) '?<path>'?$", text, re.M)
                 self.assertEqual(len(remove), 2)
                 for command in remove:
                     subprocess.run(['/bin/zsh', '-c', f'{command} "$1"', 'zsh', str(made[0])], check=True, env=env)

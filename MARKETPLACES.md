@@ -98,7 +98,7 @@ claude plugin install che-word-mcp@macdoc
 | `postgresql-guide@psychquant-claude-plugins` | Auto-triggered Skill for querying PostgreSQL official documentation | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `account-switch@psychquant-claude-plugins` | Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-xcode-mcp@psychquant-claude-plugins` | App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
-| `che-dropbox-ignore@psychquant-claude-plugins` | 列出開發工具在 Dropbox 資料夾裡產生的東西（node_modules、.git 等），只對你同意的路徑停止同步，Dropbox 會刪掉雲端那一份 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
+| `che-dropbox-ignore@psychquant-claude-plugins` | 列出開發工具在 Dropbox 資料夾裡產生的東西（node_modules、.git 等），只對你同意的路徑停止同步，雲端與其他裝置上的那一份會被刪掉 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-bot-toolkit@psychquant-claude-plugins` | Bot 開發工具集 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `archive-first@psychquant-claude-plugins` | 擋下 AI 用 rm、rmdir、unlink 刪除或改寫 archive/ 與 archived/ 底下的檔案 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-zotero-mcp@psychquant-claude-plugins` | Zotero reference manager + academic search + knowledge graph MCP Server | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |

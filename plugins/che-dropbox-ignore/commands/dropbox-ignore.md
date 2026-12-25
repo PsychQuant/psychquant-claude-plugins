@@ -1,5 +1,5 @@
 ---
-description: List folders and files that development tools make in a Dropbox folder, and stop syncing those that the user chooses (Dropbox then deletes its own copy)
+description: List folders and files that development tools make in a Dropbox folder, and stop syncing those that the user chooses (Dropbox then deletes them from its server and from other devices)
 argument-hint: [folder]
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" preview *)
 ---
@@ -29,7 +29,7 @@ Show the user, in this order:
 1. What a mark does: Dropbox deletes the copy on dropbox.com and on the other devices. A device that needs the folder no longer has it. For a shared folder, changes no longer reach the others, and theirs no longer reach this Mac.
 2. The paths under "Usually made again by a tool". Propose these.
 3. The paths under "Might be the only copy", each with its reason. **Do not propose these and do not select them.** Say that the user can name single ones.
-4. The paths under "Already marked". Say that Dropbox has probably deleted its copy of them already, and offer to undo it. Also pass on what the preview says about `com.dropbox.ignored`, and the folders under "Could not read".
+4. The paths under "Already marked". According to the help page, Dropbox has deleted its copy of them. When the preview says that it is not known whether a mark has an effect, say that instead. Offer to undo the mark. Also name the folders under "Could not read".
 5. How to undo a mark (below).
 6. What is not known: nobody has tested the marks in a real Dropbox folder with this plugin. The page also says that files that are online-only, and folders that contain them, cannot be ignored, and that team accounts do not have this feature.
 
@@ -37,7 +37,7 @@ Then ask which paths to mark, and wait for the answer. A request to run this com
 
 ## 3. Mark
 
-Run `mark` with exactly the paths that the user agreed to. Copy each one from the preview with the quotation marks that it has there, up to the `  # `, and add no others. Add `--only-copy-ok` only when the user named a path of the second group. Claude Code may ask for permission. For two paths that the preview wrote as `'/…/a/node_modules'` and `'/…/b/.build'`:
+Run `mark` with exactly the paths that the user agreed to. The preview writes each path on a line of its own. Copy that whole line with the quotation marks that it has there, and add no others. Add `--only-copy-ok` only when the user named a path of the second group. Claude Code may ask for permission. For two paths that the preview wrote as `'/…/a/node_modules'` and `'/…/b/.build'`:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/dropbox-ignore" mark '/…/a/node_modules' '/…/b/.build'
@@ -47,18 +47,18 @@ When one path fails the check, nothing is marked. Show the user what was marked 
 
 ## Undo a mark
 
-Remove the attribute that the path has. The help page says that Dropbox then syncs it again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Nobody has tested this with this plugin. Ask the user before you run these:
+Remove the attribute that the path has. The help page says that Dropbox then syncs it again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Nobody has tested this with this plugin. Put the path in place of `<path>`: a path from the preview or from `mark` with the quotation marks that it already has, any other path in single quotes, with a single quote in it written as `'\''`. Ask the user before you run these:
 
 ```bash
-/usr/bin/xattr -d com.dropbox.ignored '<path>'
-/usr/bin/xattr -d 'com.apple.fileprovider.ignore#P' '<path>'
+/usr/bin/xattr -d com.dropbox.ignored <path>
+/usr/bin/xattr -d 'com.apple.fileprovider.ignore#P' <path>
 ```
 
 ## Marks of version 2.1.0 and earlier
 
-Those versions marked every path with one of these names at once and did not list them: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When a link had such an ending, they marked the file that it leads to, whatever its name. A copy that was installed new since 2026-03-14 did this at each start of Claude Code, in the folder where it started.
+Those versions marked every path with one of these names at once and did not list them: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When the name of a link ended with `.profraw` or `.profdata`, they marked the file that it leads to, whatever its name and wherever it is. A copy that was installed new since 2026-03-14 did this at each start of Claude Code, in the folder where it started.
 
-The preview shows only marks on the names that it lists, and does not look inside a listed path. This command finds every mark of these versions. It only reads, and can take minutes. A message that one of the two folders does not exist is normal:
+The preview shows only marks on the names that it lists, and does not look inside a listed path. This command finds every mark of these versions in the Dropbox folder, but not one that a link put on a file elsewhere. It only reads, and can take minutes. A message that one of the two folders does not exist is normal:
 
 ```bash
 /usr/bin/find -H ~/Dropbox ~/Library/CloudStorage/Dropbox -xattrname com.dropbox.ignored

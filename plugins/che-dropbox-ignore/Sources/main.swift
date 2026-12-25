@@ -165,12 +165,12 @@ struct Listing {
     mutating func add(_ path: String, onlyMarked: Bool = false) -> Bool {
         let kind = kind(of: path), found = kind == nil && !onlyMarked ? [] : marks(on: path)
         if !found.isEmpty {
-            marked.append(quoted(path) + "  # " + found.joined(separator: ", "))
+            marked.append(quoted(path) + "\n      " + found.joined(separator: ", "))
             if found == [plainMark], markName(for: path) == fileProviderMark { oldMarkOnFileProvider = true }
             return true
         }
         guard let kind, !onlyMarked else { return false }
-        if case .onlyCopy(let reason) = kind { only.append(quoted(path) + "  # " + reason) } else { again.append(quoted(path)) }
+        if case .onlyCopy(let reason) = kind { only.append(quoted(path) + "\n      " + reason) } else { again.append(quoted(path)) }
         return true
     }
 
@@ -215,10 +215,11 @@ func preview(_ argument: String) -> Int32 {
         return 1
     }
     var listing = Listing()
-    if isInDropbox(folder) {
-        for outer in folders(above: folder) { _ = listing.add(outer, onlyMarked: true) }
-        _ = listing.add(folder)
-    }
+    // The folder and those around it: a mark on one of them is a mark on all below it.
+    // Both places of Dropbox can lead to one folder, so take one of them.
+    let dropbox = dropboxFolders.first { isBelow(folder, $0) }
+    for outer in folders(above: folder) + (dropbox.map { [$0] } ?? []) { _ = listing.add(outer, onlyMarked: true) }
+    if !listing.add(folder, onlyMarked: true), isInDropbox(folder) { _ = listing.add(folder) }
     listing.look(in: folder)
     say("Nothing was changed. This is a list of folders and files that development tools make, in \(quoted(folder)).\n\n\(effect)")
     group("Usually made again by a tool", listing.again)
@@ -226,12 +227,14 @@ func preview(_ argument: String) -> Int32 {
     group("Already marked", listing.marked)
     if listing.oldMarkOnFileProvider {
         say("""
-              \(plainMark) alone is not the mark that the help page names for this folder. It is not known whether it has an
-              effect here.
+            \(plainMark) alone is not the mark that the help page names for this folder. It is not known whether it has an
+            effect here.
             """)
     }
     group("Could not read", listing.unread)
-    if listing.again.isEmpty && listing.only.isEmpty && listing.marked.isEmpty { say("\nNothing of this kind was found.") }
+    if listing.again.isEmpty && listing.only.isEmpty && listing.marked.isEmpty {
+        say("\nNothing of this kind was found\(listing.unread.isEmpty ? "" : " in what could be read").")
+    }
     say("""
 
         To undo a mark, remove the attribute that the path has. The help page says that Dropbox then syncs it again:

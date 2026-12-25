@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Earlier versions marked paths in your Dropbox folder without a list. According to the [help page of Dropbox](https://help.dropbox.com/sync/ignored-files), Dropbox deletes a marked path from dropbox.com and from your other devices, and the copy on this Mac stays. We have not tested what Dropbox does. Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, the page names another attribute than the one these versions set, so it is not known whether those marks had an effect there. This update does not remove any mark. Please look at what was marked, above all `.git`, `.xcodeproj`, `dist` and `target`.
 
-**What can be marked.** Every path below the folder where it ran that has one of these names: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When a link ended with `.profraw` or `.profdata`, also the file that it leads to, whatever its name.
+**What can be marked.** Every path below the folder where it ran that has one of these names: `.git`, `.build`, `.swiftpm`, `node_modules`, `.next`, `.nuxt`, `dist`, `.cache`, `__pycache__`, `.venv`, `venv`, `.tox`, `target`, `Pods`, `.gradle`, `.dart_tool`, `.pub-cache`, `xcuserdata`, folders that end with `.xcodeproj`, `.xcworkspace` or `.dSYM`, files that end with `.profraw` or `.profdata`, and `build` beside a `package.json` or `CMakeLists.txt`. When a link ended with `.profraw` or `.profdata`, also the file that it leads to, whatever its name and wherever it is. The command below does not find a mark outside the Dropbox folder; such a mark has no effect while the file stays there.
 
 **When.** Each time you ran `/dropbox-ignore`. If you installed the plugin new since 2026-03-14, also at each start of Claude Code in a folder of Dropbox. Both show the version 2.1.0.
 
@@ -27,7 +27,7 @@ Earlier versions marked paths in your Dropbox folder without a list. According t
 /usr/bin/find -H ~/Dropbox ~/Library/CloudStorage/Dropbox -xattrname com.dropbox.ignored
 ```
 
-**How to undo a mark.** The help page says that Dropbox then syncs the path again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Marks of earlier versions need the first command only. The second is for marks that 3.0.0 sets below `~/Library/CloudStorage`:
+**How to undo a mark.** The help page says that Dropbox then syncs the path again; for a shared folder it merges the two versions, or keeps both and labels one as a conflicted copy. Write the path in single quotes, and a single quote in it as `'\''`. Marks of earlier versions need the first command only. The second is for marks that 3.0.0 sets below `~/Library/CloudStorage`:
 
 ```bash
 /usr/bin/xattr -d com.dropbox.ignored '<path>'
