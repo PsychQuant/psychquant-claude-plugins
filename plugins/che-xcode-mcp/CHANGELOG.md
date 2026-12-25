@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-25
+
+The binary is still 0.3.0.
+
+### Fixed
+- When the wrapper looks up the latest release, it takes the version only from an address on github.com. A network that sends the request to another host could name a version that does not exist (#209).
+
 ## [1.0.2] - 2026-12-24
 
 ### Fixed

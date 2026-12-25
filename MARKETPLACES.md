@@ -40,7 +40,7 @@ claude plugin install che-word-mcp@macdoc
 | `archive-first@claude-code-logos` | Hooks that refuse a Bash rm, rmdir or unlink whose command text names a path under… | [PsychQuantAgent/claude-code-logos](https://github.com/PsychQuantAgent/claude-code-logos) |
 | `progress-bar@cc-mods` | 背景跑的指令(pytest、安裝、下載)在提示列上方顯示進度條:讀輸出裡的百分比,兩次讀數之間依估計的速率往前走、顯示還要多久 | [PsychQuantAgent/cc-mods](https://github.com/PsychQuantAgent/cc-mods) |
 | `ltm@claude-code-ltm` | 查詢這台機器上過去的 Claude Code 對話 | [PsychQuantAgent/claude-code-ltm](https://github.com/PsychQuantAgent/claude-code-ltm) |
-| `claude-hot-limit@claude-hot-limit` | 致敬「最燙的 bucket」— PreToolUse hook（pacing-guard）守住 Workflow/Agent fan-out 的啟動節奏：滾動窗口內啟動數超上限就… | [PsychQuantAgent/claude-hot-limit](https://github.com/PsychQuantAgent/claude-hot-limit) |
+| `hot-limit@claude-hot-limit` | 致敬「最燙的 bucket」— PreToolUse hook（pacing-guard）守住 Workflow/Agent fan-out 的啟動節奏：滾動窗口內啟動數超上限就… | [PsychQuantAgent/claude-hot-limit](https://github.com/PsychQuantAgent/claude-hot-limit) |
 | `cswap-connector@cswap-connector` | Shows claude-swap (cswap) account usage to Claude at session start and proposes account… | [PsychQuantAgent/cswap-connector](https://github.com/PsychQuantAgent/cswap-connector) |
 | `model-effort-claude@llm-selection` | Choose the Claude model and effort level for each situation: session, subagents, Workflow… | [PsychQuantAgent/llm-selection](https://github.com/PsychQuantAgent/llm-selection) |
 
@@ -111,7 +111,7 @@ claude plugin install che-word-mcp@macdoc
 | `agent-cacher@psychquant-claude-plugins` | Explicit-lookup cache for AI agent shell calls — records every invocation to SQLite… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `bestocr@psychquant-claude-plugins` | Text-recognition routing for documents — probe first (born-digital → text-layer… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-biblatex-mcp@psychquant-claude-plugins` | BibLaTeX MCP server — parse, validate (APA 7), auto-fix, section classify, and diff… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
-| `mcp-tcc@psychquant-claude-plugins` | MCP 開發時的 macOS TCC 授權：診斷 Apple Events／EventKit 授權卡住，並把 Info.plist、entitlements… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
+| `mcp-tcc@psychquant-claude-plugins` | MCP 開發時的 macOS TCC 授權：診斷 EventKit、Apple Events、Accessibility、Full Disk Access 授權卡住，量出… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-apple-mail-mcp@che-apple-mail-mcp` | Apple Mail tools and Markdown archiving workflows for macOS | [PsychQuant/che-apple-mail-mcp](https://github.com/PsychQuant/che-apple-mail-mcp) |
 | `che-ical-mcp@che-ical-mcp` | macOS 行事曆與提醒事項 MCP Server - EventKit 整合，29 個工具，--cli 直接呼叫模式、--setup TCC 預授權（前景… | [PsychQuant/che-ical-mcp](https://github.com/PsychQuant/che-ical-mcp) |
 | `che-telegram-mcp@che-msg` | Telegram MCP Server Plugin — Bot API + 個人帳號 TDLib 全功能存取（telegram-all 32 個工具、telegram-bot… | [PsychQuant/che-msg](https://github.com/PsychQuant/che-msg) |
