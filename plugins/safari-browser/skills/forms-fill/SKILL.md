@@ -1,0 +1,151 @@
+---
+name: forms-fill
+description: Fill a web form in Safari and check every answer, Google Forms or an ordinary HTML form. Use for questionnaires, registrations and applications. CAPTCHAs and file pickers go to the user.
+allowed-tools:
+  - Bash(safari-browser documents *)
+  - Bash(safari-browser snapshot *)
+  - Bash(safari-browser get *)
+  - Bash(safari-browser fill *)
+  - Bash(safari-browser click *)
+  - Bash(safari-browser select *)
+  - Bash(safari-browser is *)
+  - Bash(safari-browser wait *)
+  - Bash(safari-browser dialog list *)
+---
+
+## When to use
+
+Use for a form that the user wants to complete in Safari:
+
+- **Google Forms**, especially with several sections or file-upload questions. Not for other Google applications.
+- **An ordinary HTML form**: `input`, `select` and `textarea` elements that the server receives when it is sent, such as the registration form of an institution.
+
+The two differ in how a choice is made, how it is read back and what a sent form looks like, so each has its own steps. Tell them apart by the page, not by the look: a Google Form has an address with `/forms/` on `docs.google.com` and choices that are elements with `role="radio"` or `role="checkbox"`; an ordinary form has `input[type=radio]`. A form of another kind (another survey service, for example) follows the steps for ordinary forms as far as its controls are of that kind; where they are not, inspect one control and check the result before the rest.
+
+This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
+
+## Preconditions
+
+- The user supplied the form and intended answers/files. Determine whether their existing request authorizes filling, uploading and submitting; reuse that authorization instead of asking again.
+- Safari has the account that the form needs and access to the form. On Google Forms, file-upload questions require sign-in; check the displayed file count/type/size restrictions against the specified file.
+- Use the main Safari skill's command-result handling: inspect each exit code and full stderr, beginning with the first line. Stop on failures or blocking warnings; do not discard diagnostics.
+- The supplied form is open in Safari (open its URL first if that is already authorized). Run `safari-browser documents --json`, select the actual form tab and set `FORM` to a text that identifies it before and after it is sent. On Google Forms that is the form ID with the part before it, `/d/e/<ID>/`, and nothing in front of it: a sent form was seen at `/forms/u/0/d/e/<ID>/formResponse`, which `/forms/d/e/<ID>` does not match. For an ordinary form take the host and the path, and note the `window_id` of the tab from the same listing: many of them answer at another address. Do not use a changing query parameter or terminal page name as the lock. For a short link, identify the resolved form tab first. Resolve duplicate matches explicitly and rediscover the target after an unexpected redirect; do not use `--first-match` to guess.
+- When Safari has several profiles, give every command `--profile` with the name of the one that the user works in, `documents` included. Without it the list has the tabs of all profiles, which can belong to other people. `dialog list` takes `--profile` only in versions after 2.10.0: when it answers `Unknown option`, leave it out there and read only what it says about the window of the form.
+- Example variables such as `TEXT_REF`, `CHOICE`, `NEXT_REF` and `ANSWER` must come from the current snapshot and the user's prepared content, not from the numeric examples in another session.
+
+## Steps
+
+### Google Forms
+
+1. Inspect the current section and visible question types:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser snapshot --page --url "$FORM"
+   ```
+   Expected: the form's current section and actual controls are readable. A visible “Add file” / “新增檔案” control or file restriction is evidence of an upload question even when no `input[type=file]` or textarea is present. Private `FB_PUBLIC_LOAD_DATA_` codes are not authoritative.
+
+2. Fill a verified text control and read back its displayed value:
+   ```bash
+   : "${TEXT_REF:?Use a current text-control reference}" "${ANSWER?Use the user's prepared answer}"
+   safari-browser fill "$TEXT_REF" "$ANSWER" --url "$FORM"
+   safari-browser get value "$TEXT_REF" --url "$FORM"
+   ```
+   Expected: the whole answer. Do not read it from `snapshot --page`: that shows no text of a paragraph question, and only the beginning of a long short answer.
+
+3. Choose an option by its `<label>`, not by the element with `role="radio"`: in the session of 2026-10-19 a click on that element, and the mouse events sent by hand, changed nothing, and a click on the label around it did. The snapshot does not list these elements, so read the question first with `get html` and take the selectors from there. `CHOICE` is a selector for the label of this option in this question, `CHOICE_STATE` one for the option itself; both have to match exactly one element:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser get html 'form' --url "$FORM"
+   : "${CHOICE:?A selector for the label of the option}" "${CHOICE_STATE:?A selector for the element with role=radio in it}"
+   safari-browser get count "$CHOICE" --url "$FORM"
+   safari-browser get count "$CHOICE_STATE" --url "$FORM"
+   safari-browser click "$CHOICE" --url "$FORM"
+   safari-browser wait 3000
+   safari-browser get attr "$CHOICE_STATE" aria-checked --url "$FORM"
+   ```
+   Expected: both counts are 1, and `aria-checked` is `true`. It changed only seconds after the click in that session, so a `false` right after it says nothing: wait and read again, a few times, before another click. A second click on a checkbox takes the choice back. Do not infer selection from exit zero or text that could match another question.
+
+   A dropdown (an element with `role="listbox"`) goes to the user: how a command chooses in it was not tried. Say which option it should have, wait, and read the question again with `get html`; the chosen option has `aria-selected="true"`.
+
+4. Advance one section only after its answers and validation state are correct:
+   ```bash
+   : "${NEXT_REF:?Use the current Next control reference}"
+   safari-browser click "$NEXT_REF" --url "$FORM"
+   safari-browser snapshot --page --url "$FORM"
+   ```
+   Expected: the intended next section heading/questions appear. Forms can update in place with no URL change. A change in body-text length is only a clue; validate the actual section. If the section does not advance, inspect required-field errors or intentional branching before another click. Refresh references after each section change.
+
+5. At a file-upload question, this playbook hands file selection to the user. Inspect the visible control and restrictions. If there is no usable file input, do not call `upload` with a guessed selector or put the document's text into an unrelated field. If opening Add file is already authorized, click its observed reference once and inspect the resulting page/dialog state. When the current DOM path cannot access the Picker (including a cross-origin frame boundary), hand off:
+   > Please choose the specified file in the Google file picker and wait for upload to finish. Let me know when the attachment appears; I will verify it before continuing.
+   Pause for that action. Do not synthesize keyboard input, invent selectors inside inaccessible frames, repeatedly reopen the picker, or bypass origin restrictions. After the user finishes, take a fresh snapshot and verify the expected filename/attachment and that upload is no longer pending. User takeover might also navigate or submit: inspect the current state before resuming.
+
+6. Recheck the remaining answers and attachments, and look for a CAPTCHA in the section that has the Submit button:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser get html 'form' --url "$FORM"
+   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
+   ```
+   Expected: 0, and no such field in the HTML. With one, the user does it and presses Submit, as in step 3 of the ordinary forms. Submit only if the user's existing request authorizes it; otherwise obtain the missing instruction after preparing the form for review. Use the current observed Submit reference once, then read the actual confirmation:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser snapshot --page --url "$FORM"
+   safari-browser get text --url "$FORM"
+   ```
+   Expected: a message that the response was recorded, and no questions that can be edited. The author of a form can write that message; the snapshot leaves out a text of 200 characters and more, so read it in the output of `get text`. If the user already submitted during takeover, do not submit again. A timeout or ambiguous response is a reason to inspect, not automatically replay the action.
+
+### An ordinary HTML form
+
+1. Inspect the controls, and look for a CAPTCHA before anything is filled in:
+   ```bash
+   : "${FORM:?Set FORM to the verified host and path}"
+   safari-browser get count 'input[type="password"]' --url "$FORM"
+   safari-browser get html 'form' --url "$FORM"
+   safari-browser snapshot --page --url "$FORM"
+   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
+   ```
+   Expected: the fields, their names and the button that sends the form are known. When the first count is above 0, leave out `snapshot --page` for this form: it prints what a password field holds, which Safari can have filled in. The snapshot prints no names, no pictures and no frames, so a CAPTCHA can be missing in it; look at the HTML (with a selector for the form itself when the page has several), and take a count above 0 as one that is there. A field that asks for a code, a picture or a task that shows a person is there (a name such as `captcha`, a label such as 驗證碼) belongs to the user, also when the code stands on the page as text: do not read it out and type it in.
+
+2. Fill, choose and check each field with the command for its kind. The selectors are examples; take them from the page:
+   ```bash
+   : "${FORM:?Set FORM to the verified host and path}" "${ANSWER?The prepared answer to this field}" "${OPTION_VALUE?The value of the option}"
+   safari-browser fill 'input[name="NAME"]' "$ANSWER" --url "$FORM"
+   safari-browser get value 'input[name="NAME"]' --url "$FORM"
+   safari-browser select 'select[name="COUNTRY"]' "$OPTION_VALUE" --url "$FORM"
+   safari-browser get value 'select[name="COUNTRY"]' --url "$FORM"
+   safari-browser click 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
+   safari-browser is checked 'input[name="SESSION"][value="VALUE"]' --url "$FORM"
+   ```
+   Expected: `get value` prints what was meant, and `is checked` prints `true`. `select` takes the `value` of the option, which can differ from its text. A field with a widget (a date picker, a list that completes what is typed) can show one value and send another; compare the page with `get value`, and hand the field to the user if they differ. A password, or another secret, goes to the user: do not fill it in and do not read it back, because `get value` prints it. A list that takes several options (`select[multiple]`) goes to the user when more than one is meant: a second `select` takes the first option back, and `get value` prints one option only. A file field (`input[type=file]`) goes to the user before the form is sent, also when it is optional: say which field it is and which file it asks for, and wait. After that `get value` prints the name of the chosen file, behind `C:\fakepath\`, and nothing when none is chosen.
+
+3. Count again what can be a CAPTCHA, with the last command of step 1: one can have come while the form was filled in. If there is a CAPTCHA, stop here with everything else filled in and hand over the field and the button together:
+   > The form is filled in and checked. Please enter the code, look the answers over and send it. Tell me when it is sent; I will check the result.
+   Without one, send the form as in step 6 above: only if the request authorizes it, with one click on the observed button.
+
+4. Read the result in the tab that has it. The answer often has another address than the form, and it can be in a new tab or window, so list the tabs again:
+   ```bash
+   safari-browser documents --json
+   : "${WINDOW_ID:?The window_id of the form or of its answer}" "${TAB:?The tab_in_window of the same tab, which has the host of the form}"
+   safari-browser get url --window-id "$WINDOW_ID" --tab-in-window "$TAB"
+   safari-browser snapshot --page --window-id "$WINDOW_ID" --tab-in-window "$TAB"
+   safari-browser get text --window-id "$WINDOW_ID" --tab-in-window "$TAB"
+   ```
+   Expected: `get url` prints an address with the host of the form. Read the page only then: when a tab was closed meanwhile, another one is at that place, so list the tabs again. Without `--tab-in-window` it would be the tab that the person looks at. The page says that the form was received, with a number or a summary. The snapshot leaves out a text of 200 characters and more, so read the message in the output of `get text`. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form. When the next page of the same form comes, nothing is sent yet: go through it from step 1, the look for a CAPTCHA included.
+
+## Error handling
+
+- A CAPTCHA, or another check that a person is there, on either kind of form: the user does it, and sends the form where the check belongs to sending. Do not solve it, reload for an easier one or look for a way around it.
+- Wrong account, access denial, closed form or file restrictions: report the specific visible condition and let the user resolve it. Do not substitute another account/file or contact the form owner without authorization.
+- Nonzero CLI exit or `⚠ BLOCKING DIALOG`: stop later steps, inspect `safari-browser dialog list`, and select a named choice only within the user's intent. An incomplete/failed probe does not prove absence.
+- Picker not readable through the current DOM path: stop at the handoff above. Whether an iframe is accessible depends on its origin and current structure; do not generalize one session's cross-origin failure to every Picker.
+- A `formResponse` URL appears, or click returns `undefined`: neither establishes submission nor non-submission. Check the visible form/confirmation state and ask what the user did during takeover if needed. Do not retry Submit to find out.
+
+## Verification
+
+Verify field values, selected choices, section transitions and attachment filenames from the current page after each action. For final submission, require the form's actual confirmation state—such as its customized response-recorded message together with the transition away from editable questions—not a URL pattern or a matching word somewhere in a question. For an ordinary form, that is the message or the receipt number on the page that answers. If confirmation cannot be observed, report the submission as unverified.
+
+## Gotchas
+
+- Google Forms: multi-section transitions can be SPA updates; unchanged `location.href` does not mean Next failed. Google also supports intentional branching back to earlier sections.
+- Google Forms: upload questions can expose only an Add file control before the picker is created. Do not infer “paragraph text” from a private type code, absence of `input[type=file]`, or an internal data array.
+- Google Forms: in the source incident, an upload trigger introduced a dialog/iframes and a `formResponse` URL was observed. Its cause was not established. The rule above deliberately avoids claiming it was a normal session side effect or proof of no submission.
+- Official references: [Forms response/upload troubleshooting](https://support.google.com/docs/answer/15473134?hl=en) documents sign-in and file restrictions; [Google Picker documentation](https://developers.google.com/workspace/drive/picker/guides/web-picker) describes its file-selection UI and iframe integration. These do not establish the incident's URL-transition cause. Instructions last reviewed against them 2026-09-12. The label, the late `aria-checked` and the address of a sent form were seen in one session, 2026-10-19, together with an institution's ordinary form with a CAPTCHA.

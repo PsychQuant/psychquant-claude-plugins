@@ -26,8 +26,8 @@ The site playbook SHALL follow the existing six-section and frontmatter contract
 - **THEN** the playbook pauses for user selection, verifies the attachment afterward, and does not substitute text or retry submission blindly.
 
 ### Requirement: Consistent plugin packaging
-The plugin and its marketplace entry SHALL publish the same version and description. New skill naming SHALL use a domain fragment and action verb, and its description SHALL explicitly identify Google Forms in Safari.
+The plugin and its marketplace entry SHALL publish the same version and description. New skill naming SHALL follow the `playbook-skills` specification of the safari-browser repository, and its description SHALL explicitly identify Google Forms in Safari.
 
 #### Scenario: Packaged guidance
 - **WHEN** the new skill and references are packaged
-- **THEN** safari-google-fill has six ordered nonempty sections, valid required frontmatter and a matching directory name, and Safari plugin version metadata is consistent.
+- **THEN** forms-fill (safari-google-fill until 2.13.0) has six ordered nonempty sections, valid required frontmatter and a matching directory name, and Safari plugin version metadata is consistent.
