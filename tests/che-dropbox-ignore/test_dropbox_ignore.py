@@ -132,7 +132,7 @@ class DropboxIgnore(unittest.TestCase):
         self.assertEqual(self.names(groups['only']), sorted((*ONLY_COPY, 'web/build', 'c/build')))
         self.assertEqual((groups['marked'], groups['unread']), ({}, {}))
         self.assertNotIn('', groups['only'].values())
-        for text in ('Nothing was changed', 'not selected', 'deletes', 'other devices', 'not tested', f'xattr -d {OLD} ',
+        for text in ('Nothing was changed', 'not selected', 'deletes', 'other devices', 'move into a marked folder', 'only online', 'not tested', f'xattr -d {OLD} ',
                      f"xattr -d '{NEW}' "):
             self.assertIn(text, result.stdout)
 
@@ -288,6 +288,12 @@ class DropboxIgnore(unittest.TestCase):
                     self.assertIn(f"'{one}'", result.stderr)
                     self.assertNotIn(str(good), result.stderr)
                     self.assertEqual(self.snapshot(), before)
+        with_flag = [one for one in bad if not one.startswith(tuple(f'{project}/{name}' for name in ('.git', 'dist', 'App.xcodeproj')))]
+        self.assertEqual(len(with_flag), len(bad) - 4)
+        for one in with_flag:                                           # the flag lets the only copy pass, and nothing else
+            with self.subTest(one=one):
+                self.assertEqual(self.run_program('mark', '--only-copy-ok', good, one).returncode, 1)
+                self.assertEqual(self.snapshot(), before)
 
     # spectra-scenario: dropbox-ignore / One of the paths must not be marked / the user agreed to the only copy
     def test_the_only_copy_needs_the_flag(self):

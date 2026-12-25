@@ -144,7 +144,8 @@ func undoCommand(_ mark: String, _ path: String) -> String {
 
 let effect = """
     When a path is marked, Dropbox deletes its copy on dropbox.com and on your other devices. The copy on this Mac stays.
-    This is what the help page of Dropbox says; it was not tested.
+    The same happens to what you move into a marked folder later. Files that are only online, and folders with such files,
+    cannot be ignored. This is what the help page of Dropbox says; it was not tested.
     """
 
 // MARK: - Output
