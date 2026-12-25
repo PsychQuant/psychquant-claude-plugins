@@ -4,7 +4,7 @@ argument-hint: <account-name>
 allowed-tools: Bash(ls:*), Bash(mkdir:*), Bash(echo:*), Bash(cat:*), Read
 ---
 
-# Claude Switch - 切換帳號
+# Account Switch - 切換帳號
 
 切換到指定的 Claude Code 帳號。
 
@@ -22,7 +22,7 @@ CONFIG_DIR="$HOME/.claude-$ACCOUNT_NAME"
 
 if [ ! -d "$CONFIG_DIR" ]; then
     echo "❌ 帳號目錄不存在: $CONFIG_DIR"
-    echo "請先執行: /claude-switch:setup $ACCOUNT_NAME"
+    echo "請先執行: /account-switch:setup $ACCOUNT_NAME"
     exit 1
 fi
 ```

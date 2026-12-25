@@ -13,49 +13,17 @@ psychquant-claude-plugins/
 ├── .claude-plugin/
 │   └── marketplace.json         # Marketplace 索引（版本必須與 plugin.json 同步）
 ├── docs/
-│   └── plugin-file-schemas.md   # 所有設定檔的正確格式規範
-├── plugins/
-│   ├── ai-docs-guide/           # Claude Code + OpenAI + Gemini 文檔查詢
-│   ├── archive-first/           # 防止 AI 刪除 archived/ 目錄
-│   ├── che-apple-mail-mcp/      # Apple Mail MCP + 歸檔
-│   ├── che-bot-toolkit/         # Bot 開發工具集
-│   ├── che-creative-suite/      # 圖形處理工作流協調器
-│   ├── che-dropbox-ignore/      # Dropbox 同步排除管理
-│   ├── che-duckdb-mcp/          # DuckDB 資料庫操作
-│   ├── che-ical-mcp/            # macOS 行事曆 & 提醒事項
-│   ├── che-pixel-mcp/           # 點陣圖形 MCP Server (Core Image)
-│   ├── che-svg-mcp/             # SVG 向量圖形 MCP Server
-│   ├── che-things-mcp/          # Things 3 任務管理
-│   ├── che-word-mcp/            # Word 文件處理
-│   ├── che-xcode-mcp/           # Xcode / App Store Connect
-│   ├── claude-switch/           # Claude Code 多帳號管理
-│   ├── codex-batch/             # Codex CLI 批次生成
-│   ├── perspective-writer/      # 模擬真人語氣的寫作工具
-│   ├── postgresql-guide/        # PostgreSQL 文檔查詢
-│   └── r-shiny-debugger/        # R Shiny Debug 工具
+│   ├── plugin-file-schemas.md   # 所有設定檔的正確格式規範
+│   └── marketplaces.json        # 總目錄收錄哪些存放庫
+├── plugins/                     # 每個 plugin 一個目錄；目前收錄哪些以 marketplace.json 為準
+├── MARKETPLACES.md              # 所有公開 marketplace 的總目錄（由程式產生，不要手動修改）
+├── .github/
+│   ├── actions/check-marketplace/  # 各 marketplace 共用的檢查
+│   └── workflows/
 └── README.md
 ```
 
 ## Plugins 說明
-
-### archive-mail (v2.0.0)
-
-**用途**: 歸檔 Apple Mail 郵件到 Markdown 檔案
-
-**依賴**:
-- `apple-mail` MCP server（工具前綴：`mcp__apple-mail__*`）
-
-**使用**:
-```bash
-/archive-mail d06227105@ntu.edu.tw
-/archive-mail d06227105@ntu.edu.tw communication/emails
-```
-
-**功能**:
-- 搜尋指定聯絡人的收/發郵件
-- 轉換為 Markdown 格式，含元數據表格
-- Message-ID 去重，避免重複歸檔
-- AI 自動提取重點摘要和待辦事項
 
 ### r-shiny-debugger (v1.0.0)
 
@@ -79,18 +47,6 @@ psychquant-claude-plugins/
 - 支援口頭描述的功能測試
 - 支援 `.shiny-tests.yaml` 定義測試案例
 - 同時觀察前端 UI 變化和後端 R 輸出
-
-### ai-docs-guide (v1.0.0)
-
-**用途**: Auto-triggered Skills，自動 WebFetch Claude Code 和 OpenAI 官方文檔
-
-**Skills**:
-- `claude-code-guide` — Claude Code CLI 設定（MCP、settings、hooks、skills）、Claude API/SDK
-- `openai-docs-guide` — OpenAI API（Responses API、Chat Completions、models）、Agents SDK、Realtime API
-
-**背景**:
-- OpenAI Docs MCP 的 `fetch_openai_doc` tool 壞掉（server-side bug），所有 URL 回 404
-- 此 plugin 繞過壞掉的 MCP fetch，直接 WebFetch `https://developers.openai.com/docs/...`
 
 ### che-dropbox-ignore (scaffold)
 
@@ -153,6 +109,7 @@ allowed-tools: mcp__apple-mail__*, Bash(mkdir:*), Read, Write, Glob
 3. 建立 `skills/` 目錄（推薦）或 `commands/` 目錄
 4. **必須** 同步更新 `.claude-plugin/marketplace.json`（版本號 + 描述 + 新 entry）
 5. **必須** bump 版本號（否則 `claude plugin update` 不會更新 cache）
+6. 新增、改名或移除 plugin 時，執行 `python3 scripts/build_marketplace_directory.py` 更新總目錄。改名或移除時，還要在 `marketplace.json` 的 `renames` 加一行，否則已經安裝的人只會看到「找不到 plugin」
 
 > **重要**：每次修改任何 plugin 時，**都必須同步更新 `.claude-plugin/marketplace.json`** 中對應的 entry。marketplace.json 是 Marketplace 的索引，不同步會導致 `claude plugin update` 說 "already at latest" 而跳過更新。
 
@@ -202,6 +159,14 @@ claude plugin update {name}@psychquant-claude-plugins
 # 5. 重啟 Claude Code
 ```
 
+### GitHub Actions 的檢查
+
+`.github/actions/check-marketplace` 檢查一個 marketplace 裡的每個 plugin 都裝得起來。用法與會擋下哪些問題見 [它的 README](.github/actions/check-marketplace/README.md)。在本機執行：
+
+```bash
+python3 .github/actions/check-marketplace/check_marketplace.py . --base "$(git merge-base origin/main HEAD)"
+```
+
 ## 安裝方式
 
 ```bash
@@ -209,8 +174,7 @@ claude plugin update {name}@psychquant-claude-plugins
 /plugin marketplace add PsychQuant/psychquant-claude-plugins
 
 # 安裝 Plugin
-/plugin install archive-mail@PsychQuant/psychquant-claude-plugins
-/plugin install r-shiny-debugger@PsychQuant/psychquant-claude-plugins
+/plugin install r-shiny-debugger@psychquant-claude-plugins
 ```
 
 ---

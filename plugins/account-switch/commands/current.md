@@ -4,7 +4,7 @@ argument-hint:
 allowed-tools: Bash(echo:*), Bash(ls:*), Bash(cat:*), Read
 ---
 
-# Claude Switch - 目前帳號
+# Account Switch - 目前帳號
 
 顯示目前使用的 Claude Code 帳號資訊。
 
