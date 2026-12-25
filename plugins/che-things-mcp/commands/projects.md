@@ -2,8 +2,8 @@
 name: projects
 description: List all Things 3 projects with task counts
 allowed-tools:
-  - mcp__che-things-mcp__get_projects
-  - mcp__che-things-mcp__get_areas
+  - mcp__plugin_che-things-mcp_things__get_projects
+  - mcp__plugin_che-things-mcp_things__get_areas
 ---
 
 # Things 3 Projects Overview

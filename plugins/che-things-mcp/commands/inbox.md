@@ -2,7 +2,7 @@
 name: inbox
 description: Show Things 3 Inbox - unprocessed tasks
 allowed-tools:
-  - mcp__che-things-mcp__get_inbox
+  - mcp__plugin_che-things-mcp_things__get_inbox
 ---
 
 # Things 3 Inbox

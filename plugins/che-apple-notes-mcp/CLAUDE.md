@@ -6,7 +6,7 @@ macOS Apple Notes MCP plugin. Wraps the [CheAppleNotesMCP](https://github.com/Ps
 
 ## Components
 
-### MCP Tools (18)
+### MCP Tools (21)
 
 | Category | Tools | Backend |
 |----------|-------|---------|
@@ -14,9 +14,10 @@ macOS Apple Notes MCP plugin. Wraps the [CheAppleNotesMCP](https://github.com/Ps
 | Notes | `list_notes`, `list_notes_quick`, `get_note`, `create_note`, `update_note`, `delete_note`, `move_note` | SQLite read / AS write |
 | Search | `search_notes` | SQLite (FDA required) |
 | Batch | `create_notes_batch`, `move_notes_batch`, `delete_notes_batch` | AS write |
+| Sharing | `get_share_metadata`, `prepare_share_note`, `prepare_share_folder` | SQLite read / Notes.app UI |
 | Undo/Redo | `undo`, `redo`, `undo_history` | AS write + in-memory stack |
 
-MCP namespace: `mcp__che-apple-notes-mcp__<tool>`.
+MCP namespace: `mcp__plugin_che-apple-notes-mcp_notes__<tool>`.
 
 ### Skills
 
@@ -61,7 +62,7 @@ Plugin 跑在使用者層級，需要兩個 TCC 權限：
 | 權限 | 觸發時機 | 缺的話 |
 |------|----------|--------|
 | Automation → Notes.app | 第一次呼叫任何 write tool 或 `--setup` | 無法 create/update/delete |
-| Full Disk Access（FDA） | SQLite 快讀 | Read 自動 fallback 到 AppleScript（慢 50–500×，但 `search_notes` 和 `list_notes_quick` 會 error，因為需 SQLite） |
+| Full Disk Access（FDA） | SQLite 快讀 | 只有 `list_folders`、`list_notes`、`get_note` 改問 AppleScript（慢 50–500×、欄位較少，`missing_fields` 列出缺哪些；`list_notes` 只收 `folder`、`account`、`limit`，其他 filter 回錯誤）。`search_notes`、`list_notes_quick`、`get_share_metadata` 會 error，因為需 SQLite |
 
 **FDA 無法程式觸發對話框**。使用者要手動去 System Settings → Privacy & Security → Full Disk Access 把 `~/bin/CheAppleNotesMCP` 加進去。
 

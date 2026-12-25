@@ -2,12 +2,22 @@
 name: che-duckdb-mcp
 description: Guide for using the che-duckdb-mcp MCP tools to search DuckDB documentation and operate local DuckDB databases. Use when user asks about DuckDB SQL syntax, DuckDB functions (read_csv, json_extract, etc.), querying local .duckdb files, or anything related to DuckDB.
 allowed-tools:
-  - mcp__plugin_che-duckdb-mcp_duckdb__*
+  - mcp__plugin_che-duckdb-mcp_duckdb__search_docs
+  - mcp__plugin_che-duckdb-mcp_duckdb__list_sections
+  - mcp__plugin_che-duckdb-mcp_duckdb__get_section
+  - mcp__plugin_che-duckdb-mcp_duckdb__list_functions
+  - mcp__plugin_che-duckdb-mcp_duckdb__get_function_docs
+  - mcp__plugin_che-duckdb-mcp_duckdb__get_sql_syntax
+  - mcp__plugin_che-duckdb-mcp_duckdb__get_doc_info
+  - mcp__plugin_che-duckdb-mcp_duckdb__db_list_tables
+  - mcp__plugin_che-duckdb-mcp_duckdb__db_info
 ---
 
 # che-duckdb-mcp — DuckDB Documentation & Local Database
 
 14 tools split into documentation queries (8) and local database operations (6). The MCP runs the tools; this skill tells you *when* to use them vs alternatives.
+
+Claude Code asks the user before `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. `db_query` and `db_describe` are for reading, but the server also runs a statement behind the first one: it can drop a table or write a file, and `read_only: true` does not stop that ([che-duckdb-mcp#3](https://github.com/PsychQuant/che-duckdb-mcp/issues/3)).
 
 ## Decision tree: which tool for which question?
 

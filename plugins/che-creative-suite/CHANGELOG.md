@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The file of the agent no longer has `Write` in `allowed-tools`. Nothing works differently: that field has no effect in the file of an agent (#222, #232).
+
+### Fixed
+
+- The skill and the agent name the tools as the plugins `che-svg-mcp` and `che-pixel-mcp` provide them (#217).
+
 ## [0.1.0] - (date unknown — please fill in)
 
 ### Changed

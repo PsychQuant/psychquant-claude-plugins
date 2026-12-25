@@ -2,8 +2,10 @@
 name: safari-github-star
 description: Star a GitHub repository in Safari. Use when the user asks to star, favorite, or bookmark a GitHub repo via Safari and wants the action performed inside their own logged-in Safari session.
 allowed-tools:
-  - Bash(safari-browser:*)
-  - Bash(safari-browser *)
+  - Bash(safari-browser open *)
+  - Bash(safari-browser wait *)
+  - Bash(safari-browser snapshot *)
+  - Bash(safari-browser click *)
 ---
 
 # safari-github-star

@@ -9,19 +9,9 @@
   "homepage": "https://github.com/PsychQuant/psychquant-claude-plugins",
   "plugins": [
     {
-      "name": "che-latex-mcp",
-      "version": "0.7.0",
-      "description": "讓 AI 完全清楚 LaTeX 修正的結果 — 改一行 source 立刻知道 PDF 第幾頁變了、變成什麼樣、有沒有副作用、有沒有新 bug、PDF review 紅圈對到哪個 source。通用 LaTeX 工具,任何專案可用。20 tools + 6 skills。v0.7.0 新增 typesetting-rules：跨專案、跨媒材（LaTeX／Word）的中文排版規則。",
-      "author": {
-        "name": "Che Cheng"
-      },
-      "source": "./plugins/che-latex-mcp",
-      "category": "productivity"
-    },
-    {
       "name": "che-apple-notes-mcp",
-      "version": "0.2.1",
-      "description": "Apple Notes MCP server — 18 tools. SQLite 快讀（<10ms）+ AppleScript 寫入（CloudKit-safe），FDA fallback。Folders/notes CRUD、search、batch、undo/redo，雙軌 body（plaintext 或 HTML）。",
+      "version": "0.6.0",
+      "description": "Apple Notes MCP server — 21 tools. SQLite 快讀（<10ms）+ AppleScript 寫入（CloudKit-safe），FDA fallback。Folders/notes CRUD、search、batch、undo/redo，雙軌 body（plaintext 或 HTML）。",
       "author": {
         "name": "Che Cheng"
       },
@@ -30,7 +20,7 @@
     },
     {
       "name": "r-shiny-debugger",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "description": "功能測試導向的 R Shiny App Debug 工具，整合 agent-browser（前端）與 R console（後端）+ shiny-adaptive-walk 自我收斂測試 loop + connect-cloud-logs 部署後 Posit Connect Cloud runtime log 診斷。/shiny-adaptive-walk default browser inverted to agent-browser (safari opt-in via --browser safari) since v1.2.0 (#77).",
       "author": {
         "name": "Che Cheng"
@@ -40,7 +30,7 @@
     },
     {
       "name": "che-things-mcp",
-      "version": "1.7.1",
+      "version": "1.7.2",
       "description": "Things 3 任務管理 MCP Server - 47 個工具支援完整 GTD 工作流程",
       "author": {
         "name": "Che Cheng"
@@ -50,7 +40,7 @@
     },
     {
       "name": "che-duckdb-mcp",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "description": "Swift-native DuckDB MCP + guidance Skill — dual-source docs (llms.txt + full) with TF-IDF search + fuzzy function matching, plus 6 local DB tools (14 total). Pinned duckdb-swift, real DuckDB error messages, SessionStart hook for version check.",
       "author": {
         "name": "Che Cheng"
@@ -69,18 +59,18 @@
       "category": "development"
     },
     {
-      "name": "claude-switch",
-      "version": "1.0.0",
+      "name": "account-switch",
+      "version": "2.0.0",
       "description": "Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題",
       "author": {
         "name": "Che Cheng"
       },
-      "source": "./plugins/claude-switch",
+      "source": "./plugins/account-switch",
       "category": "productivity"
     },
     {
       "name": "che-xcode-mcp",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC API",
       "author": {
         "name": "Che Cheng"
@@ -120,7 +110,7 @@
     },
     {
       "name": "che-zotero-mcp",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "Zotero reference manager + academic search + knowledge graph MCP Server",
       "author": {
         "name": "Che Cheng"
@@ -160,7 +150,7 @@
     },
     {
       "name": "safari-browser",
-      "version": "2.11.0",
+      "version": "2.13.0",
       "description": "macOS native browser automation via Safari + AppleScript — permanent login, upload --native, site-specific playbook skills, persistent daemon (Phase 1 commands ~50ms vs ~370ms stateless), exec script v2 (single-invocation multi-step JSON), --mark-tab opt-in tab ownership marker, daemon security hardening (socket/pid 0600, log redaction, stale-pid liveness, dirty-build handshake, lifecycle bypass); in-memory recall candidates, explicit stderr/status handling, and a Google Forms handoff playbook.",
       "author": {
         "name": "Che Cheng"
@@ -170,7 +160,7 @@
     },
     {
       "name": "gifthub",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "description": "GiftHub CLI integration — auto-detect GiftHub config (v2 .claude/.gfs/config.json or v1 .gfh.json), inject usage context, auto-install after build",
       "author": {
         "name": "Che Cheng"
@@ -230,10 +220,39 @@
     }
   ],
   "renames": {
+    "claude-switch": "account-switch",
     "akashic-mcp": null,
     "math-tools": null,
     "che-telegram-mcp": null,
     "che-archive-lines": null,
-    "progress-bar": null
+    "progress-bar": null,
+    "che-vpn": null,
+    "ai-docs-guide": null,
+    "archive-mail": null,
+    "changelog-tools": null,
+    "che-apple-mail-mcp": null,
+    "che-axiom-systems": null,
+    "che-creative-suite": null,
+    "che-ical-mcp": null,
+    "che-latex-mcp": null,
+    "che-pixel-mcp": null,
+    "che-svg-mcp": null,
+    "che-transport-mcp": null,
+    "che-word-mcp": null,
+    "claude-config-guide": null,
+    "claude-hot-limit": null,
+    "cli-tools": null,
+    "codex-batch": null,
+    "doc-tools": null,
+    "docflow": null,
+    "issue-driven-dev": null,
+    "lean-prover": null,
+    "macdoc": null,
+    "mcp-debug": null,
+    "mcp-diagnose": null,
+    "mcp-tools": null,
+    "parallel-ai-agents": null,
+    "perspective-writer": null,
+    "plugin-tools": null
   }
 }

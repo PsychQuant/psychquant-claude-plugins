@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The wrapper names the release of the binary it installs, v1.7.1. It looked for a release with the version number of the plugin, which had none, installed the latest release in its place and recorded the wrong version (#190).
+- The SessionStart hook offers an update also on a system without the `timeout` command (macOS 26 and before have none). It read no version there and said nothing (#187).
+- Without the `timeout` command, the SessionStart hook also ends the child processes of a server that does not answer within 2 seconds, and does so when the program that started the hook ignores the alarm signal (#194).
+- The SessionStart hook says that the server is registered with Claude Code only when `claude mcp add` succeeded. When it failed, the hook shows the reason and the command to register by hand (#186).
+- On a first installation the SessionStart hook installs the version that the wrapper wants and records it. It installed the latest release without a record, and the wrapper then downloaded the binary again (#193).
+- The SessionStart hook ends a server that does not answer the question for its version within 2 seconds also when the server or a child process of it ignores SIGTERM (#196).
+- The `task-management` skill loads. Its file did not have the name `SKILL.md` (#217).
+- The skill and the commands pre-approve the tools under the names that the server of this plugin has. No rule matched, so Claude Code asked for each tool. It still asks before a tool that changes, moves, completes, cancels or deletes something, empties the Trash or sets the auth token (#217).
+
+## [1.7.2] - 2026-12-24
+
+### Fixed
+- The update command that the session start shows replaces the binary with a new file, after a check of its SHA-256. It wrote into the old file, and macOS then ended servers that were started from it while an older one was still running. (#171)
+- The wrapper checks the SHA-256 of a download, says why a download failed, and does not use the GitHub API, whose limit is shared by everyone behind one address. A new installation failed when that limit was reached. (#170)
+- A session that was open while the plugin was updated no longer puts the old binary back. This works for sessions that start with this version or a later one. (#181)
+- The wrapper no longer installs a page that a network sends in place of the download, such as a login page. (#179)
+- The session start offers an update only when the release is newer. For some minutes after a release it could offer the older version. (#180)
+- The install command that the session start shows works with settings such as `fail-with-body` and `no-clobber` in `~/.curlrc`. (#175)
+- The binary is still CheThingsMCP 1.7.1. The wrapper asks for a release 1.7.2 first, which does not exist, and then installs the latest one.
+
 ## [1.7.1] - 2026-10-19
 
 ### Changed

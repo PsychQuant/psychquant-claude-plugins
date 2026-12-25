@@ -7,7 +7,6 @@ description: |
   Uses xcrun devicectl --console to capture stdout/stderr including
   Swift fatal errors, then analyzes the output.
 allowed-tools:
-  - Bash
   - Read
   - Glob
   - Grep

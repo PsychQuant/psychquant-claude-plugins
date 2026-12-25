@@ -3,11 +3,11 @@ name: search
 description: Search academic papers via Semantic Scholar or Zotero library
 argument-hint: [query]
 allowed-tools:
-  - mcp__che-zotero-mcp__academic_search
-  - mcp__che-zotero-mcp__zotero_search
-  - mcp__che-zotero-mcp__zotero_semantic_search
-  - mcp__che-zotero-mcp__zotero_search_by_doi
-  - mcp__che-zotero-mcp__academic_search_author
+  - mcp__plugin_che-zotero-mcp_zotero__academic_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_semantic_search
+  - mcp__plugin_che-zotero-mcp_zotero__zotero_search_by_doi
+  - mcp__plugin_che-zotero-mcp_zotero__academic_search_author
 ---
 
 # Academic Search

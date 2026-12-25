@@ -2,8 +2,8 @@
 name: new-note
 description: Quickly create an Apple Notes note from a description
 allowed-tools:
-  - mcp__che-apple-notes-mcp__list_folders
-  - mcp__che-apple-notes-mcp__create_note
+  - mcp__plugin_che-apple-notes-mcp_notes__list_folders
+  - mcp__plugin_che-apple-notes-mcp_notes__create_note
 ---
 
 # New Note
