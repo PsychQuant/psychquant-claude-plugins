@@ -80,8 +80,8 @@
     },
     {
       "name": "che-dropbox-ignore",
-      "version": "2.1.0",
-      "description": "Dropbox 同步排除管理 — 自動對 .git、build artifacts 等設定 com.dropbox.ignored xattr",
+      "version": "3.0.0",
+      "description": "列出 Dropbox 資料夾裡的 build 產物，只對你同意的路徑停止同步；不會自己執行",
       "author": {
         "name": "Che Cheng"
       },
