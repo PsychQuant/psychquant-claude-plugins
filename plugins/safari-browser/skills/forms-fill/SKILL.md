@@ -30,6 +30,7 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
 - Safari has the account that the form needs and access to the form. On Google Forms, file-upload questions require sign-in; check the displayed file count/type/size restrictions against the specified file.
 - Use the main Safari skill's command-result handling: inspect each exit code and full stderr, beginning with the first line. Stop on failures or blocking warnings; do not discard diagnostics.
 - The supplied form is open in Safari (open its URL first if that is already authorized). Run `safari-browser documents --json`, select the actual form tab and set `FORM` to a text that identifies it before and after it is sent. On Google Forms that is the form ID with the part before it, `/d/e/<ID>/`, and nothing in front of it: a sent form was seen at `/forms/u/0/d/e/<ID>/formResponse`, which `/forms/d/e/<ID>` does not match. For an ordinary form take the host and the path, and note the `window_id` of the tab from the same listing: many of them answer at another address. Do not use a changing query parameter or terminal page name as the lock. For a short link, identify the resolved form tab first. Resolve duplicate matches explicitly and rediscover the target after an unexpected redirect; do not use `--first-match` to guess.
+- When Safari has several profiles, give every command `--profile` with the name of the one that the user works in, `documents` included. Without it the list has the tabs of all profiles, which can belong to other people.
 - Example variables such as `TEXT_REF`, `CHOICE`, `NEXT_REF` and `ANSWER` must come from the current snapshot and the user's prepared content, not from the numeric examples in another session.
 
 ## Steps
@@ -64,6 +65,8 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```
    Expected: both counts are 1, and `aria-checked` is `true`. It changed only seconds after the click in that session, so a `false` right after it says nothing: wait and read again, a few times, before another click. A second click on a checkbox takes the choice back. Do not infer selection from exit zero or text that could match another question.
 
+   A dropdown (an element with `role="listbox"`) goes to the user: how a command chooses in it was not tried. Say which option it should have, wait, and read the question again with `get html`; the chosen option has `aria-selected="true"`.
+
 4. Advance one section only after its answers and validation state are correct:
    ```bash
    : "${NEXT_REF:?Use the current Next control reference}"
@@ -76,7 +79,13 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    > Please choose the specified file in the Google file picker and wait for upload to finish. Let me know when the attachment appears; I will verify it before continuing.
    Pause for that action. Do not synthesize keyboard input, invent selectors inside inaccessible frames, repeatedly reopen the picker, or bypass origin restrictions. After the user finishes, take a fresh snapshot and verify the expected filename/attachment and that upload is no longer pending. User takeover might also navigate or submit: inspect the current state before resuming.
 
-6. Recheck the remaining answers and attachments. Submit only if the user's existing request authorizes it; otherwise obtain the missing instruction after preparing the form for review. Use the current observed Submit reference once, then inspect the actual confirmation state. If the user already submitted during takeover, do not submit again. A timeout or ambiguous response is a reason to inspect, not automatically replay the action.
+6. Recheck the remaining answers and attachments, and look for a CAPTCHA in the section that has the Submit button:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser get html 'form' --url "$FORM"
+   safari-browser get count 'iframe[src*="captcha" i], iframe[src*="challenges" i], [class*="captcha" i], [name*="captcha" i], [id*="captcha" i], img[src*="captcha" i], img[alt*="captcha" i], [class*="turnstile" i], [name*="turnstile" i]' --url "$FORM"
+   ```
+   Expected: 0, and no such field in the HTML. With one, the user does it and presses Submit, as in step 3 of the ordinary forms. Submit only if the user's existing request authorizes it; otherwise obtain the missing instruction after preparing the form for review. Use the current observed Submit reference once, then inspect the actual confirmation state. If the user already submitted during takeover, do not submit again. A timeout or ambiguous response is a reason to inspect, not automatically replay the action.
 
 ### An ordinary HTML form
 
@@ -105,13 +114,14 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    > The form is filled in and checked. Please enter the code, look the answers over and send it. Tell me when it is sent; I will check the result.
    Without one, send the form as in step 6 above: only if the request authorizes it, with one click on the observed button.
 
-4. Read the result in the tab that has it. The answer often has another address than the form, and it can be in a new tab, so list the tabs of the window again:
+4. Read the result in the tab that has it. The answer often has another address than the form, and it can be in a new tab or window, so list the tabs again:
    ```bash
    safari-browser documents --json
-   : "${WINDOW_ID:?The window_id of the form}" "${TAB:?The tab_in_window of the form or of its answer, with the same host}"
+   : "${WINDOW_ID:?The window_id of the form or of its answer}" "${TAB:?The tab_in_window of the same tab, which has the host of the form}"
    safari-browser snapshot --page --window-id "$WINDOW_ID" --tab-in-window "$TAB"
+   safari-browser get text --window-id "$WINDOW_ID" --tab-in-window "$TAB"
    ```
-   Expected: the page is one of the host of the form; without `--tab-in-window` it would be the tab that the person looks at. It says that the form was received, with a number or a summary. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form.
+   Expected: the page is one of the host of the form; without `--tab-in-window` it would be the tab that the person looks at. It says that the form was received, with a number or a summary. The snapshot leaves out a text of 200 characters and more, so read the message in the output of `get text`. The form again, with a message next to a field, means that nothing was sent: correct that field, and check the others, because some servers empty the form.
 
 ## Error handling
 

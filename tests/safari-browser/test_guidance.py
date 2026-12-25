@@ -106,7 +106,9 @@ class PackagingTests(unittest.TestCase):
             for one, after in changes:
                 self.assertIn(' '.join(after[:2]), {'fill': ('get value',), 'select': ('get value',), 'click': ('get attr', 'is checked')}[one[0]], one)
         self.assertIn('safari-browser documents --json', result)
-        self.assertIn('--window-id "$WINDOW_ID" --tab-in-window "$TAB"', result)
+        # A long message is not in the snapshot.
+        for command in ('snapshot --page', 'get text'):
+            self.assertIn(f'safari-browser {command} --window-id "$WINDOW_ID" --tab-in-window "$TAB"', result)
 
     def test_the_captcha_count_sees_what_each_service_leaves_in_the_page(self):
         body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
@@ -144,6 +146,40 @@ class PackagingTests(unittest.TestCase):
             for name in names:
                 with self.subTest(missing=name):
                     self.assertNotIn('<>', calls(block, names - {name}), block)
+
+    def test_the_form_playbook_leaves_to_the_user_what_is_theirs(self):
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        google, ordinary = body.split('### Google Forms\n')[1].split('### An ordinary HTML form\n')
+        choose, submit = (google.split(f'\n{n}. ')[1].split(f'\n{n + 1}. ')[0] for n in (3, 6))
+        # The same search in both kinds of forms, and before the button of either.
+        count = re.search(r"safari-browser get count '[^']*captcha[^']*'", ordinary)[0]
+        for step in (submit, ordinary.split('\n2. ')[0]):
+            self.assertIn(count, step)
+            self.assertIn("safari-browser get html 'form'", step)
+        self.assertLess(submit.index(count), submit.index('Submit only if'))
+        self.assertIn('With one, the user does it and presses Submit', submit)
+        self.assertIn('do not read it out and type it in', ordinary)
+        self.assertIn("Submit only if the user's existing request authorizes it", submit)
+        self.assertIn('only if the request authorizes it', ordinary)
+        self.assertIn('Choose an option by its `<label>`, not by the element with `role="radio"`', '3. ' + choose)
+        self.assertRegex(choose, r'A dropdown \(an element with `role="listbox"`\) goes to the user')
+        self.assertRegex(body.split('## Steps')[0], r'give every command `--profile`')
+
+    def test_an_answer_is_read_back_from_the_field_that_it_went_into(self):
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        reads = {'fill': r'get value', 'select': r'get value', 'click': r'is checked'}
+        seen = []
+        for block in code_blocks(body):
+            lines = [line.strip() for line in block.splitlines()]
+            for line, after in zip(lines, lines[1:]):
+                match = re.match(r"""safari-browser (fill|select|click) ('[^']*'|"[^"]*")""", line)
+                if match and match[2] not in ('"$CHOICE"', '"$NEXT_REF"'):
+                    seen.append(match[1])
+                    self.assertTrue(after.startswith(f'safari-browser {reads[match[1]]} {match[2]} '), f'{line}\n{after}')
+        self.assertEqual(seen, ['fill', 'fill', 'select', 'click'])
+        # The label is clicked, and the option itself is read.
+        choose = next(block for block in code_blocks(body) if 'safari-browser click "$CHOICE"' in block)
+        self.assertIn('safari-browser get attr "$CHOICE_STATE" aria-checked', choose)
 
     PLAYBOOKS_FOR_A_KIND_OF_PAGE = {'forms-fill'}   # a closed list, in playbook-skills of the safari-browser repository
 
