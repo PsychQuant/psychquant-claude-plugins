@@ -20,9 +20,20 @@ fi
 # launchd 與印出的指令都需要絕對路徑。問系統，不問 bash：捷徑之後可能指到別的專案，bash 也會照打進去的大小寫（#245）
 PROJECT_DIR="$(cd -- "$GIVEN_DIR" && /bin/pwd -P)"
 
+# 給人看的名稱：控制字元換成空白，名稱裡的換行才不會多出一行、看起來像腳本給的指令（#256）。
+# 用 C 語系逐個位元組看；\xc2\x80–\xc2\x9f 是 U+0080–U+009F，\xe2\x80\xa8 與 \xe2\x80\xa9 是另外兩種換行
+shown() {
+  (
+    LC_ALL=C
+    text="${1//[[:cntrl:]]/ }"
+    text="${text//$'\xc2'[$'\x80'-$'\x9f']/ }"
+    printf '%s' "${text//$'\xe2\x80'[$'\xa8\xa9']/ }"
+  )
+}
+
 CONFIG_FILE="$PROJECT_DIR/.bot-inbox-config.json"
 if [ ! -f "$CONFIG_FILE" ]; then
-  echo "錯誤：$PROJECT_DIR 下找不到 .bot-inbox-config.json"
+  echo "錯誤：$(shown "$PROJECT_DIR") 下找不到 .bot-inbox-config.json"
   echo "請先建立設定檔。範例："
   echo '{'
   echo '  "telegram_group_id": "-XXXXXXXXXX",'
@@ -81,59 +92,91 @@ print_command() {
 TASKS=("$PLIST_NAME")
 NOTES=""
 find_tasks() {
-  local kind name folder
-  while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder; do
+  local kind name folder labels left
+  while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder && IFS= read -r -d '' labels; do
+    left="$(shown "$name") 的 plist"
     case "$kind" in
       own)     TASKS+=("$name") ;;
-      other)   NOTES+="$name 是另一個同名專案（${folder}）的任務，沒有動它"$'\n' ;;
-      renamed) NOTES+="$name 的 plist 裡寫的任務名稱是 ${folder}，和檔名不同，看不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$folder")"$'\n' ;;
-      unknown) NOTES+="$name 的 plist 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
-      gone)    NOTES+="$name 的專案資料夾（${folder}）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除："$'\n'"$(removal "$name")"$'\n' ;;
+      other)   NOTES+="$(shown "$name") 是另一個同名專案（$(shown "$folder")）的任務，沒有動它"$'\n' ;;
+      renamed) NOTES+="$left 裡寫的任務名稱是 $(shown "$folder")，和檔名不同，看不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels" "$folder")"$'\n' ;;
+      unknown) NOTES+="$left 讀不出是哪個專案的背景檢查，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
+      gone)    NOTES+="$(shown "$name") 的專案資料夾（$(shown "$folder")）現在找不到，沒有動它。專案已經搬走或刪除時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n' ;;
     esac
   done < <(python3 -I -X utf8 - "$AGENTS" "$PROJECT_DIR" "$PLIST_NAME" "$OLD_NAME" <<'PY'
 import os
 import plistlib
 import sys
 
-agents, project, name, old = sys.argv[1:]
+agents, project, present, old = sys.argv[1:]
+tasks = {}      # the name of each plist, and what is in it
 for file in sorted(os.listdir(agents)) if os.path.isdir(agents) else []:
-    label, end = os.path.splitext(file)
-    if not label.startswith('com.bot-inbox.') or end != '.plist' or label == name:
-        continue
-    known = ''
-    try:
-        with open(os.path.join(agents, file), 'rb') as plist:
-            task = plistlib.load(plist)
-        known = task['Label']
-        # a task that runs something else, or that launchd knows under another name, is none of ours
-        ours = os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' and known == label
-        folder = task['WorkingDirectory'] if ours else None
-    except Exception:       # whatever is in the file: nobody knows whose it is
-        folder = None
+    name, end = os.path.splitext(file)
+    if end == '.plist':
+        try:
+            with open(os.path.join(agents, file), 'rb') as plist:
+                tasks[name] = plistlib.load(plist)
+        except Exception:       # whatever is in the file: nobody knows whose it is
+            tasks[name] = None
+
+
+def label_of(name):
+    """The label in a plist when launchctl can take it. launchd knows a task by its label, not by the name of the plist."""
+    label = tasks[name].get('Label') if isinstance(tasks[name], dict) else None
     # not an empty label: "launchctl bootout gui/501/" ends the whole login session
-    if isinstance(known, str) and known not in ('', label) and set(known).isdisjoint('/\0'):
-        kind, folder = 'renamed', known
-    elif not isinstance(folder, str) or not os.path.isabs(folder):
+    return label if isinstance(label, str) and label and set(label).isdisjoint('/\0') else None
+
+
+def is_of_another(label, name):
+    """Whether the task with this label belongs to a plist other than the one with this name, or to the present task."""
+    file = os.path.join(agents, f'{label}.plist')
+    # a disk that ignores the letter case finds the plist itself
+    has_the_name = os.path.exists(file) and not os.path.samefile(file, os.path.join(agents, f'{name}.plist'))
+    return label == present or has_the_name or any(label_of(other) == label for other in tasks if other != name)
+
+
+for name, task in tasks.items():
+    if not name.startswith('com.bot-inbox.') or name == present:
+        continue
+    label = label_of(name)
+    try:
+        # a task that runs something else is none of ours
+        ours = os.path.basename(task['ProgramArguments'][0]) == 'inbox-daemon.sh' and label == name
+        folder = task['WorkingDirectory'] if ours else None
+    except Exception:
+        folder = None
+    # launchd has the task under the name of the file, too, when the label was changed after it took the plist
+    labels = ' '.join(which for which, one in (('file', name), ('label', label)) if one and not is_of_another(one, name))
+    if label not in (None, name):
+        kind, folder = 'renamed', label
+    elif not isinstance(folder, str) or not os.path.isabs(folder) or '\0' in folder:       # NUL ends a text for `read` above
         kind, folder = 'unknown', ''
     elif not os.path.isdir(folder):
         kind = 'gone'
     else:
         kind = 'own' if os.path.samefile(folder, project) else 'other'
-    if kind in ('own', 'gone') or label == old:
-        sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in (kind, label, folder)))
+    if kind in ('own', 'gone') or name == old:
+        sys.stdout.buffer.write(b''.join(os.fsencode(text) + b'\0' for text in (kind, name, folder, labels)))
 PY
   )
   if [ ! -f "$AGENTS/$OLD_NAME.plist" ] && is_loaded "$OLD_NAME"; then
-    NOTES+="launchd 裡有 ${OLD_NAME}，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$OLD_NAME")"$'\n'
+    NOTES+="launchd 裡有 $(shown "$OLD_NAME")，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$OLD_NAME" file)"$'\n'
   fi
 }
 
-# 用名稱指任務，不用 plist：plist 可能讀不出來，或已經不在。$1 是檔名；launchd 用 plist 裡的名稱認任務，和檔名不同時放在 $2。
-# 那個名稱是這個專案現在的任務，或另有自己的 plist 時，只刪這個 plist，不移除別人的任務
+# 用名稱指任務，不用 plist：plist 可能讀不出來，或已經不在。$1 是檔名；launchd 用 plist 裡的名稱認任務，和檔名不同時放在 $3。
+# $2 說哪些名稱的任務是這個 plist 的：file 是檔名，label 是 $3。不在裡面的，是這個專案現在的任務，或另一個 plist 的任務，
+# 所以只刪這個 plist，不移除別人的任務
 removal() {
-  local label="${2:-$1}"
-  if [ "$label" = "$1" ] || { [ "$label" != "$PLIST_NAME" ] && [ ! -f "$AGENTS/$label.plist" ]; }; then
+  local label="${3:-$1}" by_file=""
+  # plist 裡的名稱是載入之後才改的時候，launchd 裡還是檔名那一個（#256）
+  if [[ " $2 " == *" file "* ]] && { [ "$label" = "$1" ] || is_loaded "$1"; }; then
+    by_file=1
+  fi
+  if [ "$label" != "$1" ] && [[ " $2 " == *" label "* ]] && { [ -z "$by_file" ] || is_loaded "$label"; }; then
     printf '    %s\n' "$(print_command launchctl bootout "gui/$(id -u)/$label")"
+  fi
+  if [ -n "$by_file" ]; then
+    printf '    %s\n' "$(print_command launchctl bootout "gui/$(id -u)/$1")"
   fi
   if [ -f "$AGENTS/$1.plist" ]; then
     printf '    %s\n' "$(print_command rm "$AGENTS/$1.plist")"
@@ -152,12 +195,12 @@ unload() {
   launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
   for n in {1..60}; do
     if ! is_loaded "$1"; then
-      echo "已從 launchd 卸載 $1"
+      echo "已從 launchd 卸載 $(shown "$1")"
       return 0
     fi
     sleep 0.5
   done
-  echo "launchd 沒有卸載 $1，它的 plist 沒有刪除。請再試一次，或用這個指令看原因："
+  echo "launchd 沒有卸載 $(shown "$1")，它的 plist 沒有刪除。請再試一次，或用這個指令看原因："
   echo "    $(print_command launchctl bootout "gui/$(id -u)/$1")"
   return 1
 }
@@ -168,7 +211,7 @@ remove_task() {
   fi
   if [ -f "$AGENTS/$1.plist" ]; then
     rm -- "$AGENTS/$1.plist" || return 1
-    echo "已刪除 $AGENTS/$1.plist"
+    echo "已刪除 $(shown "$AGENTS/$1.plist")"
   fi
 }
 
@@ -179,7 +222,7 @@ installed_script() {
 
 install() {
   echo "安裝 bot-inbox 定時任務..."
-  echo "  專案: $PROJECT_DIR"
+  echo "  專案: $(shown "$PROJECT_DIR")"
   echo "  Plist: $PLIST_NAME"
 
   # 確認 daemon 腳本存在且可執行
@@ -200,7 +243,7 @@ install() {
 
   # launchd 打不開 log 時，背景檢查說明原因的那一行會遺失，所以先試著打開（#238）。沒有人讀的 pipe 打開時會一直等，所以不收
   if [ -p "$LOG_FILE" ] || ! (umask 077; : >> "$LOG_FILE") 2>/dev/null; then
-    echo "錯誤：log_file（${LOG_FILE}）不是可以寫入的檔案，或它的資料夾不存在"
+    echo "錯誤：log_file（$(shown "$LOG_FILE")）不是可以寫入的檔案，或它的資料夾不存在"
     exit 1
   fi
 
@@ -255,7 +298,7 @@ PY
   echo ""
   echo "已安裝！每 ${INTERVAL} 秒（$(( INTERVAL / 60 )) 分鐘）檢查一次"
   echo "Plist: $PLIST_PATH"
-  echo "Log:   $LOG_FILE"
+  echo "Log:   $(shown "$LOG_FILE")"
   echo ""
   echo "管理指令："
   echo "  狀態：  $(print_command "$INSTALL_SCRIPT" "$PROJECT_DIR" status)"
@@ -269,7 +312,7 @@ PY
 
 uninstall() {
   echo "移除 bot-inbox 定時任務..."
-  echo "  專案: $PROJECT_DIR"
+  echo "  專案: $(shown "$PROJECT_DIR")"
 
   local name removed="" failed=""
   for name in "${TASKS[@]}"; do
@@ -291,7 +334,7 @@ uninstall() {
 
 status() {
   echo "=== Bot Inbox Daemon 狀態 ==="
-  echo "專案: $PROJECT_DIR"
+  echo "專案: $(shown "$PROJECT_DIR")"
   echo ""
 
   # launchd 狀態
@@ -312,7 +355,7 @@ status() {
   for name in "${TASKS[@]}"; do
     if [ -f "$AGENTS/$name.plist" ]; then
       plist=1
-      echo "Plist:   $AGENTS/$name.plist"
+      echo "Plist:   $(shown "$AGENTS/$name.plist")"
       if [ "$name" != "$PLIST_NAME" ]; then
         echo "         這是較早的版本取的名稱，請重新執行 install 換成新的"
       elif [ "$(installed_script)" != "$DAEMON_SCRIPT" ]; then
