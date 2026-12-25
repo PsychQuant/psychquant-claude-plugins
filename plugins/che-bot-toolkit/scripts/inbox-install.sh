@@ -95,14 +95,15 @@ find_tasks() {
   local kind name folder labels left kept complete=""
   while IFS= read -r -d '' kind && IFS= read -r -d '' name && IFS= read -r -d '' folder && IFS= read -r -d '' labels; do
     left="$(shown "$name") 的 plist"
-    # 不是這個 plist 的任務，指令就不碰它，也說出來：只刪 plist 時，那個任務還會在
+    # plist 寫的那個任務不是它的時候，指令不移除那個任務；launchd 裡有的話就說出來，因為刪了 plist 它還在
     kept=""
-    case "$kind $labels" in
-      renamed*label*) ;;
-      renamed*)       kept="（launchd 裡叫 $(shown "$folder") 的任務屬於別的 plist 或這個專案，指令不移除它）" ;;
-      *file*)         ;;
-      *)              kept="（launchd 裡叫這個名稱的任務屬於別的 plist，指令不移除它）" ;;
+    case "$kind" in
+      renamed)        [[ " $labels " == *" label "* ]] || kept="$folder" ;;
+      unknown | gone) [[ " $labels " == *" file "* ]] || kept="$name" ;;
     esac
+    if [ -n "$kept" ]; then
+      is_loaded "$kept" && kept="（launchd 裡叫 $(shown "$kept") 的任務屬於別的 plist 或這個專案，指令不移除它）" || kept=""
+    fi
     case "$kind" in
       own)     TASKS+=("$name") ;;
       other)   NOTES+="$(shown "$name") 是另一個同名專案（$(shown "$folder")）的任務，沒有動它"$'\n' ;;
@@ -113,7 +114,7 @@ find_tasks() {
         if ! is_loaded "$name"; then
           :
         elif [ -n "$folder" ]; then
-          NOTES+="launchd 裡的 $(shown "$name") 是 $(shown "$folder").plist 設定的，沒有動它"$'\n'
+          NOTES+="launchd 裡有 $(shown "$name")，它的 plist 已經不在，但 $(shown "$folder").plist 也寫這個名稱，任務可能是它的，所以沒有動它"$'\n'
         else
           NOTES+="launchd 裡有 $(shown "$name")，但它的 plist 已經不在，看不出是哪個專案的，沒有動它。確定不需要時，用下面的指令移除："$'\n'"$(removal "$name" "$labels")"$'\n'
         fi ;;
@@ -193,7 +194,7 @@ say('end', '', '', '')
 PY
   )
   if [ -z "$complete" ]; then
-    echo "錯誤：讀不完 $(shown "$AGENTS") 裡的任務，所以沒有繼續。請再試一次"
+    echo "錯誤：讀不完 $(shown "$AGENTS") 裡的 plist，所以沒有繼續。原因是 Python 印出的那一行"
     exit 1
   fi
 }

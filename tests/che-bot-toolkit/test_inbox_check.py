@@ -703,7 +703,7 @@ has() {{                                 # launchd tells names apart that are on
 case "$1" in
     bootstrap) [ ! -e "{self.root}/launchd refuses" ] && ! has && cp "$3" "{self.loaded}/$name" ;;
     bootout) [ ! -e "{self.root}/launchd keeps" ] && has && rm "{self.loaded}/$name" ;;
-    list) [ $# = 2 ] && has ;;
+    list) [ $# = 2 ] && has && echo '"OnDemand" = true;' ;;
 esac""")
         self.config(telegram_group_id=-5, github_repo='o/r')
         self.tool('claude', """echo '{"status": "no_actionable_messages"}'""")
@@ -825,7 +825,7 @@ esac""")
                     self.tool('pasted', command)
                     said = self.run_script(self.tools / 'pasted')
                     self.assertEqual(self.tasks()[1], {self.label} if there else set())
-                    self.assertTrue(command != state or 'launchd: 已安裝' in said)
+                    self.assertTrue(command != state or 'launchd: 已安裝' in said and '"OnDemand" = true;' in said)
                 self.assertTrue((self.project / '.bot-inbox-offset').exists())
                 self.assertFalse(self.plist.exists())
 
@@ -1006,12 +1006,28 @@ esac""")
                 self.follow(said)
                 self.assertEqual(self.tasks(), (others | {self.label},) * 2)
                 self.install(str(self.project), 'uninstall')
+        name = self.old_task(self.project, Label=self.label)            # launchd has none of the two
+        (self.loaded / name).unlink()
+        self.assertNotIn('指令不移除它', self.install(str(self.project), 'status', LC_ALL=LATIN))
         name = self.old_task(self.project, Label='my.inbox')            # and somebody loaded the plist again
         (self.loaded / 'my.inbox').touch()
         said = self.install(str(self.project), 'status', LC_ALL=LATIN)
         self.assertEqual(self.printed(said), [self.bootout('my.inbox'), self.bootout(name), self.rm(name)])
         self.follow(said)
         self.assertEqual(self.tasks(), (others,) * 2)
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / a plist that cannot be read, and another with its name
+    def test_a_plist_that_cannot_be_read_and_another_with_its_name(self):
+        name = self.old_task(self.project)
+        (self.agents / f'{name}.plist').write_bytes(b'<plist><string>a & b</string>')
+        mine = self.agents / 'my.plist'
+        mine.write_bytes(plistlib.dumps({'Label': name, 'ProgramArguments': ['/bin/my backup']}))
+        for there in (True, False):
+            with self.subTest(there=there):
+                said = self.install(str(self.project), 'status', LC_ALL=LATIN)
+                self.assertEqual(self.printed(said), [self.rm(name)])
+                self.assertEqual(f'launchd 裡叫 {name} 的任務' in said and '指令不移除它' in said, there, said)
+                (self.loaded / name).unlink(missing_ok=True)
 
     # spectra-scenario: bot-inbox-background-check / A task has an old name / a copy of the plist
     def test_a_copy_of_the_plist(self):
@@ -1042,7 +1058,7 @@ esac""")
                 for what, own in (('status', set()), ('install', {self.label}), ('uninstall', set())):      # now the plist is gone
                     said = self.install(str(self.project), what, LC_ALL=LATIN)
                     self.assertEqual(self.printed(said), [])
-                    self.assertIn(f'launchd 裡的 {name} 是 {there}.plist 設定的，沒有動它', said)
+                    self.assertIn(f'launchd 裡有 {name}，它的 plist 已經不在，但 {there}.plist 也寫這個名稱', said)
                     self.assertEqual(self.tasks(), ({there} | own, {name, there} | own))
                 for file in (plist, self.loaded / there):
                     file.unlink()
@@ -1073,8 +1089,8 @@ esac""")
         name = self.old_task(self.project)
         os.mkfifo(self.agents / 'my.pipe.plist')                        # nobody writes into it
         self.assertIn('launchd: 已安裝', self.install(str(self.project), 'status'))
-        self.tool('python3', """case "$*" in *" - "*/LaunchAgents\ *) exit 1 ;; esac
-exec /usr/bin/python3 "$@\"""")
+        self.tool('python3', r'''case "$*" in *" - "*/LaunchAgents\ *) exit 1 ;; esac
+exec /usr/bin/python3 "$@"''')
         for what in ('status', 'install', 'uninstall'):
             said = self.install(str(self.project), what, code=1)
             self.assertIn('讀不完', said)
