@@ -37,7 +37,8 @@
 /plugin marketplace add PsychQuant/psychquant-claude-plugins
 
 # 安裝 Plugin
-/plugin install che-things-mcp@psychquant-claude-plugins
+/plugin install che-things-mcp@PsychQuant/psychquant-claude-plugins
+/plugin install che-ical-mcp@PsychQuant/psychquant-claude-plugins
 ```
 
 ## 遷移公告（2026-07）
@@ -70,8 +71,10 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 | Plugin | 說明 | MCP Tools |
 |--------|------|-----------|
 | **che-things-mcp** | Things 3 任務管理 | 47 |
+| **che-ical-mcp** | macOS 行事曆 & 提醒事項 | 20 |
 | **che-duckdb-mcp** | DuckDB 資料庫操作 | 14 |
 | **r-shiny-debugger** | R Shiny App 功能測試 | - |
+| **ai-docs-guide** | Claude Code + OpenAI 文檔查詢助手 | - |
 | **postgresql-guide** | PostgreSQL 文檔查詢助手 | - |
 | **che-dropbox-ignore** | Dropbox 同步排除管理 | - |
 | **claude-switch** | Claude Code 模型切換 | - |
@@ -105,6 +108,30 @@ Things 3 任務管理，提供完整的 GTD 工作流程支援。
 | Tags | 標籤管理（支援階層） |
 | Batch Ops | 批次建立、完成、刪除、移動、更新 |
 | Checklist | 子項目清單管理 |
+
+---
+
+### che-ical-mcp
+
+macOS 原生行事曆與提醒事項整合，使用 EventKit 框架。
+
+**需求**: [CheICalMCP](https://github.com/kiki830621/che-ical-mcp/releases) binary
+
+```bash
+# 快速指令
+/today                           # 今日行程
+/week                            # 本週總覽
+/quick-event Meeting at 2pm      # 快速建立事件
+/remind Call mom tomorrow        # 快速建立提醒
+```
+
+| 功能分類 | 說明 |
+|----------|------|
+| Calendars | 列出、建立、刪除行事曆 |
+| Events | 事件 CRUD、搜尋、衝突檢查 |
+| Reminders | 提醒事項 CRUD |
+| Batch Ops | 批次建立、移動、刪除事件 |
+| Utilities | 重複事件偵測、事件複製 |
 
 ---
 
@@ -166,6 +193,16 @@ skill 名不變，只有 plugin 前綴改變。
 ```
 
 ---
+
+### ai-docs-guide
+
+Claude Code + OpenAI 文檔查詢助手。整合兩個 Auto-triggered Skills，自動根據問題類型 WebFetch 對應官方文檔。
+
+**包含 Skills**:
+- `claude-code-guide` — Claude Code CLI / API / SDK 文檔
+- `openai-docs-guide` — OpenAI API / SDK / Models 文檔
+
+**特點**: 繞過 OpenAI Docs MCP 壞掉的 `fetch_openai_doc` tool，直接 WebFetch 官方文檔 URL。
 
 ## Moved plugins
 
