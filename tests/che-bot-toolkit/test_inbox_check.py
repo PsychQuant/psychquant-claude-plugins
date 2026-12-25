@@ -773,6 +773,7 @@ esac""")
                     Path(place).parent.mkdir(parents=True, exist_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
                     self.assertIn(f'Log:   {place}\n', self.install(LC_ALL=locale))
+                    self.assertTrue(self.plist.read_bytes().startswith(b'bplist00'))      # XML cannot hold every name
                     loaded = plistlib.loads((self.loaded / self.label).read_bytes())
                     self.assertEqual(loaded, plistlib.loads(self.plist.read_bytes()))
                     environment = loaded.pop('EnvironmentVariables')
