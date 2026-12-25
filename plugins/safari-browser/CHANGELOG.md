@@ -9,6 +9,12 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ## [Unreleased]
 
+## [2.14.1] - 2026-12-25
+
+### Fixed
+
+- `safari-plaud-upload` no longer says that it starts a Plaud transcription. Its description now ends with "Upload only: it does not start transcription.", the skill says that it stops after the upload and names what the user still has to press, and its Verification expects Ready to generate and tells Claude to report "uploaded", not "transcribing" or "transcribed" unless the page shows that status. The example in `CONTRIBUTING-PLAYBOOKS.md` shows the new description. The steps and the commands that the skill runs are unchanged (#132).
+
 ## [2.14.0] - 2026-12-25
 
 ### Added
