@@ -1,0 +1,43 @@
+name: Check a Claude Code marketplace
+description: >-
+  Checks that every plugin of the marketplace in this repository can be installed: the format, the version numbers,
+  the folders and repositories that the entries name, and the names that were removed or changed.
+inputs:
+  folder:
+    description: The folder that contains .claude-plugin/marketplace.json
+    default: .
+  known:
+    description: >-
+      Problems that are known and do not fail the check, one per line, each a part of the message. A line that no longer
+      matches a problem fails the check, so that the list stays true.
+    default: ''
+  claude-version:
+    description: The version of Claude Code whose rules apply
+    default: latest
+runs:
+  using: composite
+  steps:
+    - name: Install Claude Code
+      shell: bash
+      env:
+        CLAUDE_VERSION: ${{ inputs.claude-version }}
+      run: npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+    - name: Check the marketplace
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        FOLDER: ${{ inputs.folder }}
+        KNOWN: ${{ inputs.known }}
+        # The commit before this one: the base of a pull request, or what a push replaced. Empty in other runs.
+        BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: |
+        if [[ "$BASE" =~ ^0*$ ]]; then
+          BASE=
+          echo "::notice::There is no earlier commit to compare with: plugins that were removed or renamed are not checked."
+        # Fetch only a commit that is missing: --depth would cut the history of a full clone.
+        elif ! git -C "$FOLDER" cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             ! git -C "$FOLDER" fetch --quiet --no-tags --depth=1 origin "$BASE"; then
+          echo "::warning::The commit before this one, $BASE, cannot be fetched: plugins that were removed or renamed are not checked."
+          BASE=
+        fi
+        python3 "$ACTION_PATH/check_marketplace.py" "$FOLDER" --base "$BASE" --known "$KNOWN"

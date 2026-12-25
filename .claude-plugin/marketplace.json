@@ -9,16 +9,6 @@
   "homepage": "https://github.com/PsychQuant/psychquant-claude-plugins",
   "plugins": [
     {
-      "name": "che-latex-mcp",
-      "version": "0.7.1",
-      "description": "讓 AI 完全清楚 LaTeX 修正的結果 — 改一行 source 立刻知道 PDF 第幾頁變了、變成什麼樣、有沒有副作用、有沒有新 bug、PDF review 紅圈對到哪個 source。通用 LaTeX 工具,任何專案可用。20 tools + 6 skills。v0.7.0 新增 typesetting-rules：跨專案、跨媒材（LaTeX／Word）的中文排版規則。",
-      "author": {
-        "name": "Che Cheng"
-      },
-      "source": "./plugins/che-latex-mcp",
-      "category": "productivity"
-    },
-    {
       "name": "che-apple-notes-mcp",
       "version": "0.6.0",
       "description": "Apple Notes MCP server — 21 tools. SQLite 快讀（<10ms）+ AppleScript 寫入（CloudKit-safe），FDA fallback。Folders/notes CRUD、search、batch、undo/redo，雙軌 body（plaintext 或 HTML）。",
@@ -69,13 +59,13 @@
       "category": "development"
     },
     {
-      "name": "claude-switch",
-      "version": "1.0.0",
+      "name": "account-switch",
+      "version": "2.0.0",
       "description": "Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題",
       "author": {
         "name": "Che Cheng"
       },
-      "source": "./plugins/claude-switch",
+      "source": "./plugins/account-switch",
       "category": "productivity"
     },
     {
@@ -230,11 +220,39 @@
     }
   ],
   "renames": {
+    "claude-switch": "account-switch",
     "akashic-mcp": null,
     "math-tools": null,
     "che-telegram-mcp": null,
     "che-archive-lines": null,
     "progress-bar": null,
-    "che-vpn": null
+    "che-vpn": null,
+    "ai-docs-guide": null,
+    "archive-mail": null,
+    "changelog-tools": null,
+    "che-apple-mail-mcp": null,
+    "che-axiom-systems": null,
+    "che-creative-suite": null,
+    "che-ical-mcp": null,
+    "che-latex-mcp": null,
+    "che-pixel-mcp": null,
+    "che-svg-mcp": null,
+    "che-transport-mcp": null,
+    "che-word-mcp": null,
+    "claude-config-guide": null,
+    "claude-hot-limit": null,
+    "cli-tools": null,
+    "codex-batch": null,
+    "doc-tools": null,
+    "docflow": null,
+    "issue-driven-dev": null,
+    "lean-prover": null,
+    "macdoc": null,
+    "mcp-debug": null,
+    "mcp-diagnose": null,
+    "mcp-tools": null,
+    "parallel-ai-agents": null,
+    "perspective-writer": null,
+    "plugin-tools": null
   }
 }

@@ -4,7 +4,7 @@ argument-hint:
 allowed-tools: Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(wc:*), Read
 ---
 
-# Claude Switch - 列出帳號
+# Account Switch - 列出帳號
 
 顯示所有可用的 Claude Code 帳號。
 
@@ -44,7 +44,7 @@ for dir in "$HOME"/.claude-*; do
         if [ -L "$dir/ide" ]; then
             echo "     IDE: ✅ symlink 已設定"
         else
-            echo "     IDE: ⚠️  symlink 未設定（執行 /claude-switch:setup $ACCOUNT_NAME）"
+            echo "     IDE: ⚠️  symlink 未設定（執行 /account-switch:setup $ACCOUNT_NAME）"
         fi
 
         echo "     路徑: $dir"
@@ -60,6 +60,6 @@ TOTAL=$(ls -d "$HOME"/.claude-* 2>/dev/null | wc -l | tr -d ' ')
 echo "------------------------"
 echo "總計: $((TOTAL + 1)) 個帳號（含預設）"
 echo ""
-echo "💡 切換帳號: /claude-switch:switch <account-name>"
-echo "💡 新增帳號: /claude-switch:setup <account-name>"
+echo "💡 切換帳號: /account-switch:switch <account-name>"
+echo "💡 新增帳號: /account-switch:setup <account-name>"
 ```

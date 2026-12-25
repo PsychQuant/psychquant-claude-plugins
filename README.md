@@ -2,6 +2,8 @@
 
 個人 Claude Code Plugin Marketplace，專注於學術研究與生產力工具。
 
+**要找 plugin 時，先看 [所有 marketplace 的總目錄](MARKETPLACES.md)**：它列出這裡與其他公開 marketplace 目前收錄的每一個 plugin，以及安裝時要用的名稱。
+
 > ## 📦 IDD has moved
 >
 > **`issue-driven-dev` 從本 marketplace 搬到 [`PsychQuant/issue-driven-development`](https://github.com/PsychQuant/issue-driven-development) 自立門戶（自 2026-05-02）。**
@@ -64,6 +66,8 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 
 ## Plugins
 
+這裡只挑幾個說明。完整的清單在 [總目錄](MARKETPLACES.md)。
+
 | Plugin | 說明 | MCP Tools |
 |--------|------|-----------|
 | **che-things-mcp** | Things 3 任務管理 | 47 |
@@ -73,7 +77,7 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 | **ai-docs-guide** | Claude Code + OpenAI 文檔查詢助手 | - |
 | **postgresql-guide** | PostgreSQL 文檔查詢助手 | - |
 | **che-dropbox-ignore** | Dropbox 同步排除管理 | - |
-| **claude-switch** | Claude Code 模型切換 | - |
+| **account-switch** | Claude Code 多帳號切換（原名 `claude-switch`） | - |
 | **che-bot-toolkit** | Bot 開發工具集 | - |
 | **che-xcode-mcp** | Xcode / App Store Connect | 80+ |
 
@@ -205,6 +209,7 @@ Claude Code + OpenAI 文檔查詢助手。整合兩個 Auto-triggered Skills，�
 | Plugin | New home |
 |--------|----------|
 | `perspective-writer` | Standalone marketplace [PsychQuant/perspective-writer](https://github.com/PsychQuant/perspective-writer)（2026-07-18 抽出，#116）。安裝：`claude plugin marketplace add PsychQuant/perspective-writer` + `claude plugin install perspective-writer@perspective-writer` |
+| `che-latex-mcp` | [PsychQuant/macdoc marketplace](https://github.com/PsychQuant/macdoc)（2026-12 移出，PsychQuant/macdoc#258）。既有安裝者依序執行：`claude plugin uninstall che-latex-mcp@psychquant-claude-plugins`、`claude plugin install che-latex-mcp@macdoc`。還沒加過這個 marketplace 時，先執行 `claude plugin marketplace add PsychQuant/macdoc` |
 
 ## License
 
