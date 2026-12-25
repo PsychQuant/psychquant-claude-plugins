@@ -96,7 +96,7 @@ claude plugin install che-word-mcp@macdoc
 | `che-things-mcp@psychquant-claude-plugins` | Things 3 任務管理 MCP Server - 47 個工具支援完整 GTD 工作流程 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-duckdb-mcp@psychquant-claude-plugins` | Swift-native DuckDB MCP + guidance Skill — dual-source docs (llms.txt + full) with TF-IDF… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `postgresql-guide@psychquant-claude-plugins` | Auto-triggered Skill for querying PostgreSQL official documentation | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
-| `claude-switch@psychquant-claude-plugins` | Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
+| `account-switch@psychquant-claude-plugins` | Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-xcode-mcp@psychquant-claude-plugins` | App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-dropbox-ignore@psychquant-claude-plugins` | Dropbox 同步排除管理 — 自動對 .git、build artifacts 等設定 com.dropbox.ignored xattr | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-bot-toolkit@psychquant-claude-plugins` | Bot 開發工具集 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
