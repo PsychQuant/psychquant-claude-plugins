@@ -74,7 +74,7 @@ Plugin 的 source 放哪，依「有無獨立 source repo」分流：
 | **che-duckdb-mcp** | DuckDB 資料庫操作 | 14 |
 | **r-shiny-debugger** | R Shiny App 功能測試 | - |
 | **postgresql-guide** | PostgreSQL 文檔查詢助手 | - |
-| **che-dropbox-ignore** | 列出 Dropbox 資料夾裡的 build 產物，只對使用者同意的停止同步 | - |
+| **che-dropbox-ignore** | 列出開發工具在 Dropbox 資料夾裡產生的東西，只對使用者同意的停止同步（雲端那一份會被刪掉） | - |
 | **account-switch** | Claude Code 多帳號切換（原名 `claude-switch`） | - |
 | **che-bot-toolkit** | Bot 開發工具集 | - |
 | **che-xcode-mcp** | Xcode / App Store Connect | 80+ |

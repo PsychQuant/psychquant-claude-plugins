@@ -1,8 +1,12 @@
-// dropbox-ignore — list build output in a Dropbox folder, and mark the paths that the user chose so that Dropbox no
-// longer syncs them.
+// dropbox-ignore — list folders and files that development tools make in a Dropbox folder, and mark the paths that the
+// user chose so that Dropbox no longer syncs them.
 //
 // A marked path stays on this Mac, and Dropbox deletes it from its server and from the other devices. So only `mark`
 // sets an attribute, and only on the paths in its arguments. Build with build.sh, never by hand.
+//
+// Other people choose names in a shared folder, and each line of the output can end up in a shell. Swift takes `'` and a
+// combining character after it for one Character that is not `'`, and the same for `/`. So nothing here compares or
+// splits a path by Character: use the functions under "Paths".
 
 import Darwin
 
@@ -35,13 +39,32 @@ let filesBesideBuild = ["package.json", "CMakeLists.txt"]
 
 enum Kind { case madeAgain, onlyCopy(String) }
 
-/// The kind of a path that is no link, or nil when it is not one to list.
-func kind(of path: String, isFolder: Bool) -> Kind? {
+/// The kind of a full path that has no link in it, or nil when it is not one to list. A path inside one that can be the
+/// only copy is part of that copy.
+func kind(of path: String) -> Kind? {
+    guard let own = kindByName(path) else { return nil }
+    if case .madeAgain = own, let outer = folders(above: path).first(where: isOnlyCopy) {
+        return .onlyCopy("is inside \(quoted(outer)), which can be the only copy")
+    }
+    return own
+}
+
+func isOnlyCopy(_ path: String) -> Bool {
+    if case .onlyCopy = kindByName(path) { return true }
+    return false
+}
+
+func kindByName(_ path: String) -> Kind? {
     let name = lastPart(path)
-    guard isFolder else { return madeAgainFiles.contains(where: name.hasSuffix) ? .madeAgain : nil }
+    guard let info = status(path) else { return nil }
+    if info.st_mode & S_IFMT == S_IFREG {
+        // a hard link gives the same file another name, and a mark is on the file
+        return info.st_nlink == 1 && madeAgainFiles.contains(where: { ends(name, with: $0) }) ? .madeAgain : nil
+    }
+    guard info.st_mode & S_IFMT == S_IFDIR else { return nil }
     if madeAgain.contains(name) { return .madeAgain }
     if let reason = onlyCopy[name] { return .onlyCopy(reason) }
-    if let found = onlyCopyEndings.first(where: { name.hasSuffix($0.ending) }) { return .onlyCopy(found.reason) }
+    if let found = onlyCopyEndings.first(where: { ends(name, with: $0.ending) }) { return .onlyCopy(found.reason) }
     if name == "build", filesBesideBuild.contains(where: { access(parent(path) + "/" + $0, F_OK) == 0 }) {
         return .onlyCopy("can be a folder of yours with this name")
     }
@@ -50,8 +73,13 @@ func kind(of path: String, isFolder: Bool) -> Kind? {
 
 // MARK: - Paths
 
-func lastPart(_ path: String) -> String { String(path[path.index(after: path.lastIndex(of: "/")!)...]) }
-func parent(_ path: String) -> String { String(path[..<path.lastIndex(of: "/")!]) }
+let slash = UInt8(ascii: "/")
+func ends(_ text: String, with end: String) -> Bool { text.utf8.suffix(end.utf8.count).elementsEqual(end.utf8) }
+func isBelow(_ path: String, _ folder: String) -> Bool { path.utf8.starts(with: folder.utf8) && path.utf8.dropFirst(folder.utf8.count).first == slash }
+func isSame(_ one: String, _ other: String) -> Bool { one.utf8.elementsEqual(other.utf8) }
+/// Of a full path other than "/".
+func lastPart(_ path: String) -> String { String(decoding: path.utf8[path.utf8.index(after: path.utf8.lastIndex(of: slash)!)...], as: UTF8.self) }
+func parent(_ path: String) -> String { String(decoding: path.utf8[..<path.utf8.lastIndex(of: slash)!], as: UTF8.self) }
 
 /// The full path without any link in it, or nil when there is no such path.
 func real(_ path: String) -> String? {
@@ -60,34 +88,39 @@ func real(_ path: String) -> String? {
     return String(cString: found)
 }
 
-/// The kind of file at the path itself, not at what a link names: S_IFDIR, S_IFLNK, …
-func fileType(_ path: String) -> mode_t? {
+/// Of the path itself, not of what a link names.
+func status(_ path: String) -> stat? {
     var info = stat()
-    return lstat(path, &info) == 0 ? info.st_mode & S_IFMT : nil
+    return lstat(path, &info) == 0 ? info : nil
 }
 
 /// The path as a shell reads it, on one line.
 func quoted(_ path: String) -> String {
-    let changesTheLine = path.unicodeScalars.contains {
-        [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory)
-    }
-    guard changesTheLine else { return "'" + path.split(separator: "'", omittingEmptySubsequences: false).joined(separator: #"'\''"#) + "'" }
-    let text = path.unicodeScalars.map { scalar -> String in
-        switch scalar.properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator:
-            return String(scalar).utf8.map { "\\" + String(UInt16($0) + 0o1000, radix: 8).dropFirst() }.joined()
-        default: return scalar == "'" || scalar == "\\" ? "\\\(scalar)" : String(scalar)
-        }
-    }
-    return "$'" + text.joined() + "'"
+    let scalars = path.unicodeScalars
+    guard scalars.contains(where: isInvisible) else { return "'" + scalars.map { $0 == "'" ? #"'\''"# : String($0) }.joined() + "'" }
+    return "$'" + scalars.map { scalar in
+        isInvisible(scalar) || scalar == "'" || scalar == "\\" || scalar == "!"
+            ? String(scalar).utf8.map { "\\" + String(UInt16($0) + 0o1000, radix: 8).dropFirst() }.joined() : String(scalar)
+    }.joined() + "'"
+}
+
+/// Changes the line, or how a person sees it.
+func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
+    [.control, .format, .lineSeparator, .paragraphSeparator].contains(scalar.properties.generalCategory)
 }
 
 let home = getenv("HOME").map { String(cString: $0) } ?? ""
-let cloudStorage = real(home + "/Library/CloudStorage")
+/// Where Dropbox runs on File Provider: this folder, and the place that a link with the name of Dropbox in it leads to.
+let fileProviderFolders = [home + "/Library/CloudStorage", home + "/Library/CloudStorage/Dropbox"].compactMap(real)
 let dropboxFolders = [home + "/Library/CloudStorage/Dropbox", home + "/Dropbox"].compactMap(real)
 
-func isBelow(_ path: String, _ folder: String) -> Bool { path.hasPrefix(folder + "/") }
-func isInDropbox(_ path: String) -> Bool { dropboxFolders.contains { path == $0 || isBelow(path, $0) } }
+func isDropboxFolder(_ path: String) -> Bool { dropboxFolders.contains { isSame(path, $0) } }
+func isInDropbox(_ path: String) -> Bool { dropboxFolders.contains { isBelow(path, $0) } }
+
+/// The folders that the path is in, below the Dropbox folder, the nearest first.
+func folders(above path: String) -> [String] {
+    Array(sequence(first: parent(path)) { parent($0) }.prefix { isInDropbox($0) })
+}
 
 // MARK: - The mark
 
@@ -98,7 +131,7 @@ let fileProviderMark = "com.apple.fileprovider.ignore#P"
 
 /// The attribute for the place where the path is. The path has no link in it.
 func markName(for path: String) -> String {
-    cloudStorage.map { isBelow(path, $0) } == true ? fileProviderMark : plainMark
+    fileProviderFolders.contains { isBelow(path, $0) } ? fileProviderMark : plainMark
 }
 
 func marks(on path: String) -> [String] {
@@ -128,25 +161,31 @@ struct Listing {
     var again: [String] = [], only: [String] = [], marked: [String] = [], unread: [String] = []
     var oldMarkOnFileProvider = false
 
+    /// Puts the path in its group. False when it is not one to list.
+    mutating func add(_ path: String, onlyMarked: Bool = false) -> Bool {
+        let kind = kind(of: path), found = kind == nil && !onlyMarked ? [] : marks(on: path)
+        if !found.isEmpty {
+            marked.append(quoted(path) + "  # " + found.joined(separator: ", "))
+            if found == [plainMark], markName(for: path) == fileProviderMark { oldMarkOnFileProvider = true }
+            return true
+        }
+        guard let kind, !onlyMarked else { return false }
+        if case .onlyCopy(let reason) = kind { only.append(quoted(path) + "  # " + reason) } else { again.append(quoted(path)) }
+        return true
+    }
+
     mutating func look(in folder: String) {
         guard let names = entries(of: folder) else { unread.append(quoted(folder)); return }
+        var isComplete = true
         for name in names {
             let path = folder + "/" + name
-            guard let type = fileType(path), type == S_IFDIR || type == S_IFREG else { continue }
-            guard let kind = kind(of: path, isFolder: type == S_IFDIR) else {
-                if type == S_IFDIR { look(in: path) }
+            guard let info = status(path) else {
+                if errno != ENOENT { isComplete = false }       // ENOENT: it was deleted meanwhile
                 continue
             }
-            let found = marks(on: path)
-            if !found.isEmpty {
-                marked.append(quoted(path) + "  # " + found.joined(separator: ", "))
-                if found == [plainMark], markName(for: path) == fileProviderMark { oldMarkOnFileProvider = true }
-            } else if case .onlyCopy(let reason) = kind {
-                only.append(quoted(path) + "  # " + reason)
-            } else {
-                again.append(quoted(path))
-            }
+            if !add(path), info.st_mode & S_IFMT == S_IFDIR { look(in: path) }
         }
+        if !isComplete { unread.append(quoted(folder)) }
     }
 
     /// The names in a folder, in order, or nil when it cannot be read to the end.
@@ -167,17 +206,21 @@ struct Listing {
 }
 
 func preview(_ argument: String) -> Int32 {
-    guard let folder = real(argument), fileType(folder) == S_IFDIR else {
+    guard let folder = real(argument), let info = status(folder), info.st_mode & S_IFMT == S_IFDIR else {
         complain("\(quoted(argument)) is not a folder")
         return 1
     }
-    guard isInDropbox(folder) else {
+    guard isInDropbox(folder) || isDropboxFolder(folder) else {
         complain("\(quoted(argument)) is not in ~/Library/CloudStorage/Dropbox or ~/Dropbox")
         return 1
     }
     var listing = Listing()
+    if isInDropbox(folder) {
+        for outer in folders(above: folder) { _ = listing.add(outer, onlyMarked: true) }
+        _ = listing.add(folder)
+    }
     listing.look(in: folder)
-    say("Nothing was changed. This is a list of build output in \(quoted(folder)).\n\n\(effect)")
+    say("Nothing was changed. This is a list of folders and files that development tools make, in \(quoted(folder)).\n\n\(effect)")
     group("Usually made again by a tool", listing.again)
     group("Might be the only copy; not selected, name each one that you want", listing.only)
     group("Already marked", listing.marked)
@@ -188,10 +231,10 @@ func preview(_ argument: String) -> Int32 {
             """)
     }
     group("Could not read", listing.unread)
-    if listing.again.isEmpty && listing.only.isEmpty && listing.marked.isEmpty { say("\nNo build output was found.") }
+    if listing.again.isEmpty && listing.only.isEmpty && listing.marked.isEmpty { say("\nNothing of this kind was found.") }
     say("""
 
-        To undo a mark, remove the attribute that the path has. Then Dropbox syncs the copy on this Mac again:
+        To undo a mark, remove the attribute that the path has. The help page says that Dropbox then syncs it again:
           \(undoCommand(plainMark, "<path>"))
           \(undoCommand(fileProviderMark, "<path>"))
         """)
@@ -202,13 +245,11 @@ func preview(_ argument: String) -> Int32 {
 
 /// Why the path must not be marked, or nil.
 func objection(to argument: String, onlyCopyAgreed: Bool) -> String? {
-    guard let type = argument.isEmpty ? nil : fileType(argument) else { return "does not exist" }
-    guard type == S_IFDIR || type == S_IFREG else { return "is a link or a special file" }
     guard let path = real(argument) else { return "does not exist" }
+    // A path that goes through a link can lead to another place than the one that the user saw.
+    guard isSame(path, argument) else { return "is not a full path without links. Write it as the preview does" }
     guard isInDropbox(path) else { return "is not in ~/Library/CloudStorage/Dropbox or ~/Dropbox" }
-    guard !dropboxFolders.contains(path), let kind = kind(of: path, isFolder: type == S_IFDIR) else {
-        return "is not one of the names that the preview lists"
-    }
+    guard let kind = kind(of: path) else { return "is not one of the paths that the preview lists" }
     if case .onlyCopy(let reason) = kind, !onlyCopyAgreed {
         return "\(reason), so it needs --only-copy-ok, after the user agreed to this path"
     }
@@ -225,7 +266,7 @@ func mark(_ arguments: [String], onlyCopyAgreed: Bool) -> Int32 {
         return 1
     }
     var done: [String] = [], before: [String] = [], undo: [String] = [], failed = false
-    for path in arguments.compactMap(real) {
+    for path in arguments {
         // XATTR_CREATE: a value that is there stays as it is
         if setxattr(path, markName(for: path), "1", 1, 0, XATTR_NOFOLLOW | XATTR_CREATE) == 0 {
             done.append(quoted(path))
@@ -247,7 +288,7 @@ func mark(_ arguments: [String], onlyCopyAgreed: Bool) -> Int32 {
 // MARK: - Start
 
 let usage = """
-    usage: dropbox-ignore [preview [<folder>]]            list build output in a Dropbox folder; changes nothing
+    usage: dropbox-ignore [preview [<folder>]]            list what development tools make in a Dropbox folder; changes nothing
            dropbox-ignore mark [--only-copy-ok] <path>…   mark these paths, after the user agreed to each of them
            dropbox-ignore version
     """

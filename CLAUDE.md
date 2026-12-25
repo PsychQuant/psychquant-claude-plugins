@@ -50,7 +50,7 @@ psychquant-claude-plugins/
 
 ### che-dropbox-ignore (v3.0.0)
 
-**用途**: 列出 Dropbox 資料夾裡的 build 產物，只對使用者同意的路徑設定標記，讓 Dropbox 停止同步
+**用途**: 列出開發工具在 Dropbox 資料夾裡產生的東西，只對使用者同意的路徑設定標記，讓 Dropbox 停止同步並刪掉雲端那一份
 
 **背景**:
 - Dropbox 的說明寫，標記之後本機的那一份留著，雲端與其他裝置上的會刪掉。所以沒有 hook，也不會自己標記（#264）

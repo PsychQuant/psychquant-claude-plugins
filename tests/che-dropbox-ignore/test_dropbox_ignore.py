@@ -8,6 +8,7 @@ import ctypes
 import hashlib
 import json
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -115,8 +116,9 @@ class DropboxIgnore(unittest.TestCase):
                      'node_modules/a/node_modules', '.git/target')
         (self.project / 'web/package.json').touch()
         (self.project / 'c/CMakeLists.txt').touch()
-        for name in ('a.profraw', 'sub.profdata', 'b.txt', 'src/target'):
+        for name in ('a.profraw', 'sub.profdata', 'b.txt', 'src/target', 'x.profraw.bak', 'thesis.docx'):
             (self.project / name).touch()
+        os.link(self.project / 'thesis.docx', self.project / 'thesis.profraw')          # a mark would be on both names
         self.folders('links')
         (self.project / 'links/node_modules').symlink_to(self.project / 'src')
         (self.project / 'links/x.profraw').symlink_to(self.project / 'b.txt')
@@ -140,24 +142,68 @@ class DropboxIgnore(unittest.TestCase):
         self.assertEqual(groups['marked'], {str(a): OLD, str(b): NEW})
         self.assertEqual((list(groups['again']), groups['only']), ([str(c)], {}))
 
+    # spectra-scenario: dropbox-ignore / A project has paths of both kinds / the folder itself
+    def test_the_folder_itself_and_those_around_it(self):
+        inner, plain = self.folders('dist/a/node_modules', 'node_modules')
+        dist = self.project / 'dist'
+        for folder, group in ((plain, 'again'), (dist, 'only')):
+            self.assertIn(str(folder), self.listed(self.run_program('preview', folder).stdout)[group])
+        groups = self.listed(self.run_program('preview', dist / 'a').stdout)
+        self.assertEqual((groups['again'], list(groups['only'])), ({}, [str(inner)]))       # inside one that can be the only copy
+        self.assertEqual((self.run_program('mark', inner).returncode, marks(inner)), (1, {}))
+        set_mark(dist)
+        for folder in (dist, dist / 'a', inner):
+            self.assertEqual(list(self.listed(self.run_program('preview', folder).stdout)['marked']), [str(dist)])
+
     # spectra-scenario: dropbox-ignore / A project has paths of both kinds / names that a shell changes
     def test_a_listed_path_is_one_word_for_a_shell(self):
         made = self.folders(*(f'{name}/node_modules' for name in (
-            'a b', "it's", '$(touch x)', '`id`', 'line\nbreak', 'tab\there', 'esc\x1b[31m', 'c1\u009b', "\\'\n", '中文', '-n')))
+            'a b', "it's", '$(touch x)', '`id`', 'line\nbreak', 'tab\there', 'esc\x1b[31m', 'c1\u009b', "\\'\n", '中文', '-n', '!!',
+            # one Character for Swift, but two for a shell
+            "q'\ufe0f;touch RAN;'", "q'\u0301;touch RAN;: '", "q'\U0001f3fd$(touch RAN)'", 'x\u0d4e', "\u0d4e'; touch RAN; '")))
+        self.check_names(made)
+
+    # spectra-scenario: dropbox-ignore / A project has paths of both kinds / random names
+    def test_random_names(self):
+        seed = 264
+        pick = random.Random(seed)
+        parts = ("'", '"', '\\', '$', '(', ')', '`', ';', ' ', '\n', '\t', '\r', '\x1b', '\x7f', '\u0085', '\u2028', '\u0301', '\ufe0f',
+                 '\u0d4e', '\U0001f3fd', '\u200d', '\u202e', '-', '~', '!', '#', '*', '&', '|', '>', 'a', 'n', '0', '王', 'touch RAN')
+        made = self.folders(*(f'{number}{"".join(pick.choices(parts, k=pick.randint(1, 12)))}/node_modules' for number in range(300)))
+        with self.subTest(seed=seed):
+            self.check_names(made)
+
+    def check_names(self, made):
+        """The preview and the commands to undo a mark name exactly these paths, for each shell."""
         result = self.run_program('preview')
-        self.assertEqual(sorted(self.listed(result.stdout)['again']), sorted(map(str, made)))
-        self.assertNotRegex(result.stdout.replace('\n', ''), '[\x00-\x1f\x7f-\x9f]')
-        self.assertEqual(self.run_program('mark', *self.listed(result.stdout)['again']).returncode, 0)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("  '") or line.startswith("  $'")]
+        undo = self.run_program('mark', *map(str, made)).stdout.partition('To undo')[2].splitlines()[1:]
         self.assertEqual([marks(path) for path in made], [{OLD: b'1'}] * len(made))
+        self.assertNotRegex(''.join(lines + undo), '[\x00-\x1f\x7f-\x9f\u2028\u2029\u202e\u200d]')
+        for shell in ('/bin/zsh', '/bin/bash', '/bin/sh'):
+            self.assertEqual(sorted(words(' '.join(lines), shell)), sorted(map(str, made)))
+            self.assertEqual(sorted(words(' '.join(undo), shell)), sorted([*map(str, made), *['xattr', '-d', OLD] * len(made)]))
+        self.assertEqual([path for path in self.home.rglob('RAN')] + [path for path in Path('.').glob('RAN')], [])
 
     # spectra-scenario: dropbox-ignore / A project has paths of both kinds / a folder that cannot be read
     def test_a_folder_that_cannot_be_read_is_named(self):
-        closed, open_one = self.folders('closed', 'open/node_modules')
-        closed.chmod(0)
-        self.addCleanup(closed.chmod, 0o700)
+        closed, no_entry, open_one = self.folders('closed', 'no entry', 'open/node_modules')
+        self.folders('no entry/node_modules')
+        for folder, mode in ((closed, 0), (no_entry, 0o600)):
+            folder.chmod(mode)
+            self.addCleanup(folder.chmod, 0o700)
         result = self.run_program('preview')
         groups = self.listed(result.stdout)
-        self.assertEqual((result.returncode, list(groups['unread']), list(groups['again'])), (1, [str(closed)], [str(open_one)]))
+        self.assertEqual((result.returncode, list(groups['unread'])), (1, [str(closed), str(no_entry)]))
+        self.assertEqual(list(groups['again']), [str(open_one)])
+
+    # spectra-scenario: dropbox-ignore / A project has paths of both kinds / a path that is too long
+    def test_a_path_that_is_too_long_is_named(self):
+        subprocess.run(['/bin/bash', '-c', 'for n in {1..6}; do mkdir "$1" && cd "$1" || exit; done; mkdir node_modules', 'bash', 'd' * 200],
+                       cwd=self.project, check=True)
+        self.addCleanup(subprocess.run, ['/bin/rm', '-r', str(self.project / ('d' * 200))])
+        result = self.run_program('preview')
+        self.assertEqual((result.returncode, len(self.listed(result.stdout)['unread'])), (1, 1))
 
     # spectra-scenario: dropbox-ignore / The folder is not in Dropbox / outside
     def test_a_folder_outside_is_refused(self):
@@ -175,7 +221,7 @@ class DropboxIgnore(unittest.TestCase):
     def test_only_the_path_in_the_argument_is_marked(self):
         a, b = self.folders('a/node_modules', 'b/node_modules')
         before = self.snapshot()
-        result = self.run_program('mark', 'a/node_modules')
+        result = self.run_program('mark', a)
         self.assertEqual((result.returncode, result.stderr, marks(a)), (0, '', {OLD: b'1'}))
         after = self.snapshot()
         self.assertEqual({path for path in before if before[path] != after[path]}, {a})
@@ -194,21 +240,28 @@ class DropboxIgnore(unittest.TestCase):
     # spectra-scenario: dropbox-ignore / One of the paths must not be marked / paths that fail
     def test_one_path_that_fails_stops_all(self):
         good = self.folders('good/node_modules')
-        self.folders('.git', 'dist', 'App.xcodeproj', 'src', 'build', 'real/node_modules')
+        self.folders('.git/a/node_modules', 'dist', 'App.xcodeproj', 'src', 'build', 'real/node_modules')
         self.folders('other/node_modules', base=self.home)
         (self.project / 'text.txt').touch()
         (self.project / 'x.profraw').symlink_to(self.project / 'text.txt')
         self.folders('l')
         (self.project / 'l/node_modules').symlink_to(self.project / 'real/node_modules')
         (self.project / 'out').symlink_to(self.home / 'other')
+        (self.dropbox / 'in').symlink_to(self.project)
+        os.link(self.project / 'text.txt', self.project / 'hard.profraw')
+        project, dropbox, home = str(self.project), str(self.dropbox), str(self.home)
+        bad = [f'{project}/{name}' for name in ('.git', 'dist', 'App.xcodeproj', 'src', 'build', 'text.txt', 'x.profraw', 'hard.profraw',
+                                                'l/node_modules', 'l/node_modules/', 'l/node_modules/.', 'out/node_modules', 'no/node_modules',
+                                                'real/node_modules/', 'real//node_modules', 'l/../real/node_modules', '.git/a/node_modules')]
+        bad += ['real/node_modules', dropbox, f'{home}/other/node_modules', f'{dropbox}/in/real/node_modules', '']
         before = self.snapshot()
-        for bad in ('.git', 'dist', 'App.xcodeproj', 'src', 'build', 'text.txt', 'x.profraw', '../../Dropbox', '../../other/node_modules',
-                    'l/node_modules', 'out/node_modules', 'no/node_modules', ''):
-            for args in ((good, bad), (bad, good)):
+        self.assertEqual(self.run_program('mark', good, *bad).stderr.count('\n'), len(bad) + 1)       # each one that fails
+        for one in bad:
+            for args in ((good, one), (one, good)):
                 with self.subTest(args=args):
                     result = self.run_program('mark', *args)
                     self.assertEqual((result.returncode, result.stdout), (1, ''))
-                    self.assertIn(bad, result.stderr)
+                    self.assertIn(f"'{one}'", result.stderr)
                     self.assertNotIn(str(good), result.stderr)
                     self.assertEqual(self.snapshot(), before)
 
@@ -240,13 +293,24 @@ class DropboxIgnore(unittest.TestCase):
         self.assertEqual((marks(plain), marks(provider)), ({OLD: b'1'}, {NEW: b'1'}))
         self.dropbox.rename(self.home / 'before')
         self.dropbox.symlink_to(cloud)
-        linked = self.folders('b/node_modules', base=self.dropbox)
-        result = self.run_program('mark', linked, cwd=self.home)
+        self.folders('b/node_modules', base=self.dropbox)
+        linked = cloud / 'b/node_modules'
+        self.assertIn(f"  '{linked}'\n", self.run_program('preview', self.dropbox, cwd='/').stdout)
+        result = self.run_program('mark', linked, cwd='/')
         self.assertEqual((result.returncode, marks(linked)), (0, {NEW: b'1'}))
         self.assertIn(f"xattr -d '{NEW}' ", result.stdout)
         self.assertIn('not tested', result.stdout)
-        listed = self.listed(self.run_program('preview', self.dropbox, cwd=self.home).stdout)
+        listed = self.listed(self.run_program('preview', self.dropbox, cwd='/').stdout)
         self.assertEqual(sorted(listed['marked']), [str(cloud / 'a/node_modules'), str(cloud / 'b/node_modules')])
+        cloud.rename(self.home / 'disk')                                # the folder is on another disk
+        cloud.symlink_to(self.home / 'disk')
+        moved = self.folders('c/node_modules', base=self.home / 'disk')
+        self.assertEqual((self.run_program('mark', moved, cwd='/').returncode, marks(moved)), (0, {NEW: b'1'}))
+        cloud.unlink()
+        self.dropbox.unlink()
+        personal = self.folders('Library/CloudStorage/Dropbox-Personal/node_modules', base=self.home)
+        self.dropbox.symlink_to(personal.parent)
+        self.assertEqual((self.run_program('mark', personal, cwd='/').returncode, marks(personal)), (0, {NEW: b'1'}))
 
     # spectra-scenario: dropbox-ignore / Dropbox is in one of its two places / an old mark on File Provider
     def test_an_old_mark_on_file_provider(self):

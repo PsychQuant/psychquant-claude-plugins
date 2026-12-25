@@ -81,7 +81,7 @@
     {
       "name": "che-dropbox-ignore",
       "version": "3.0.0",
-      "description": "列出 Dropbox 資料夾裡的 build 產物，只對你同意的路徑停止同步；不會自己執行",
+      "description": "列出開發工具在 Dropbox 資料夾裡產生的東西（node_modules、.git 等），只對你同意的路徑停止同步，Dropbox 會刪掉雲端那一份；不會自己執行",
       "author": {
         "name": "Che Cheng"
       },
