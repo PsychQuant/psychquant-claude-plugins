@@ -782,6 +782,28 @@ esac""")
                         'WorkingDirectory': str(self.project), 'StandardOutPath': place, 'StandardErrorPath': place,
                         'RunAtLoad': False, 'Nice': 10})
 
+    # spectra-scenario: bot-inbox-background-check / A person installs the background check / names that XML cannot hold
+    def test_names_that_xml_cannot_hold(self):
+        for odd in ('a\rb', 'a\r\nb', 'a\x1b\x01\x7fb'):                # read back as a line break, or refused
+            with self.subTest(odd=odd):
+                tools = self.root / odd
+                tools.mkdir()
+                claude = next(self.root.glob('*/claude')).rename(tools / 'claude')
+                path = f'{self.tools}:{claude.parent}:/usr/bin:/bin:/usr/sbin:/sbin'
+                self.project = self.project.rename(self.root / f'{odd}1')
+                self.label = self.label_of(self.project)
+                self.config(telegram_group_id=-5, github_repo='o/r', log_file=f'{odd}.log')
+                self.install(PATH=path)
+                task = plistlib.loads((self.loaded / self.label).read_bytes())
+                self.assertEqual((task['WorkingDirectory'], task['StandardOutPath'], task['StandardErrorPath']),
+                                 (str(self.project), *[f'{self.project}/{odd}.log'] * 2))
+                self.assertTrue(task['EnvironmentVariables']['PATH'].startswith(f'{tools}:/'), task)
+                said = self.install(str(self.project), 'status', PATH=path)
+                self.assertIn('launchd: 已安裝', said)
+                self.assertNotIn('重新執行 install', said)
+                self.install(str(self.project), 'uninstall', PATH=path)
+                self.assertEqual(self.tasks(), (set(), set()))
+
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / no place for the log
     def test_no_place_for_the_log(self):
         (self.project / 'logs').mkdir()
@@ -1120,16 +1142,15 @@ exec /usr/bin/python3 "$@"''')
         self.old_task(self.project, name, Label=fake)
         (self.loaded / name).unlink()
         check(self.project, [self.bootout(fake), self.rm(name), *removal], f'任務名稱是 {spaces}，')
-        own = fake.replace('\r', '').replace('\x1b', '')
-        project = self.root / f'{own}3'
+        project = self.root / f'{fake}3'
         shutil.copytree(self.project, project)
-        (project / '.bot-inbox-config.json').write_text(json.dumps({'telegram_group_id': -5, 'github_repo': 'o/r', 'log_file': f'{own}.log'}))
+        (project / '.bot-inbox-config.json').write_text(json.dumps({'telegram_group_id': -5, 'github_repo': 'o/r', 'log_file': f'{fake}.log'}))
         check(project, removal)
         self.old_task(project)
         self.install(str(project), 'install')
         (project / '.bot-inbox-config.json').unlink()
         self.assertNotIn('\n    touch', self.install(str(project), 'status', code=1))
-        (project / '.bot-inbox-config.json').write_text(json.dumps({'telegram_group_id': -5, 'github_repo': 'o/r', 'log_file': f'{own}/x.log'}))
+        (project / '.bot-inbox-config.json').write_text(json.dumps({'telegram_group_id': -5, 'github_repo': 'o/r', 'log_file': f'{fake}/x.log'}))
         said = self.install(str(project), 'install', code=1)            # there is no such folder for the log
         self.assertTrue('log_file（/' in said and '\n    touch' not in said, said)
 

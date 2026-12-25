@@ -289,7 +289,7 @@ install() {
     unload "$PLIST_NAME" || exit 1
   fi
 
-  # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）
+  # 產生 plist：路徑與檔名只當作文字，由 plistlib 跳脫（#219）。用二進位格式：XML 會把名稱裡的 CR 讀成 LF，也放不下其他控制字元（#252）
   mkdir -p "$(dirname "$PLIST_PATH")"
   # 專案路徑只放在 WorkingDirectory：同一台 Mac 的其他帳號列得出程式的參數。「.」就是那個資料夾；
   # 沒有參數時，腳本會先看環境變數 CLAUDE_PROJECT_DIR（#245）
@@ -308,7 +308,7 @@ task = plistlib.dumps({
     'EnvironmentVariables': {'PATH': f'{claude}:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin', 'HOME': home},
     'RunAtLoad': False,
     'Nice': 10,
-}, sort_keys=False)
+}, fmt=plistlib.FMT_BINARY, sort_keys=False)
 with open(path, 'wb') as file:
     file.write(task)
 PY
