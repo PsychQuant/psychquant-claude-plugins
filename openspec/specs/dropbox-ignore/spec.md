@@ -95,7 +95,7 @@ The preview SHALL say that nothing was changed, that Dropbox deletes the copy on
 
 ##### Example: marked folders with other names
 
-- **GIVEN** a project folder `p` and the Dropbox folder, both with a mark, also when `~/Dropbox` is a link to the folder in `CloudStorage`
+- **GIVEN** a project folder `p` and the Dropbox folder, both with a mark, also when `~/Dropbox` is a link to the folder in `CloudStorage`, and when the place in `CloudStorage` is a link to `p`
 - **WHEN** the preview gets the Dropbox folder, `p`, or a folder in `p`
 - **THEN** each of the two that is the given folder or around it is among the marked ones, once
 
@@ -160,7 +160,7 @@ After it, `mark` SHALL print the paths that it marked and how to undo that.
 ---
 ### Requirement: The attribute is the one of the help page
 
-Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, and below the folder that a link `~/Library/CloudStorage/Dropbox` leads to, `mark` SHALL set `com.apple.fileprovider.ignore#P`, and in another Dropbox folder `com.dropbox.ignored`. A link from `~/Dropbox` to the folder in `CloudStorage` counts as the latter's place. To undo a mark, the program and the command SHALL name both attributes, as the help page does for File Provider. When a path in `CloudStorage` has only `com.dropbox.ignored`, the preview SHALL say that it is not known whether that has an effect.
+Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, and below the folder that a link `~/Library/CloudStorage/Dropbox` leads to, `mark` SHALL set `com.apple.fileprovider.ignore#P`, and in another Dropbox folder `com.dropbox.ignored`. A link from `~/Dropbox` to the folder in `CloudStorage` counts as the latter's place. To undo a mark, the program and the command SHALL name both attributes, as the help page does for File Provider. When a path in `CloudStorage`, or the Dropbox folder that a link there leads to, has only `com.dropbox.ignored`, the preview SHALL say that it is not known whether that has an effect.
 
 #### Scenario: Dropbox is in one of its two places
 
@@ -175,9 +175,9 @@ Below `~/Library/CloudStorage`, where Dropbox runs on File Provider, and below t
 
 ##### Example: an old mark on File Provider
 
-- **GIVEN** a `node_modules` in `Library/CloudStorage/Dropbox` with `com.dropbox.ignored`
-- **WHEN** the preview runs, and then `mark` gets it
-- **THEN** the preview says that it is not known whether this mark has an effect, and afterwards it has both attributes
+- **GIVEN** a `node_modules` in `Library/CloudStorage/Dropbox` with `com.dropbox.ignored`, or a folder elsewhere with it to which `Library/CloudStorage/Dropbox` is a link
+- **WHEN** the preview runs, and then `mark` gets the `node_modules`
+- **THEN** the preview says that it is not known whether this mark has an effect, and afterwards the `node_modules` has both attributes
 
 ---
 ### Requirement: The command asks before it marks
