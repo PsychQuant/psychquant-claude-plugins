@@ -27,8 +27,11 @@ Each `SKILL.md` begins with exactly these three YAML keys:
 name: safari-plaud-upload
 description: Upload audio files to Plaud via Safari. Use when the user asks to upload recordings to Plaud, add tracks to a Plaud folder, or transcribe audio with Plaud in Safari.
 allowed-tools:
-  - Bash(safari-browser:*)
-  - Bash(safari-browser *)
+  - Bash(safari-browser get *)
+  - Bash(safari-browser snapshot *)
+  - Bash(safari-browser click *)
+  - Bash(safari-browser upload *)
+  - Bash(safari-browser wait *)
 ---
 ```
 
@@ -36,7 +39,7 @@ Rules:
 
 - `name` MUST equal the enclosing directory name.
 - `description` MUST NOT exceed 200 characters, MUST mention "Safari", and MAY include an action clause followed by trigger phrases (e.g., "Upload audio files to Plaud via Safari. Use when ..."). Without the "Safari" keyword, Claude may auto-surface the playbook when the user is actually using a Chrome-based tool.
-- `allowed-tools` MUST include at minimum `Bash(safari-browser:*)` and `Bash(safari-browser *)`. Additional entries (for example, `Bash(curl:*)` or `Bash(jq:*)`) are permitted when the playbook needs them.
+- `allowed-tools` MUST have one `Bash(safari-browser <subcommand> *)` entry for each subcommand that the playbook uses, and no other `Bash` entry. Leave out the subcommands that can write a file or change more than the page (`js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon`, `mcp`): the user is asked before each of these runs. Every entry must be in the list of `tests/repo/test_allowed_tools.py`.
 
 ## SKILL.md body — six ordered sections
 
@@ -79,7 +82,7 @@ Before opening a PR that adds a playbook, verify each item:
 - [ ] Directory name matches `safari-<site>-<action>` exactly.
 - [ ] `name` in frontmatter matches directory name.
 - [ ] `description` is ≤200 characters and mentions "Safari" (single or multiple clauses both fine).
-- [ ] `allowed-tools` includes both `Bash(safari-browser:*)` and `Bash(safari-browser *)`.
+- [ ] `allowed-tools` has one entry for each `safari-browser` subcommand, and `python3 tests/repo/test_allowed_tools.py` passes.
 - [ ] Body contains the six headings in the specified order.
 - [ ] Every section is non-empty.
 - [ ] `Preconditions` lists every assumed state, not just "user is logged in".

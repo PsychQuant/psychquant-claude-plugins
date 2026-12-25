@@ -2,11 +2,11 @@
 # Version-aware auto-download wrapper for ChePixelMCP.
 #
 # Design:
-# - Reads desired version from plugin.json (plugin's intended binary version)
+# - DESIRED_VERSION below names the release of the binary; plugin.json has the version of the plugin
 # - Compares against ~/bin/.ChePixelMCP.version sidecar
-# - Re-downloads when plugin has been updated but binary is stale
-# - Atomic file swap (.tmp + mv) so partial downloads never break things
-# - Falls back to releases/latest if plugin.json unreadable or pinned tag missing
+# - Re-downloads when the two differ
+# - Downloads to a new file, checks its SHA-256 and renames it, so a failed download never breaks things
+# - Falls back to releases/latest if that release is missing
 
 set -u
 
@@ -19,18 +19,119 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 # Locate plugin root via wrapper's own path (more reliable than $CLAUDE_PLUGIN_ROOT
 # which isn't guaranteed in MCP spawn env). Wrapper lives at PLUGIN_ROOT/bin/*.sh.
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 
-# Read desired version from plugin.json (empty string on any failure → fallback to "latest").
-DESIRED_VERSION=""
-if [[ -f "$PLUGIN_JSON" ]]; then
-    DESIRED_VERSION=$(grep -oE '"version":[[:space:]]*"[^"]+"' "$PLUGIN_JSON" 2>/dev/null \
-        | head -1 | cut -d'"' -f4 || true)
-fi
+# The release of the binary to install. The plugin has a version number of its own (#176).
+DESIRED_VERSION="0.1.0"
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""
 [[ -f "$VERSION_FILE" ]] && INSTALLED_VERSION=$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)
+
+# --- Install from a GitHub release ---
+# Plugins are installed one by one and cannot share a file: keep the functions down to the end marker identical in all
+# wrappers (tests/binary-install checks it). They do not use api.github.com: its limit for callers without a login, 60
+# requests an hour, is shared by everyone behind one address (#170).
+
+# Prints the version of the latest release of repository $1, or nothing.
+latest_version() {
+    # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+    curl -sIL --max-time 10 "https://github.com/$1/releases/latest" 2>/dev/null |
+        sed -nE 's|^[Ll]ocation: https://github\.com/[^/]+/[^/]+/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1
+}
+
+# Prints the SHA-256 published for asset $2 of release v$3 of repository $1, or nothing.
+published_sha256() {
+    local base="https://github.com/$1/releases" sum
+    sum=$(curl -sL --max-time 10 "$base/download/v$3/$2.sha256" 2>/dev/null | grep -oE '^[0-9a-f]{64}' | head -1)
+    [[ -n "$sum" ]] || sum=$(curl -sL --max-time 10 "$base/expanded_assets/v$3" 2>/dev/null |
+        awk -v asset="/releases/download/v$3/$2\"" '
+            index($0, "/releases/download/") { found = index($0, asset) }
+            found && match($0, /sha256:[0-9a-f]+/) { print substr($0, RSTART + 7, RLENGTH - 7); exit }' |
+        grep -xE '[0-9a-f]{64}')
+    echo "$sum"
+}
+
+# Downloads $1 to $2. Otherwise it sets INSTALL_ERROR and returns 2 when the server has no such file, else 1.
+download() {
+    local out status
+    # ~/.curlrc stays in use, because it can hold a proxy. Its "no-clobber" would write beside an existing file, its
+    # "remote-time" would make the file look old, and with its "fail" or "fail-with-body" curl ends with 22 after a 404,
+    # but prints the status all the same.
+    rm -f "$2"
+    out=$(curl -sSL --no-remote-time --connect-timeout 10 --max-time 300 -w '\n%{http_code}' -o "$2" "$1" 2>&1)
+    status=$?
+    if [[ $status -ne 0 && $status -ne 22 ]]; then
+        status=$(sed -n '/^curl: (/{p;q;}' <<< "$out")      # "verbose" prints other lines before the error
+        INSTALL_ERROR="the download failed: ${status:-${out%%$'\n'*}}"
+        return 1
+    fi
+    status="${out##*$'\n'}"
+    case "$status" in
+        200) return 0 ;;
+        404) INSTALL_ERROR="the release has no such file (HTTP 404): $1"; return 2 ;;
+        403|429) INSTALL_ERROR="GitHub refused the request (HTTP $status), as it does after too many requests from one network; try again later" ;;
+        *) INSTALL_ERROR="GitHub answered HTTP $status for $1" ;;
+    esac
+    return 1
+}
+
+# Succeeds when file $1 begins like a program: a Mach-O file, for several processors or for one, or a script.
+is_program() {
+    case "$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d '[:space:]')" in
+        cafebabe|cffaedfe|2321*) return 0 ;;
+    esac
+    return 1
+}
+
+# Installs asset $2 of repository $1 at $3, from release v$4 or, when v$4 does not have the file, from the latest one.
+# $3 is replaced by a rename, only once the new file is complete and checked: writing into it would make macOS kill
+# every server started from it while an older one runs (#171).
+# Sets INSTALLED_FROM. On failure it returns 1, INSTALL_ERROR says why, and $3 is as it was.
+install_release() {
+    local base="https://github.com/$1/releases" version="$4" url tmp result=2 sum got
+    INSTALLED_FROM="" INSTALL_ERROR=""
+    # left behind by a wrapper that was killed during a download; the slash makes find enter a symbolic link
+    find "$(dirname "$3")/" -maxdepth 1 -name "$2.download.*" -mmin +60 -delete 2>/dev/null
+    if ! tmp=$(mktemp "$3.download.XXXXXX" 2>&1); then
+        INSTALL_ERROR="$tmp"
+        return 1
+    fi
+    if [[ -n "$version" ]]; then
+        download "$base/download/v$version/$2" "$tmp"; result=$?
+        INSTALLED_FROM="v$version"
+    fi
+    if [[ $result -eq 2 ]]; then
+        version=$(latest_version "$1")
+        url="$base/latest/download/$2"
+        [[ -z "$version" ]] || url="$base/download/v$version/$2"
+        download "$url" "$tmp"; result=$?
+        INSTALLED_FROM="the latest release${version:+, v$version}${4:+ (v$4 does not have the file)}"
+    fi
+    # A network that answers every request with a page of its own hides the checksum as well (#179)
+    if [[ $result -eq 0 ]] && ! is_program "$tmp"; then
+        INSTALL_ERROR="the download is not a program: the login or filter page of a network can come in its place"
+        result=1
+    fi
+    if [[ $result -eq 0 ]]; then
+        sum=""
+        [[ -z "$version" ]] || sum=$(published_sha256 "$1" "$2" "$version")
+        if [[ -z "$sum" ]]; then
+            INSTALLED_FROM="$INSTALLED_FROM, not checked: its published SHA-256 could not be read"
+        elif ! got=$(shasum -a 256 2>/dev/null < "$tmp"); then
+            INSTALL_ERROR="the SHA-256 of the download could not be computed with shasum"
+            result=1
+        elif [[ "${got%% *}" != "$sum" ]]; then
+            INSTALL_ERROR="the download does not match its published SHA-256 (expected $sum, got ${got%% *})"
+            result=1
+        fi
+    fi
+    if [[ $result -eq 0 ]] && ! got=$( { chmod 755 "$tmp" && mv -f "$tmp" "$3"; } 2>&1 ); then
+        INSTALL_ERROR="$got"
+        result=1
+    fi
+    [[ $result -eq 0 ]] || { rm -f "$tmp"; return 1; }
+}
+# --- End of: install from a GitHub release ---
 
 # Decide whether to download.
 NEED_DOWNLOAD=false
@@ -39,49 +140,28 @@ if [[ ! -x "$BINARY" ]]; then
     NEED_DOWNLOAD=true
     REASON="binary not installed"
 elif [[ -n "$DESIRED_VERSION" ]] && [[ "$INSTALLED_VERSION" != "$DESIRED_VERSION" ]]; then
-    NEED_DOWNLOAD=true
-    REASON="plugin wants v${DESIRED_VERSION}, installed is v${INSTALLED_VERSION:-unknown}"
+    # Claude Code marks the directory of a plugin version that an update or a rollback has replaced. A session from
+    # before keeps running this wrapper from there: the binary belongs to the version that is installed now (#181).
+    if [[ -e "$PLUGIN_ROOT/.orphaned_at" ]]; then
+        echo "$BINARY_NAME: this session runs a copy of the plugin that is no longer the installed one — starting the binary as it is (v${INSTALLED_VERSION:-unknown}, this session's plugin wants v$DESIRED_VERSION)" >&2
+    else
+        NEED_DOWNLOAD=true
+        REASON="plugin wants v${DESIRED_VERSION}, installed is v${INSTALLED_VERSION:-unknown}"
+    fi
 fi
 
 if $NEED_DOWNLOAD; then
     echo "$BINARY_NAME: $REASON — downloading from $REPO..." >&2
     mkdir -p "$INSTALL_DIR"
-
-    # Try pinned tag first, then fall back to latest release.
-    URL=""
-    for API_URL in \
-        "${DESIRED_VERSION:+https://api.github.com/repos/$REPO/releases/tags/v$DESIRED_VERSION}" \
-        "https://api.github.com/repos/$REPO/releases/latest"
-    do
-        [[ -z "$API_URL" ]] && continue
-        URL=$(curl -sL --max-time 30 "$API_URL" 2>/dev/null \
-            | grep '"browser_download_url"' | grep "/$BINARY_NAME\"" | head -1 \
-            | sed 's/.*"\(https[^"]*\)".*/\1/')
-        [[ -n "$URL" ]] && break
-    done
-
-    if [[ -z "$URL" ]]; then
-        if [[ -x "$BINARY" ]]; then
-            echo "$BINARY_NAME: WARNING — no download URL found, keeping existing binary" >&2
-        else
-            echo "$BINARY_NAME: ERROR — no download URL found at $REPO. Install manually: https://github.com/$REPO/releases" >&2
-            exit 1
-        fi
+    if install_release "$REPO" "$BINARY_NAME" "$BINARY" "$DESIRED_VERSION"; then
+        echo "${DESIRED_VERSION:-unknown}" > "$VERSION_FILE"
+        echo "$BINARY_NAME: installed $INSTALLED_FROM" >&2
+    elif [[ -x "$BINARY" ]]; then
+        echo "$BINARY_NAME: WARNING — $INSTALL_ERROR. Keeping the existing binary" >&2
     else
-        if curl -sL --max-time 300 "$URL" -o "${BINARY}.tmp" 2>/dev/null; then
-            chmod +x "${BINARY}.tmp"
-            mv "${BINARY}.tmp" "$BINARY"
-            echo "${DESIRED_VERSION:-unknown}" > "$VERSION_FILE"
-            echo "$BINARY_NAME: installed v${DESIRED_VERSION:-latest}" >&2
-        else
-            rm -f "${BINARY}.tmp" 2>/dev/null
-            if [[ -x "$BINARY" ]]; then
-                echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
-            else
-                echo "$BINARY_NAME: ERROR — download failed" >&2
-                exit 1
-            fi
-        fi
+        echo "$BINARY_NAME: ERROR — $INSTALL_ERROR" >&2
+        echo "  Install manually: https://github.com/$REPO/releases" >&2
+        exit 1
     fi
 fi
 

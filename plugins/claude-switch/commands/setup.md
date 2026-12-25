@@ -1,7 +1,7 @@
 ---
 description: 設定新的 Claude Code 帳號（建立目錄、IDE symlink）
 argument-hint: <account-name>
-allowed-tools: Bash(mkdir:*), Bash(ln:*), Bash(ls:*), Bash(echo:*), Bash(cp:*), Read
+allowed-tools: Bash(mkdir:*), Bash(ls:*), Bash(echo:*), Read
 ---
 
 # Claude Switch - 設定新帳號

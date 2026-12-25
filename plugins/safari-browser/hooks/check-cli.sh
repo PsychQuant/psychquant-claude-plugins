@@ -1,11 +1,9 @@
 #!/bin/bash
-# Check if safari-browser CLI is installed, and whether it is older than its source.
+# Check if safari-browser CLI is installed, whether it is older than its source, and whether there is a newer release.
 #
-# che-ical-mcp compares `--version` with the latest GitHub release. safari-browser
-# can't do that: fixes land on main long before a release is cut (the dialog-body fix
-# #127 merged 2026-09-13; the latest release was still v2.6.0 from April), so "the
-# latest release" is the wrong yardstick here. The freshness signal is the source
-# checkout instead. No network, no auto-install over a working binary.
+# Two questions, because neither answers the other. Fixes land on main long before a release is cut, so for someone
+# with a source checkout the checkout is the yardstick. Most users have no checkout; for them it is the latest release,
+# which the hook asks GitHub for once a day at most (#155). The hook only prints: it never installs or replaces anything.
 #
 # A binary built since safari-browser#278 can say what it is: `--version` prints
 # `git describe` of the commit it was built from. When that commit is in the history of
@@ -22,7 +20,11 @@
 
 BINARY_NAME="safari-browser"
 INSTALL_PATH="$HOME/bin/$BINARY_NAME"
-SOURCE_DIR="$HOME/Developer/safari-browser"
+# Where the source checkout is. A settings file does not expand a leading ~ (#167). Any other relative path gets a dot
+# in front, so that ls and git do not take it for an option, and a shell does not expand ~name, or =name in zsh (#205).
+SOURCE_DIR="${SAFARI_BROWSER_SOURCE_DIR:-$HOME/Developer/safari-browser}"
+[[ "$SOURCE_DIR" == "~" || "$SOURCE_DIR" == "~/"* ]] && SOURCE_DIR="$HOME${SOURCE_DIR#"~"}"
+[[ "$SOURCE_DIR" == [/.]* ]] || SOURCE_DIR="./$SOURCE_DIR"
 COMPILED_PATHS=(Sources Package.swift Package.resolved)
 
 # The version probe's temp file and process group, cleaned up however the probe ends.
@@ -37,8 +39,12 @@ probe_cleanup() {
     PROBE_OUT=""
 }
 
+# The latest release that GitHub named last, and as the file's time the last time the hook asked, answer or not.
+RELEASE_CACHE="$HOME/.cache/safari-browser/latest-release"
+MANUAL_INSTALL="https://github.com/PsychQuant/safari-browser#install-a-release-binary-280"
+
 print_install_hint() {
-    echo "   Then, in $SOURCE_DIR:"
+    echo "   Then, in ${1:-$SOURCE_DIR}:"
     echo "     make install                                  # ad-hoc signed"
     echo "     DEVELOPER_ID=<cert-sha1> make install-signed   # Developer ID signed"
     echo "   Use install-signed if you want history / bookmarks / cloud-tabs /"
@@ -135,11 +141,12 @@ report_by_file_times() {
     # Last commit touching what the compiler reads (not docs/openspec/tests).
     src_line=$(git -C "$SOURCE_DIR" log -1 --format='%ct %h %s' -- "${COMPILED_PATHS[@]}" 2>/dev/null)
     src_ts="${src_line%% *}"
-    bin_ts=$(stat -f %m "$INSTALL_PATH" 2>/dev/null)
+    # Not from PATH: GNU coreutils has another -f and another -r (#208)
+    bin_ts=$(/usr/bin/stat -f %m "$INSTALL_PATH" 2>/dev/null)
 
     if [[ "$src_ts" =~ ^[0-9]+$ && "$bin_ts" =~ ^[0-9]+$ && "$src_ts" -gt "$bin_ts" ]]; then
-        bin_date=$(date -r "$bin_ts" '+%Y-%m-%d %H:%M')
-        src_date=$(date -r "$src_ts" '+%Y-%m-%d %H:%M')
+        bin_date=$(/bin/date -r "$bin_ts" '+%Y-%m-%d %H:%M')
+        src_date=$(/bin/date -r "$src_ts" '+%Y-%m-%d %H:%M')
         echo "⬆️  $BINARY_NAME binary is older than its source (binary $bin_date, source $src_date)"
         echo "   Last code change: ${src_line#* }"
         echo "   Fixes merged since the build are not in the installed binary."
@@ -147,13 +154,84 @@ report_by_file_times() {
     fi
 }
 
+# Prints the version of the latest release, or nothing. Not api.github.com: its limit for callers without a login is
+# shared by everyone behind one address (#170). The time is noted before the question, so without a network one session
+# start a day waits for it and not all of them; and when it cannot be noted, the hook does not ask.
+latest_release() {
+    local now asked answer
+    now=$(date +%s)
+    asked=$(/usr/bin/stat -f %m "$RELEASE_CACHE" 2>/dev/null) || asked=0      # the stat of GNU coreutils has another -f
+    if (( now - asked >= 86400 || asked > now )); then
+        mkdir -p "${RELEASE_CACHE%/*}" && touch "$RELEASE_CACHE" || return
+        # -L: a renamed or transferred repository answers with its new name first, and only then with the tag
+        answer=$(curl -sIL --max-time 3 "https://github.com/PsychQuant/safari-browser/releases/latest" |
+            sed -nE 's|^[Ll]ocation: https://github\.com/[^/]+/[^/]+/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$|\1|p' | tail -1)
+        [[ -z "$answer" ]] || echo "$answer" >"$RELEASE_CACHE"
+    fi
+    grep -m 1 -xE '[0-9]{1,9}(\.[0-9]{1,9}){2}' "$RELEASE_CACHE"
+} 2>/dev/null
+
+# Succeeds when version $1 is newer than version $2. For some minutes after a release, releases/latest can still name
+# the one before it (#180).
+is_newer() {
+    [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
+}
+
+# One line when there is a newer release than the installed program. Only a version that starts with a release number can
+# be compared: v2.9.0, or v2.9.0-35-g5951ff4 for a build made after that release.
+report_newer_release() {
+    local installed latest how="install it by hand: $MANUAL_INSTALL"
+    [[ "$VERSION" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$ ]] || return
+    installed="${BASH_REMATCH[1]}"
+    latest=$(latest_release)
+    [[ -n "$latest" ]] && is_newer "$latest" "$installed" || return
+    # self-update came with v2.8.0, and it replaces only a program with the Developer ID signature that the releases have
+    if ! is_newer 2.8.0 "$installed" &&
+        codesign -dvv "$INSTALL_PATH" 2>&1 | grep -q '^Authority=Developer ID Application: .*(6W377FS7BS)$'; then
+        how="run: $BINARY_NAME self-update"
+    fi
+    echo "⬆️  $BINARY_NAME v$latest available (installed $VERSION) — $how"
+}
+
+# git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is
+# a directory to write in. When the hook cannot find out, the answer is no (#203), and WHY_NOT says why.
+WHY_NOT=""
+can_clone_into() {
+    local place="$1" inside detour=""
+    WHY_NOT="something else is in that place, or it cannot be read or written"
+    if [[ -d "$place" ]]; then
+        inside=$(ls -A "$place" 2>/dev/null) || return 1
+        [[ -z "$inside" ]] || return 1
+    fi
+    while [[ ! -e "$place" && ! -L "$place" ]]; do
+        [[ "${place##*/}" != . && "${place##*/}" != .. ]] || detour=yes
+        [[ "$place" == */* ]] || { place=.; break; }
+        place="${place%/*}"
+        place="${place:-/}"
+    done
+    [[ -d "$place" && -w "$place" && -x "$place" ]] || return 1
+    # git refuses new/.. and new/. because it makes new first and then finds them in its way. It can clone into the
+    # others, but new/../browser leaves an empty new behind: the hook asks for a place without the detour (#205, #212).
+    [[ -n "$detour" ]] || return 0
+    WHY_NOT="the path has . or .. after a directory that does not exist"
+    return 1
+}
+
 if [[ ! -x "$INSTALL_PATH" ]]; then
     echo "⚠️  $BINARY_NAME not found at $INSTALL_PATH"
-    if [[ ! -d "$SOURCE_DIR" ]]; then
+    if [[ -e "$SOURCE_DIR/.git" ]]; then
+        print_install_hint
+    elif can_clone_into "$SOURCE_DIR"; then
         echo "   Clone first:"
-        echo "     git clone git@github.com:PsychQuant/safari-browser.git $SOURCE_DIR"
+        # Quoted for a shell, in the C locale because bash 3.2 breaks characters such as 王 in a UTF-8 one
+        echo "     git clone git@github.com:PsychQuant/safari-browser.git $(LC_ALL=C; printf '%q' "$SOURCE_DIR")"
+        print_install_hint
+    else
+        echo "   Found no checkout in $SOURCE_DIR, and this is no place to clone into: $WHY_NOT."
+        echo "   Choose another or an empty directory, set SAFARI_BROWSER_SOURCE_DIR to it, and clone:"
+        echo "     git clone git@github.com:PsychQuant/safari-browser.git <directory>"
+        print_install_hint "that directory"
     fi
-    print_install_hint
     exit 0
 fi
 
@@ -164,8 +242,9 @@ VERSION=$(read_version 2>/dev/null)
 
 echo "✓ $BINARY_NAME installed: $INSTALL_PATH${VERSION:+ ($VERSION)}"
 
-# Freshness: only when the source checkout is there. Anything missing → stay silent.
-if [[ -d "$SOURCE_DIR/.git" ]]; then
+# Freshness: only when the source checkout is there. In a linked worktree .git is a file. Without a checkout → stay
+# silent, unless the user said where it is.
+if [[ -e "$SOURCE_DIR/.git" ]]; then
     # What the binary was built from: a bare hash (no tag reachable at build time), or
     # `git describe` output. git resolves `<tag>-<n>-g<hash>` by the hash alone (the tag
     # name and the count are not consulted, so a tag the checkout lacks does not matter);
@@ -181,6 +260,10 @@ if [[ -d "$SOURCE_DIR/.git" ]]; then
     if [[ -z "$BUILD_REF" ]] || ! report_by_commit; then
         report_by_file_times
     fi
+elif [[ -n "$SAFARI_BROWSER_SOURCE_DIR" ]]; then
+    echo "ℹ️  SAFARI_BROWSER_SOURCE_DIR is $SOURCE_DIR, but there is no checkout: did not compare $BINARY_NAME with its source."
 fi
+
+report_newer_release
 
 exit 0

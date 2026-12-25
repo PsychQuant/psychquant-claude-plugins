@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `gfh-status` and `gfh-import` no longer pre-approve every Bash command. Claude Code asks before `gws`, `gfh link` and `gfh pull`. (#147)
+
+### Fixed
+
+- SessionStart hook 詢問 `gfh` 的版本，2 秒後 `gfh` 還在跑就結束它。原本 session 會等到它自己結束 (#200)。
+
+## [1.2.2] - 2026-12-24
+
+### Fixed
+- 安裝與更新 `gfh` 的指令改成換上新檔，不再寫進原本的檔案。寫進執行中的 `gfh`，之後啟動的 `gfh` 會被 macOS 終止。編譯後自動安裝的 hook 也一樣。(#171)
+- `gfh` 在但讀不到版本時，hook 會說明它可能壞了，並印出重新安裝的指令。照舊指令更新而壞掉的 `gfh` 可以這樣修好。(#173)
+- 只有 release 比本機新時才提示更新；剛發布時不會再建議換回舊版。(#180)
+- `~/.curlrc` 有 `fail-with-body`、`no-clobber` 這類設定時，印出的安裝指令也能用。(#175)
+- 查最新版本不再使用 GitHub API；它的額度由同一個網路的人共用。(#170)
+
 ## [1.2.0] - 2026-05-10
 
 ### Changed
