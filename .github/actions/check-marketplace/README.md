@@ -32,9 +32,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: true
       - uses: PsychQuant/psychquant-claude-plugins/.github/actions/check-marketplace@main
 ```
+
+有 plugin 放在 submodule 裡時，`actions/checkout` 還要加上 `submodules: true`。
 
 檢查本身只讀檔案，不執行 plugin，所以用 Linux runner 就夠。只有測試用到 Apple 的 framework，或要確認 macOS 的行為時，才另外開一個 `macos-latest` 的 job。
 
