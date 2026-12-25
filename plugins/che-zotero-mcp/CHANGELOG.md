@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+The binary is now [1.18.0](https://github.com/PsychQuant/che-zotero-mcp/releases/tag/v1.18.0). Update before you merge duplicates: 1.17.2 deletes their attachments and notes for good.
+
+### Added
+
+- The wrapper installs `mlx.metallib`, the GPU code for semantic search, when `~/bin` has none, after a check of its SHA-256. It never replaces a file that is there, because other programs use the same name. Without that file, `zotero_build_index` ended the whole server (#266).
+
+### Changed
+
+- The wrapper installs version 1.18.0 of the binary (#266). A merge of duplicates moves their attachments and notes to the item that you keep, and stops with a list before it loses something or makes something public. What else changed is in the release notes.
+
+### Known issues
+
+- On a new installation, semantic search does not work yet, because the default model has no weights in the format that the server loads (PsychQuant/che-zotero-mcp#35).
+- Version 1.18.0 of the binary was not run on macOS 14 or 15.
+
 ## [1.0.4] - 2026-12-25
 
 The binary is still 1.17.2.
