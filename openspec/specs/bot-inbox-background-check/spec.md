@@ -192,7 +192,7 @@ The background check SHALL send nothing to the group and look up nothing on GitH
 ---
 ### Requirement: The task is installed for any path
 
-`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project, as the folder to work in and nowhere else, and that of the log, both as text only. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale.
+`inbox-install.sh` SHALL install the task of launchd for a project of any path, given as an absolute or a relative path. The plist SHALL hold the absolute path of the project, as the folder to work in and nowhere else, and that of the log, both as text only. It SHALL be in the binary format, whatever the names are: when Python writes XML, it turns a carriage return in a name into a line break, and refuses most other control characters. The names of the log, the offset file and the pending file in the settings SHALL count from the folder of the project when they are relative, and as they are when they are absolute. Each command that the script prints SHALL do the same when it is pasted into a shell, from any directory and in any locale.
 
 The PATH in the plist SHALL start with the folder of the `claude` that the script finds, because launchd does not read the settings of a shell. When it finds none, the script SHALL say so and install nothing. It SHALL do the same when it cannot open the log to write, or when the log is a pipe, which waits for a reader: nobody would read why a check failed. `status` SHALL say when the log is a folder.
 
@@ -205,7 +205,13 @@ The PATH in the plist SHALL start with the folder of the `claude` that the scrip
 
 - **GIVEN** a home directory without `Library/LaunchAgents`, a project whose name holds `&`, `<`, spaces, quotes, `;`, `$(…)` and a Chinese character, and a log name that holds the tags of another key, or a log with an absolute path outside the project
 - **WHEN** the task is installed, in the locales `C`, ISO 8859-1 and Big5
-- **THEN** the plist holds exactly the eight keys of the task and the environment, with the paths and the log name as they are
+- **THEN** the plist is in the binary format and holds exactly the eight keys of the task and the environment, with the paths and the log name as they are
+
+##### Example: names that XML cannot hold
+
+- **GIVEN** a project folder, a log and a folder of `claude` whose names each hold a carriage return, a carriage return before a line break, or other control characters; and a project with a usual name, where only the other two hold a carriage return
+- **WHEN** the task is installed, its state is asked for, and it is removed
+- **THEN** the plist that launchd gets has the three names as they are, the state says that the task is installed, and nothing is left
 
 ##### Example: place of claude
 
@@ -312,13 +318,19 @@ Older versions named the task after the folder. `inbox-install.sh` SHALL tell wh
 |---|---|
 | this project, also through a link | `status` shows it and says to install again; `install` removes it, but only after launchd took the new one, and leaves no plist of the new one when launchd refuses; `uninstall` removes it |
 | another project | leaves it, and when it has the name that this project had, says so with the folder |
-| nothing that the script can read, no absolute path, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it |
-| anything, but gives the task a label that is not the name of the plist | when the plist has the name that this project had, leaves it, says which label it gives, and prints the commands that remove the task with that label and the plist. When the label is that of the present task of this project, or another plist has its name, the script prints only the command that deletes this plist |
+| nothing that the script can read, no absolute path, a folder with a NUL in it, or another program; or the plist is gone and launchd still has the task | when it has the name that this project had, leaves it, says that it cannot read whose it is, and prints the commands that remove it. When the plist is gone and another plist gives a task this name, says which plist it is and that the task may be the one of that plist, and prints no command |
+| anything, but gives the task a label that is not the name of the plist | when the plist has the name that this project had, leaves it, says which label it gives, and prints the commands that remove the task with that label and the plist. When launchd has a task with the name of the plist, because the label was changed after it took the plist, the command names that task, and the one with the label only when launchd has it too |
 | a folder that does not exist | leaves it, says so with the folder, and prints the commands that remove it |
+
+A plist whose label is its own name owns the task with that name, also when there is a copy of it under another name. In every other case no command that the script prints SHALL remove the present task of this project, a task whose label another plist gives, or one whose name another plist has. When launchd has the task that the plist names and the printed commands leave it, the script SHALL say so. A disk of macOS finds a file also in other letter case and in another Unicode form; a plist that the script finds in this way is the plist itself, not another one.
 
 launchd knows a task by its label, not by the name of the plist. No command that the script prints SHALL name a label that is empty or holds a slash, because `launchctl` would take it for something else than this task; for such a plist the script SHALL say that it cannot read whose it is.
 
+When the script cannot read the plists to the end, it SHALL say so, do nothing, and end with an error. It SHALL NOT open what is no regular file.
+
 The script SHALL say that a task is removed only when launchd does not have it any more. When launchd keeps it, the script SHALL say so, leave the plist, print the command that shows the reason, and end with an error. What it says SHALL be the same in every locale.
+
+A name in the output, of a task, a folder or a file, SHALL be on one line: each control character and line break in it is printed as a space. The commands keep the name as it is, in a form that a shell reads as that name. What `launchctl list` prints about a task is passed on as it is.
 
 #### Scenario: Two projects have the same name
 
@@ -371,6 +383,54 @@ The script SHALL say that a task is removed only when launchd does not have it a
 - **GIVEN** a task under a present name and one under an old name, both for folders that do not exist any more, one of them with an apostrophe in its name
 - **WHEN** a person asks for the state of another project and installs it
 - **THEN** both tasks are still there, the output names them and their folders, and the printed commands remove these two only
+
+##### Example: a folder with a NUL
+
+- **GIVEN** a binary plist with the old name of this project, or with a name of its own, whose folder holds a NUL, and after it text that names the task of another project
+- **WHEN** a person asks for the state, installs the task and removes it
+- **THEN** the output says each time that it cannot read whose the old task is, with commands that name this task only, and nothing about the one with a name of its own; all tasks but the present one are as before
+
+##### Example: a label that finds its own plist
+
+- **GIVEN** a plist with the old name of a project whose label differs only in letter case, or only in the Unicode form of `é`, and launchd with the task of that label
+- **WHEN** a person asks for the state and runs the printed commands
+- **THEN** they name that label and the plist, and both are gone
+
+##### Example: a label that was changed later
+
+- **GIVEN** a task with the old name of this project that launchd has, and whose plist somebody then gave another label: a new one, that of the task of another project, or that of the present task of this project
+- **WHEN** a person asks for the state, installs the task and asks again, and then runs the printed commands
+- **THEN** they name the task that launchd has and the plist, and the task with the new label too when launchd has both; these are gone, and the tasks of both projects are still there
+
+##### Example: two plists with the labels of each other
+
+- **GIVEN** a plist with the old name of this project and another plist, each with the name of the other one as its label, and launchd with both tasks
+- **WHEN** a person asks for the state, runs the printed command, and then asks again, installs the task and removes it
+- **THEN** the only printed command deletes the first plist, and the output says that the task stays; after it no command is printed, the output names the plist that gives a task this name, and both tasks are still there
+
+##### Example: a plist that cannot be read, and another with its name
+
+- **GIVEN** a broken plist with the old name of this project, and another plist that gives its task this name, with and without the task in launchd
+- **WHEN** a person asks for the state
+- **THEN** the only printed command deletes the broken plist, and the output says that the task stays only when launchd has it
+
+##### Example: a copy of the plist
+
+- **GIVEN** a plist with the old name of this project that cannot be read as one of ours, or one for a folder that is gone, and a copy of it with another name
+- **WHEN** a person asks for the state and runs the printed commands
+- **THEN** the task and its plist are gone, and the copy is still there
+
+##### Example: the tasks cannot be read to the end
+
+- **GIVEN** a task with the old name of this project, a pipe whose name ends with `.plist`, and then a `python3` that fails
+- **WHEN** a person asks for the state, and with the failing `python3` asks for the state, installs the task and removes it
+- **THEN** the pipe does not stop the script; with the failing `python3` each command says that it could not read the tasks, ends with an error, and changes nothing
+
+##### Example: names with line breaks
+
+- **GIVEN** a label, a folder of another project, a folder that is gone, the project itself and its log, whose names hold a line break and after it text that looks like a command of the script, and other control characters
+- **WHEN** a person asks for the state, installs the task and removes it
+- **THEN** no control character other than the line breaks of the script is in the output, a space is in the place of each, and the only commands in it are those of the script
 
 ---
 ### Requirement: Other accounts do not see the settings

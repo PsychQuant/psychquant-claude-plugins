@@ -48,21 +48,17 @@ psychquant-claude-plugins/
 - 支援 `.shiny-tests.yaml` 定義測試案例
 - 同時觀察前端 UI 變化和後端 R 輸出
 
-### che-dropbox-ignore (scaffold)
+### che-dropbox-ignore (v3.0.0)
 
-**用途**: 管理 Dropbox 同步排除，自動對指定路徑設定 `com.dropbox.ignored` xattr 標記
+**用途**: 列出開發工具在 Dropbox 資料夾裡產生的東西，只對使用者同意的路徑設定標記，讓 Dropbox 停止同步，並刪掉雲端與其他裝置上的那一份
 
 **背景**:
-- Dropbox CloudStorage 路徑下的檔案會經過 macOS File Provider
-- `.git` 目錄、`.xcodeproj` 內部狀態檔等不需要同步
-- `xattr -w com.dropbox.ignored 1 <path>` 可排除同步，但需要手動管理
+- Dropbox 的說明寫，標記之後本機的那一份留著，雲端與其他裝置上的會刪掉。所以沒有 hook，也不會自己標記（#264）
+- `~/Library/CloudStorage` 底下（File Provider）用 `com.apple.fileprovider.ignore#P`，其他用 `com.dropbox.ignored`。這是照 Dropbox 的說明，沒有在真的 Dropbox 裡試過
 
-**預計功能**:
-- 掃描專案目錄，自動找出應排除同步的路徑（`.git`、build artifacts 等）
-- 對目標設定 `com.dropbox.ignored` xattr
-- 提供 hook 在工具操作後自動維護排除設定
+**使用**: `/dropbox-ignore [資料夾]`：先列出，使用者同意之後才標記
 
-**狀態**: 目錄已建立，功能待開發
+**開發**: 改了 `Sources/main.swift` 要執行 `plugins/che-dropbox-ignore/build.sh`，把編譯好的 `bin/dropbox-ignore` 一起提交。測試只用暫時的家目錄：`python3 tests/che-dropbox-ignore/test_dropbox_ignore.py`
 
 ---
 

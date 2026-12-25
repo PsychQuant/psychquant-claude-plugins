@@ -1,0 +1,79 @@
+## MODIFIED Requirements
+
+### Requirement: Pre-approved Bash commands are reviewed
+
+A Bash rule in `allowed-tools` lets Claude run a command without asking the user. Every Bash rule in the front matter of a Markdown file under `plugins/` SHALL be in the reviewed list of `tests/repo/test_allowed_tools.py`, which gives the reason for each rule, and the test SHALL fail for any other rule. A rule SHALL NOT be added to the list when an argument of its command can run another program, or write a file to a place of the caller's choice. The same goes for a program of the plugin itself.
+
+The skills and commands SHALL pre-approve these Bash commands. Before any other command, Claude Code asks the user, or, for a command that it knows as read-only, runs it.
+
+| plugin | pre-approved |
+|---|---|
+| batch-ocr | nothing: its script runs `bestocr`, which can start other programs, for any folder that the arguments name |
+| che-apple-dev | the list of devices (`device-manage`, `build-deploy`); the list of teams and of signing identities (`apple-oauth-setup`); nothing in the other two |
+| che-creative-suite | `mkdir`, `ls` |
+| che-dropbox-ignore | its program `dropbox-ignore` with the subcommand `preview`, which takes one path and only reads; not `mark`, which makes Dropbox delete copies elsewhere |
+| account-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
+| gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
+| mcp-tcc | in both skills `ls`, `grep`, `otool -s`; in `tcc-diagnose` also `pgrep`, `ps`, `sw_vers`, `/usr/bin/log show` and its script `responsible-process.swift`, which takes process numbers and only reads; in `tcc-instrument` also `plutil -p`. Not `codesign -d` and `sqlite3 -readonly -safe`: both can write a file, and the second can run a program |
+| safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them, and no other |
+| tool-finder | `ls` in both skills; also `echo`, `tr`, `head`, `wc` and `cut` in `which` |
+
+The two guides for authors, `docs/plugin-file-schemas.md` and `CONTRIBUTING-PLAYBOOKS.md` of `safari-browser`, SHALL describe rules of this kind and name the test.
+
+#### Scenario: A skill or command pre-approves a Bash command
+
+- **WHEN** the test reads `allowed-tools` in the front matter of a file
+- **THEN** it names each Bash rule that is not in the reviewed list
+
+##### Example: rule in this repository
+
+- **GIVEN** the Markdown files under `plugins/`
+- **WHEN** the test runs
+- **THEN** it finds Bash rules, and each one is in the reviewed list
+
+##### Example: rules that fail
+
+| `allowed-tools` | why it fails |
+|---|---|
+| `Bash`, `Bash(*)`, `Bash(:*)` | every command |
+| `Bash(npm:*)`, `Bash(sed *)`, `Bash(git *)`, `Bash(safari-browser *)` | the command can run a program or write a file |
+| `Bash(ls:*, cat:*)` | one rule that matches no command |
+| `Bash(ls*)` | also matches other programs, such as `lsof` |
+| `Bash(codesign -dv *)` | the command can write a file |
+| `Bash(sqlite3 -readonly -safe *)` | with `-nonce` the command can run a program |
+| `Bash(${CLAUDE_PLUGIN_ROOT}/scripts/x.sh *)` | not in the list |
+
+Each of them fails in a line, in a list, in quotes, after an empty line or a comment, on a continued line that is not indented, and with Windows line endings.
+
+##### Example: text that is no rule
+
+- **GIVEN** the word `Bash` in the text of a skill, in its description, in a comment, or as a part of `BashOutput`
+- **WHEN** the test reads the file
+- **THEN** it finds no rule
+
+#### Scenario: A skill of safari-browser uses a subcommand
+
+- **WHEN** a step of the main skill or of a playbook runs `safari-browser`
+- **THEN** the skill has a rule for that subcommand, or the table above leaves it out and the user is asked
+
+##### Example: steps of the skills
+
+- **GIVEN** the commands in the four skills of `safari-browser`: each `safari-browser` followed by a word, in a code block or between backticks
+- **WHEN** the test compares them with the rules of the skill
+- **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses
+---
+
+### Requirement: A skill writes the command that it pre-approves
+
+Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. For the preview, `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in single quotation marks: the preview takes one path, and the shell changes nothing between them.
+
+#### Scenario: A skill pre-approves a program of its plugin
+
+- **WHEN** a rule names a program under `${CLAUDE_PLUGIN_ROOT}`
+- **THEN** the text of the skill holds that command, and it runs without a prompt
+
+##### Example: rule and command agree
+
+- **GIVEN** the rule of `che-dropbox-ignore`
+- **WHEN** the test compares it with the text of the command
+- **THEN** the text holds the command as the rule writes it, and the program is there and can run
