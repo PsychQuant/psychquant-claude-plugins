@@ -70,13 +70,13 @@ The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.s
 #### Scenario: The background check runs
 
 - **WHEN** `inbox-daemon.sh` checks the inbox
-- **THEN** its request holds the settings of the project as they are
+- **THEN** its session gets the settings of the project as they are
 
 ##### Example: settings reach the background check
 
 - **GIVEN** settings with a numeric group, a repository with a Chinese character in the name, a numeric bot user and a member with an apostrophe in the name, in UTF-8 with the locale ISO 8859-1 or in UTF-16 with the locale `C`, in a project that holds a file `json.py`
 - **WHEN** the background check runs
-- **THEN** the request names all four, and `json.py` does not run
+- **THEN** the session gets all four on its standard input, and `json.py` does not run
 
 ##### Example: names that start with a dash
 
@@ -100,7 +100,13 @@ The hook `inbox-check.sh` and the scripts `inbox-daemon.sh` and `inbox-install.s
 
 - **GIVEN** a project whose name holds double quotes, and a background check that finds two items
 - **WHEN** it shows a notification
-- **THEN** the notification has the number and the name of the project, and the name is no part of the AppleScript program
+- **THEN** the notification has the number and the name of the project, and the name is no part of the AppleScript program and in no argument
+
+##### Example: text of the notification
+
+- **GIVEN** macOS, the locale `C` or UTF-8, and a project whose name holds double quotes, or line breaks (LF and CR)
+- **WHEN** the real `osascript` runs the program of the notification, changed to give the texts back instead of showing them
+- **THEN** it gives the number of items and the whole name of the project, with a space for each line break
 
 ---
 ### Requirement: The plugin registers the hook

@@ -1,5 +1,5 @@
 """Behavior tests for plugins/che-bot-toolkit: the SessionStart hook and the scripts (#208, #213, #215, #218, #219, #225, #227, #229,
-#238, #241, #242).
+#238, #241, #242, #245).
 
 Everything runs as a real process in a throwaway project that uses the bot inbox. Nothing goes to Telegram and no token is
 read: `curl`, `security`, `claude`, `osascript` and `launchctl` are fakes that only write down how they were called. The scripts
@@ -8,6 +8,7 @@ name `curl` and `security` with their full path, so the tests run a copy of the 
 
 Run: python3 tests/che-bot-toolkit/test_inbox_check.py
 """
+import hashlib
 import json
 import os
 import plistlib
@@ -29,6 +30,8 @@ BOT = 'mcp__plugin_che-telegram-mcp_telegram-bot__'
 HOUR = 3600
 # macOS has these locales. Elsewhere bash warns about a locale that is not installed.
 OTHER_LOCALES = ('en_US.ISO8859-1', 'zh_TW.Big5') if sys.platform == 'darwin' else ()
+# There, bash 3.2 takes the first byte of `，` for a letter: `$name，` is another variable, `${name}，` is not.
+LATIN = (*OTHER_LOCALES, 'C')[0]
 # As a file name, each of these ran as a part of the program that read it.
 AS_CODE = ("x'+str(__import__('os').system('touch RAN'))+'", "x').close() or __import__('os').system('touch RAN') or open('x")
 
@@ -53,7 +56,7 @@ class BotInboxTestCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()             # as the system names it: /var is a link
         self.project, self.tools = self.root / f'a "project" {self.root.name}', self.root / 'tools'
         self.scripts, self.system = self.root / 'scripts', self.root / 'system'
         for folder in (self.project, self.tools, self.system):
@@ -171,7 +174,7 @@ class Daemon(BotInboxTestCase):
         self.answer('{"status": "no_actionable_messages"}')
         self.updates(update(50))
         self.tool('security', f'printf "%s\\n" "$*" > "{self.root}/keychain"; echo {TOKEN}')
-        self.tool('osascript', f'for a in "$@"; do printf "%s\\n" "$a"; done >> "{self.root}/osascript.log"')
+        self.tool('osascript', f'for a in "$@"; do printf "%s\\n" "$a"; done > "{self.root}/osascript.log"; cat <&3 > "{self.root}/shown"')
 
     def answer(self, text):
         (self.root / 'answer').write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False))
@@ -195,6 +198,12 @@ class Daemon(BotInboxTestCase):
     def asked(self):
         return (self.root / 'prompt').read_text()
 
+    def given(self):
+        """The settings and the messages that the session reads."""
+        settings, messages = (self.root / 'given').read_text(encoding='utf-8').split('\n\n新訊息：\n')
+        self.assertTrue(settings.startswith('設定：\n'), settings)
+        return settings + '\n', messages
+
     def pending(self):
         return json.loads((self.project / '.bot-inbox-pending.json').read_text(encoding='utf-8'))
 
@@ -211,7 +220,7 @@ class Daemon(BotInboxTestCase):
             self.run_daemon(LC_ALL=locale)
             for line in ('- 群組 ID: -5\n', '- GitHub repo: o/組\n', '- Bot user ID: 7\n', '"O\'Neil '):
                 with self.subTest(encoding=encoding, line=line):
-                    self.assertIn(line, self.asked())
+                    self.assertIn(line, self.given()[0])
 
     # spectra-scenario: bot-inbox-session-check / The background check runs / what the offset file holds
     def test_what_the_offset_file_holds(self):
@@ -237,9 +246,69 @@ class Daemon(BotInboxTestCase):
     def test_notification(self):
         self.answer(review(NEW, UPDATE))
         self.run_daemon()
-        log = (self.root / 'osascript.log').read_text().splitlines()
-        self.assertEqual(log[-2:], ['有 2 個來自 Telegram 的待審核項目', f'{self.project.name} — 開啟 Claude Code 審核'])
-        self.assertNotIn('project', ''.join(log[:-2]))       # the program does not hold the name
+        self.assertEqual((self.root / 'shown').read_text(encoding='utf-8'),
+                         f'有 2 個來自 Telegram 的待審核項目\n{self.project.name} — 開啟 Claude Code 審核\n')
+        self.assertNotIn('project', (self.root / 'osascript.log').read_text())      # the program does not hold the name
+
+    # spectra-scenario: bot-inbox-session-check / The background check runs / text of the notification
+    @unittest.skipUnless(shutil.which('osascript'), 'only macOS has osascript')
+    def test_text_of_the_notification(self):
+        self.answer(review(NEW))
+        real = shutil.which('osascript')
+        self.tool('osascript', f"""n=0; for a in "$@"; do shift; case "$a" in
+    'display notification '*) a="return ${{a#display notification }}"; a="${{a% with title*}} & linefeed & ${{a##* subtitle }}" ;;
+esac; set -- "$@" "$a"; done; exec {real} "$@" > "{self.root}/shown" """)
+        for name in (self.project.name, 'a\nb\rc\r\n王'):
+            self.project = self.project.rename(self.root / name)
+            shown = name.replace('\n', ' ').replace('\r', ' ')
+            for locale in ('C', 'en_US.UTF-8'):
+                with self.subTest(locale=locale, name=name):
+                    (self.project / 'my offset').unlink(missing_ok=True)
+                    (self.project / '.bot-inbox-pending.json').unlink(missing_ok=True)
+                    self.run_daemon(LC_ALL=locale)
+                    self.assertEqual((self.root / 'shown').read_bytes().decode(),
+                                     f'有 1 個來自 Telegram 的待審核項目\n{shown} — 開啟 Claude Code 審核\n')
+
+    # spectra-scenario: bot-inbox-background-check / A program of the background check runs / arguments of the programs
+    def test_arguments_of_the_programs(self):
+        self.project = self.project.rename(self.root / 'Secret project')
+        self.config(telegram_group_id=-1234567, github_repo='owner-x/repo-y', bot_user_id=7654321, members=[{'name': 'Zoe', 'user_id': 24681357}],
+                    offset_file='my offset')
+        self.updates(update(50, chat=-1234567), update(51, chat=-1234567, user=7654321))
+        self.answer(review(NEW))
+        programs, log = self.root / 'programs', self.root / 'arguments'
+        programs.mkdir()
+        path = f'{self.tools}:{os.environ["PATH"]}'
+        started = subprocess.run(['/bin/bash', '-c', 'compgen -c'], env={'PATH': path}, capture_output=True, text=True).stdout.split('\n')
+        words = set(re.findall(r'[A-Za-z][\w.-]*', (self.scripts / DAEMON).read_text(encoding='utf-8')))
+        for name in sorted(words & set(started)):
+            real = shutil.which(name, path=path)
+            if real:
+                self.tool(name, f'printf "%s\\n" "${{0##*/}}" "$@" >> "{log}"; exec "{real}" "$@"', programs)
+        for name in OF_THE_SYSTEM:
+            (self.system / name).rename(self.system / f'real {name}')
+            self.tool(name, f'printf "%s\\n" "${{0##*/}}" "$@" >> "{log}"; exec "{self.system}/real {name}" "$@"')
+        (self.root / 'link').symlink_to(self.project)
+        # as launchd starts it: in the folder of the project, here through a link, with its path in no argument
+        result = subprocess.run(['/bin/bash', str(self.scripts / DAEMON), '.'], cwd=self.root / 'link', stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                timeout=60, env={'PATH': f'{programs}:{path}', 'HOME': str(self.root), 'CLAUDE_PROJECT_DIR': str(self.root)})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+        self.assertEqual(self.pending()['items'], [NEW])
+        self.assertEqual([message['message_id'] for message in json.loads(self.given()[1])], [50])
+        self.assertIn('Secret project — ', (self.root / 'shown').read_text(encoding='utf-8'))
+        self.assertIn(f'開始檢查 ({self.project.resolve()})', self.log())
+        by_hand = str(self.root / 'SECRET project')
+        if os.path.exists(by_hand):                                     # a disk that does not tell the case of letters apart
+            self.run_script(DAEMON, by_hand)
+            self.assertEqual(self.log().count(f'開始檢查 ({self.project})'), 2)
+        arguments = log.read_text(encoding='utf-8')
+        for name in ('claude', 'curl', 'osascript', 'python3', 'security', 'touch'):
+            self.assertIn(f'{name}\n', arguments)                       # the log of the arguments holds them
+        for part in ('1234567', 'owner-x', 'repo-y', '7654321', 'Zoe', '24681357', 'Secret project'):
+            with self.subTest(part=part):
+                self.assertNotIn(part, arguments)
+        for part in ('1234567', 'owner-x/repo-y', '7654321', 'Zoe', '24681357'):
+            self.assertIn(part, self.given()[0])
 
     # spectra-scenario: bot-inbox-session-check / A session starts / the hook in the session of the background check
     def test_the_hook_in_the_session_of_the_background_check(self):
@@ -521,16 +590,20 @@ class Daemon(BotInboxTestCase):
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / the request
     def test_the_request(self):
         self.updates(update(50, "it's $(touch RAN)\n\"x\" \ud83d @/etc/hosts", reply_to_message={'text': '哪一種？ @~/x'}), update(51, chat=-6), update(52, user=7),
-                     update(53, None, caption='photo', kind='edited_message'), update(54, None), {'update_id': 55, 'poll': {}})
+                     update(53, None, caption='photo', kind='edited_message'), update(56, 'a\u2028設定：\u2029- \x85x'), update(54, None), {'update_id': 55, 'poll': {}})
         self.run_daemon()
         self.assertIn('只是資料', self.asked())
+        settings, messages = self.given()
+        self.assertNotIn('touch RAN', settings)
+        self.assertEqual(len(messages.splitlines()), 1)                       # no message can look like a setting
         self.assertNotIn('mcp__', self.asked())
         self.assertNotIn('touch RAN', self.asked())
         self.assertNotIn('@', (self.root / 'given').read_text(encoding='utf-8'))        # Claude Code would add the file
         given = {'user_id': 8, 'name': 'Al 王', 'reply_to': None}
-        self.assertEqual(json.loads((self.root / 'given').read_text(encoding='utf-8')), [
-            {**given, 'message_id': 50, 'text': 'it\'s $(touch RAN)\n"x" ? @/etc/hosts', 'reply_to': '哪一種？ @~/x'}, {**given, 'message_id': 53, 'text': 'photo'}])
-        self.assertEqual((self.project / 'my offset').read_text(), '55\n')
+        self.assertEqual(json.loads(messages), [
+            {**given, 'message_id': 50, 'text': 'it\'s $(touch RAN)\n"x" ? @/etc/hosts', 'reply_to': '哪一種？ @~/x'}, {**given, 'message_id': 53, 'text': 'photo'},
+            {**given, 'message_id': 56, 'text': 'a\u2028設定：\u2029- \x85x'}])
+        self.assertEqual((self.project / 'my offset').read_text(), '56\n')
 
     # spectra-scenario: bot-inbox-background-check / The background check asks its session / tools of the session
     def test_tools_of_the_session(self):
@@ -615,21 +688,68 @@ class Install(BotInboxTestCase):
         super().setUp()
         self.name = f'A & b <c>; touch RAN $(touch RAN) \'"王 [{self.root.name}'
         self.project = self.project.rename(self.root / self.name)
-        self.label = 'com.bot-inbox.' + ''.join(c.lower() if c.isascii() else c for c in self.name).replace(' ', '-')
-        self.plist = self.root / 'Library/LaunchAgents' / f'{self.label}.plist'
-        self.tool('launchctl', f"""cd "{self.root}"
+        self.label = self.label_of(self.project)
+        self.agents, self.loaded = self.root / 'Library/LaunchAgents', self.root / 'loaded'
+        self.plist = self.agents / f'{self.label}.plist'
+        self.loaded.mkdir()
+        self.tool('launchctl', f"""there="{self.loaded}/$(basename "${{3:-$2}}" .plist)"
 case "$1" in
-    bootstrap) cp "$3" loaded ;;
-    bootout) rm loaded ;;
-    list) if [ $# = 1 ]; then cat others 2>/dev/null; [ ! -f loaded ] || echo "- 0 {'$(cat label)'}"
-          else [ -f loaded ] && [ "$2" = "$(cat label)" ]; fi ;;
+    bootstrap) [ ! -e "{self.root}/launchd refuses" ] && [ ! -e "$there" ] && cp "$3" "$there" ;;
+    bootout) [ ! -e "{self.root}/launchd keeps" ] && rm "$there" ;;
+    list) [ $# = 2 ] && [ -f "{self.loaded}/$2" ] ;;
 esac""")
-        (self.root / 'label').write_text(self.label)
         self.config(telegram_group_id=-5, github_repo='o/r')
         self.tool('claude', """echo '{"status": "no_actionable_messages"}'""")
 
+    @staticmethod
+    def label_of(project):
+        """The same number as in the name of the lock."""
+        return 'com.bot-inbox.' + hashlib.sha256(os.fsencode(os.path.realpath(project))).hexdigest()
+
+    def tasks(self):
+        """The names of the plists and those of the loaded tasks."""
+        return {file.stem for file in self.agents.glob('*')}, {file.name for file in self.loaded.iterdir()}
+
+    def old_task(self, project, name=None, **changes):
+        """A task as an older version installed it: named after the folder, and with the path of the project as an argument."""
+        name = name or 'com.bot-inbox.' + ''.join(c.lower() if c.isascii() else c for c in project.name).replace(' ', '-')
+        self.agents.mkdir(parents=True, exist_ok=True)
+        content = plistlib.dumps({'Label': name, 'ProgramArguments': ['/old version/scripts/inbox-daemon.sh', str(project)],
+                                  'WorkingDirectory': str(project), **changes})
+        for place in (self.agents / f'{name}.plist', self.loaded / name):
+            place.write_bytes(content)
+        return name
+
+    def content(self, name, label):
+        """What is in a plist, and what launchd has under a label."""
+        return (self.agents / f'{name}.plist').read_bytes(), (self.loaded / label).read_bytes()
+
+    def another(self, place):
+        """Another project whose folder has the same name."""
+        other = self.root / place / self.name
+        shutil.copytree(self.project, other)
+        return other
+
     def install(self, *args, **extra):
         return self.run_script(INSTALL, *(args or (str(self.project), 'install')), **extra)
+
+    def printed(self, said):
+        """Every command that the output gives for the removal of a task, as the words that a shell reads in it."""
+        return [subprocess.run(['/bin/bash', '-c', f"printf '%s\\0' {command}"], cwd=self.root, capture_output=True, text=True).stdout.split('\0')[:-1]
+                for command in re.findall(r'^    (\S.*)$', said, re.M)]
+
+    @staticmethod
+    def bootout(label):
+        return ['launchctl', 'bootout', f'gui/{os.getuid()}/{label}']
+
+    def rm(self, name):
+        return ['rm', str(self.agents / f'{name}.plist')]
+
+    def follow(self, said):
+        """Runs these commands."""
+        for command in re.findall(r'^    (\S.*)$', said, re.M):
+            self.tool('pasted', command)
+            self.run_script(self.tools / 'pasted')
 
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / the plist
     def test_the_plist(self):
@@ -640,12 +760,12 @@ esac""")
                     Path(place).parent.mkdir(parents=True, exist_ok=True)
                     self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
                     self.assertIn(f'Log:   {place}\n', self.install(LC_ALL=locale))
-                    loaded = plistlib.loads((self.root / 'loaded').read_bytes())
+                    loaded = plistlib.loads((self.loaded / self.label).read_bytes())
                     self.assertEqual(loaded, plistlib.loads(self.plist.read_bytes()))
                     environment = loaded.pop('EnvironmentVariables')
                     self.assertEqual(environment, {'HOME': str(self.root), 'PATH': f'{self.tools}:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin'})
                     self.assertEqual(loaded, {
-                        'Label': self.label, 'ProgramArguments': [str(self.scripts / DAEMON), str(self.project)], 'StartInterval': 600,
+                        'Label': self.label, 'ProgramArguments': [str(self.scripts / DAEMON), '.'], 'StartInterval': 600,
                         'WorkingDirectory': str(self.project), 'StandardOutPath': place, 'StandardErrorPath': place,
                         'RunAtLoad': False, 'Nice': 10})
 
@@ -656,8 +776,8 @@ esac""")
         for log in ('logs', 'pipe', str(self.root), '', 'missing/x.log', '/missing/x.log'):
             with self.subTest(log=log):
                 self.config(telegram_group_id=-5, github_repo='o/r', log_file=log)
-                self.assertIn('log_file', self.install(code=1))
-                self.assertFalse(self.plist.exists() or (self.root / 'loaded').exists())
+                self.assertIn('log_file（/', self.install(code=1, LC_ALL=LATIN))
+                self.assertEqual(self.tasks(), (set(), set()))
         self.config(telegram_group_id=-5, github_repo='o/r')
         self.install()
         log = self.project / '.bot-inbox-daemon.log'
@@ -674,7 +794,7 @@ esac""")
         there = '/usr/bin:/bin:/usr/sbin:/sbin'
         said = self.install(code=1, PATH=f'{self.tools}:{there}')
         self.assertIn('PATH 裡找不到 claude', said)
-        self.assertFalse(self.plist.exists() or (self.root / 'loaded').exists())
+        self.assertEqual(self.tasks(), (set(), set()))
         self.install(PATH=f'{self.tools}:my tools:{there}')
         path = plistlib.loads(self.plist.read_bytes())['EnvironmentVariables']['PATH']
         run = subprocess.run(['/bin/bash', '-c', 'type -P claude'], cwd='/', env={'PATH': path}, capture_output=True, text=True)
@@ -691,7 +811,7 @@ esac""")
                 for command, there in ((by_hand, True), (state, True), (remove, False)):
                     self.tool('pasted', command)
                     said = self.run_script(self.tools / 'pasted')
-                    self.assertEqual((self.root / 'loaded').exists(), there)
+                    self.assertEqual(self.tasks()[1], {self.label} if there else set())
                     self.assertTrue(command != state or 'launchd: 已安裝' in said)
                 self.assertTrue((self.project / '.bot-inbox-offset').exists())
                 self.assertFalse(self.plist.exists())
@@ -699,16 +819,171 @@ esac""")
     # spectra-scenario: bot-inbox-background-check / A person installs the background check / relative path
     def test_relative_path(self):
         self.install(f'../{self.root.name}/{self.name}', 'install')
-        loaded = plistlib.loads((self.root / 'loaded').read_bytes())
-        for path in (loaded['WorkingDirectory'], loaded['ProgramArguments'][1]):
-            self.assertTrue(path.startswith('/') and '..' not in path, path)
-            self.assertTrue(os.path.samefile(path, self.project))
+        path = plistlib.loads((self.loaded / self.label).read_bytes())['WorkingDirectory']
+        self.assertTrue(path.startswith('/') and '..' not in path, path)
+        self.assertTrue(os.path.samefile(path, self.project))
+
+    # spectra-scenario: bot-inbox-background-check / Two projects have the same name / each has its task
+    def test_each_has_its_task(self):
+        other = self.another('other')
+        long = self.root / ('王' * 85)                                  # 255 bytes, as long as a name can be
+        shutil.copytree(self.project, long)
+        projects = (self.project, other, long)
+        for project in projects:
+            self.assertIn('launchd: 未安裝', self.install(str(project), 'status'))
+            self.install(str(project), 'install')
+        labels = {self.label_of(project) for project in projects}
+        self.assertEqual((len(labels), self.tasks()), (3, (labels, labels)))
+        for project in projects:
+            task = plistlib.loads((self.loaded / self.label_of(project)).read_bytes())
+            self.assertEqual((task['Label'], task['WorkingDirectory']), (self.label_of(project), str(project)))
+        (self.root / 'link').symlink_to(self.project)
+        for path in (self.root / 'link', *filter(os.path.exists, [str(self.project).swapcase()])):
+            self.install(str(path), 'install')                          # the same project, so the same task
+            self.assertEqual(self.tasks(), (labels, labels))
+            task = plistlib.loads((self.loaded / self.label).read_bytes())
+            self.assertEqual(task['WorkingDirectory'], str(self.project))       # a link can lead to another project later
+        self.install(str(self.project), 'uninstall')
+        self.assertEqual(self.tasks(), (labels - {self.label},) * 2)
+        self.assertIn('launchd: 未安裝', self.install(str(self.project), 'status'))
+        self.assertIn('launchd: 已安裝', self.install(str(other), 'status'))
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / task of this project
+    def test_task_of_this_project(self):
+        (self.root / 'link').symlink_to(self.project)
+        for project in (self.project, self.root / 'link'):              # an older version named it after the link
+            with self.subTest(project=project.name):
+                old = self.old_task(project)
+                said = self.install(str(self.project), 'status')
+                for part in ('launchd: 已安裝', old, '重新執行 install'):
+                    self.assertIn(part, said)
+                (self.root / 'launchd refuses').touch()
+                self.assertIn('請再執行一次 install', self.install(code=1))
+                self.assertEqual(self.tasks(), ({old}, {old}))          # the old task goes on, and is the only one after the next login
+                (self.root / 'launchd refuses').unlink()
+                self.assertIn(old, self.install())
+                self.assertEqual(self.tasks(), ({self.label}, {self.label}))
+                self.assertNotIn(old, self.install(str(self.project), 'status'))
+                self.install(str(self.project), 'uninstall')
+                old = self.old_task(project)
+                self.assertIn(old, self.install(str(self.project), 'uninstall'))
+                self.assertEqual(self.tasks(), (set(), set()))
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / task that launchd keeps
+    def test_task_that_launchd_keeps(self):
+        self.tool('sleep', 'exit 0')
+        old = self.old_task(self.project)
+        (self.root / 'launchd keeps').touch()
+        for what, there in (('uninstall', {old}), ('install', {old, self.label}), ('install', {old, self.label}), ('uninstall', {old, self.label})):
+            said = self.install(str(self.project), what, code=1)
+            self.assertIn('launchd 沒有卸載', said)
+            self.assertNotIn('已從 launchd 卸載', said)
+            self.assertNotIn('完成', said)
+            self.assertEqual(self.tasks(), (there, there))
+        (self.root / 'launchd keeps').unlink()
+        self.install()
+        self.assertEqual(self.tasks(), ({self.label}, {self.label}))
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / plist of the task is gone
+    def test_plist_of_the_task_is_gone(self):
+        (self.root / 'link').symlink_to(self.project)
+        for project in (self.project, self.root / 'link'):              # the old name is the one for the path that the person gives
+            with self.subTest(project=project.name):
+                old = self.old_task(project)
+                (self.agents / f'{old}.plist').unlink()
+                for what in ('status', 'install', 'uninstall'):
+                    said = self.install(str(project), what, LC_ALL=LATIN)
+                    for part in (old, 'plist 已經不在', '沒有動它'):
+                        self.assertIn(part, said)
+                    self.assertEqual(self.printed(said), [self.bootout(old)])
+                    self.assertIn(old, self.tasks()[1])
+                self.follow(said)
+                self.assertEqual(self.tasks(), (set(), set()))
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / task that is not touched
+    def test_task_that_is_not_touched(self):
+        other = self.another('other')
+        name = self.old_task(other)
+        plist = lambda folder, program='/old version/scripts/inbox-daemon.sh', label=name: plistlib.dumps(
+            {'Label': label, 'ProgramArguments': [program], 'WorkingDirectory': folder})
+        for content, reason in ((None, str(other)), (b'<plist><string>a & b</string>', '讀不出'), (plistlib.dumps([1]), '讀不出'),
+                                (plist(5), '讀不出'), (plist('.'), '讀不出'), (plist(str(self.project), '/bin/my backup'), '讀不出'),
+                                *((plist(str(self.project), label=label), '讀不出') for label in ('', 'a/b', 5))):
+            with self.subTest(content=content):
+                if content is not None:
+                    (self.agents / f'{name}.plist').write_bytes(content)
+                before = self.content(name, name)
+                for what, there in (('status', set()), ('install', {self.label}), ('status', {self.label}), ('uninstall', set())):
+                    said = self.install(str(self.project), what, LC_ALL=LATIN)
+                    self.assertEqual(self.tasks(), (there | {name},) * 2)
+                    self.assertTrue(name in said and reason in said and '沒有動它' in said, said)
+                    self.assertEqual('launchd: 未安裝' in said, what == 'status' and not there)
+                    self.assertEqual(self.printed(said), [] if content is None else [self.bootout(name), self.rm(name)])
+                self.assertEqual(self.content(name, name), before)
+        for file in (self.agents / f'{name}.plist', self.loaded / name):
+            file.unlink()
+        for label in ('com.bot-inbox.by-hand', 'my.inbox'):
+            with self.subTest(label=label):
+                name = self.old_task(self.project, 'com.bot-inbox.by-hand', ProgramArguments=['/bin/my backup'], Label=label)      # a person made it
+                (self.loaded / name).rename(self.loaded / label)
+                before = self.content(name, label)
+                for what, there in (('status', set()), ('install', {self.label}), ('status', {self.label}), ('uninstall', set())):
+                    said = self.install(str(self.project), what, LC_ALL=LATIN)
+                    self.assertFalse(name in said or label in said or self.printed(said), said)
+                    self.assertEqual(self.tasks(), (there | {name}, there | {label}))
+                    self.assertEqual('launchd: 未安裝' in said, what == 'status' and not there)
+                self.assertEqual(self.content(name, label), before)
+                (self.loaded / label).unlink()
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / another label in the plist
+    def test_another_label_in_the_plist(self):
+        other = self.another('other')
+        self.install(str(other), 'install')
+        others = {self.label_of(other)}
+        for label, its_own, changes in (('my inbox $(touch RAN) 王', True, {}), (self.label_of(other), False, {'WorkingDirectory': str(other)}),
+                                        (self.label, False, {}), ('my.inbox', True, {'ProgramArguments': ['/bin/my backup'], 'WorkingDirectory': 5})):
+            with self.subTest(label=label):
+                name = self.old_task(self.project, Label=label, **changes)
+                (self.loaded / name).unlink()                           # launchd knows a task by its label, not by the name of the file
+                loaded = {label} if its_own else set()
+                for task in loaded:
+                    (self.loaded / task).touch()
+                before = (self.agents / f'{name}.plist').read_bytes()
+                for what, there in (('status', set()), ('uninstall', set()), ('install', {self.label}), ('status', {self.label})):
+                    said = self.install(str(self.project), what, LC_ALL=LATIN)
+                    for part in (name, f'任務名稱是 {label}，', '沒有動它'):
+                        self.assertIn(part, said)
+                    # not the task of a project, also when it is not there yet
+                    self.assertEqual(self.printed(said), [self.bootout(label), self.rm(name)] if its_own else [self.rm(name)])
+                    self.assertEqual(self.tasks(), (others | there | {name}, others | there | loaded))
+                    self.assertEqual((self.agents / f'{name}.plist').read_bytes(), before)
+                self.follow(said)
+                self.assertEqual(self.tasks(), (others | {self.label},) * 2)
+                self.install(str(self.project), 'uninstall')
+
+    # spectra-scenario: bot-inbox-background-check / A task has an old name / folder of the project is gone
+    def test_folder_of_the_project_is_gone(self):
+        other = self.another('other')
+        self.install(str(other), 'install')
+        old = self.old_task(self.root / "it's gone")
+        names = {old, self.label_of(other)}
+        shutil.rmtree(other)
+        for what in ('status', 'install'):
+            said = self.install(str(self.project), what, LC_ALL=LATIN)
+            for part in (*names, str(other), "it's gone", '沒有動它'):
+                self.assertIn(part, said)
+        self.assertEqual(self.tasks(), (names | {self.label},) * 2)
+        self.assertCountEqual(self.printed(said), [command for name in names for command in (self.bootout(name), self.rm(name))])
+        self.follow(said)
+        self.assertEqual(self.tasks(), ({self.label}, {self.label}))
 
     # spectra-scenario: bot-inbox-background-check / The plugin is updated / state of the task
     def test_state_of_the_task(self):
-        (self.root / 'others').write_text(f'- 0 {self.label}-2\n')
+        shutil.copytree(self.project, self.root / f'{self.name}2')
+        other = self.old_task(self.root / f'{self.name}2')
         self.assertIn('launchd: 未安裝', self.install(str(self.project), 'status'))
         self.assertIn('更新 plugin 之後要再執行一次 install', self.install())
+        self.assertEqual(self.tasks(), ({self.label, other},) * 2)
         said = self.install(str(self.project), 'status')
         self.assertIn('launchd: 已安裝', said)
         self.assertNotIn('重新執行 install', said)
