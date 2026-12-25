@@ -26,7 +26,6 @@ WRAPPERS = {
     'che-apple-notes-mcp': 'CheAppleNotesMCP',
     'che-biblatex-mcp': 'CheBiblatexMCP',
     'che-duckdb-mcp': 'CheDuckDBMCP',
-    'che-latex-mcp': 'che-latex-mcp',
     'che-pixel-mcp': 'ChePixelMCP',
     'che-svg-mcp': 'CheSvgMCP',
     'che-things-mcp': 'CheThingsMCP',
@@ -335,15 +334,6 @@ class Installs(Case):
                         self.assertEqual(self.files(plugin), [self.sidecar(plugin).name] if record else [])
                         if record:
                             self.assertEqual(self.sidecar(plugin).read_text(), record)
-
-    # spectra-scenario: plugin-binary-install / The latex binary is installed elsewhere / latex copy in a second directory
-    def test_latex_copy_in_a_second_directory(self):
-        self.prepare('che-latex-mcp', True)
-        (self.home / '.local').mkdir()
-        (self.home / 'bin').rename(self.home / '.local' / 'bin')
-        self.assertEqual(self.start('che-latex-mcp'), (0, '1.0.0\n'))
-        self.assertEqual(self.urls(), [])
-        self.assertFalse(self.path('che-latex-mcp').exists())
 
     # spectra-scenario: plugin-binary-install / The server of a wrapper download is slow / requests of the wrappers are limited
     def test_requests_of_the_wrappers_are_limited(self):
@@ -896,8 +886,8 @@ class HookCurlrc(LocalServer):
 
 
 class Copies(Case):
-    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / ten identical copies
-    def test_ten_identical_copies(self):
+    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / nine identical copies
+    def test_nine_identical_copies(self):
         copies = {}
         for plugin in WRAPPERS:
             found = BLOCK.findall(wrapper(plugin).read_text())

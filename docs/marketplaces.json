@@ -1,0 +1,59 @@
+{
+  "groups": {
+    "開發流程與 AI 協作": [
+      "PsychQuant/issue-driven-development",
+      "PsychQuant/parallel-ai-agents",
+      "PsychQuant/codex-pro",
+      "axiom-driven-development/axiom-driven-development",
+      "axiom-driven-development/che-axiom-systems",
+      "OptimalBrowser/optimal-browser"
+    ],
+    "Claude Code 與 plugin 工具": [
+      "PsychQuantAgent/che-plugin-devtools",
+      "PsychQuantAgent/claude-code-logos",
+      "PsychQuantAgent/cc-mods",
+      "PsychQuantAgent/claude-code-ltm",
+      "PsychQuantAgent/claude-hot-limit",
+      "PsychQuantAgent/cswap-connector",
+      "PsychQuantAgent/llm-selection"
+    ],
+    "文件與文獻": [
+      "PsychQuant/macdoc",
+      "PsychQuant/Akashic-Library"
+    ],
+    "學術研究與寫作": [
+      "Academic-Toolkit/research-workflow",
+      "Academic-Toolkit/academic-slides",
+      "Academic-Toolkit/perspective-writer",
+      "ManuscriptTools/manuscript-tools",
+      "PsychQuant/che-ntucool-mcp"
+    ],
+    "語音、影像與創作": [
+      "PsychQuant/macreate",
+      "bestLocalAI/bestASR",
+      "bestLocalAI/bestOCR",
+      "PsychQuant/plaud-mcp-connector",
+      "Vibe-Music-Production/mic-frequency-response"
+    ],
+    "Mac 與日常 app": [
+      "PsychQuant/psychquant-claude-plugins",
+      "PsychQuant/che-apple-mail-mcp",
+      "PsychQuant/che-ical-mcp",
+      "PsychQuant/che-msg",
+      "PsychQuant/che-keychain",
+      "PsychQuant/che-container-mcp",
+      "PsychQuant/omlx-connector",
+      "PsychQuant/anything-downloader",
+      "PsychQuant/rush",
+      "MacHelpdesk/mac-helpdesk"
+    ]
+  },
+  "descriptions": {
+    "issue-driven-dev@issue-driven-development": "以 GitHub issue 為中心的開發流程：開 issue、診斷、實作、驗證、結案",
+    "idd-route@issue-driven-development": "依過去的驗證紀錄，建議一張 issue 適合交給哪個模型",
+    "parallel-ai-agents@parallel-ai-agents": "多個 AI 從不同角度同時審閱程式碼、論文、講義或會議記錄，再合併結果",
+    "codex-pro@codex-pro": "在 Claude Code 裡使用 Codex：審查、挑戰設計、交付難題、批次處理與圖片核對",
+    "axiom-driven-dev@axiom-driven-development": "以公理系統描述一個存放庫的開發方法。目前只有骨架，還沒有 skill",
+    "archive-first@psychquant-claude-plugins": "擋下 AI 用 rm、rmdir、unlink 刪除或改寫 archive/ 與 archived/ 底下的檔案"
+  }
+}
