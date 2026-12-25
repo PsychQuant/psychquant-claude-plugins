@@ -1,6 +1,6 @@
 # 所有 marketplace 的總目錄
 
-86 個 plugin，分在 35 個公開的 marketplace。先加 marketplace，再安裝 plugin，例如：
+35 個公開的 marketplace，一共列出 89 個 plugin。先加 marketplace，再安裝 plugin，例如：
 
 ```bash
 claude plugin marketplace add PsychQuant/macdoc
@@ -100,7 +100,7 @@ claude plugin install che-word-mcp@macdoc
 | `che-xcode-mcp@psychquant-claude-plugins` | App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-dropbox-ignore@psychquant-claude-plugins` | Dropbox 同步排除管理 — 自動對 .git、build artifacts 等設定 com.dropbox.ignored xattr | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-bot-toolkit@psychquant-claude-plugins` | Bot 開發工具集 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
-| `archive-first@psychquant-claude-plugins` | 阻止 AI 刪除 archive/ 與 archived/ 底下的檔案 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
+| `archive-first@psychquant-claude-plugins` | 擋下 AI 用 rm、rmdir、unlink 刪除或改寫 archive/ 與 archived/ 底下的檔案 | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-zotero-mcp@psychquant-claude-plugins` | Zotero reference manager + academic search + knowledge graph MCP Server | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `r-docs-guide@psychquant-claude-plugins` | Auto-triggered Skills for querying R package documentation via WebFetch | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-apple-dev@psychquant-claude-plugins` | Apple platform development toolkit — build, deploy, debug, device management for Xcode… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
@@ -133,7 +133,7 @@ claude plugin install che-word-mcp@macdoc
 
 ## 出現在兩個以上 marketplace 的 plugin
 
-名稱相同，只要安裝其中一個。兩邊的版本可能不同。
+名稱相同，但內容或版本可能不同。安裝前先看上表的用途。
 
 - `archive-first@claude-code-logos`、`archive-first@psychquant-claude-plugins`
 - `bestocr@bestocr`、`bestocr@psychquant-claude-plugins`

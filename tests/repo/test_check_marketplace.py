@@ -85,6 +85,15 @@ class Folders(Case):
         self.marketplace({'name': 'a', 'source': './plugins/a/plugin'})
         self.write(self.root, '.gitmodules', '')
         self.assertProblem('has to check out submodules')
+        (self.root / 'plugins/a/plugin').mkdir(parents=True)
+        self.assertProblem('has to check out submodules')
+
+    def test_the_folder_holds_no_plugin(self):
+        self.write(self.root, 'plugins/a/README.md', '')
+        self.marketplace({'name': 'a', 'source': './plugins/a'})
+        self.assertProblem('holds no plugin')
+        self.marketplace({'name': 'a', 'source': './plugins/a', 'mcpServers': {'a': {'command': 'a'}}})
+        self.assertEqual(self.run_check(), ([], []))
 
     def test_the_folder_is_outside_the_repository(self):
         self.plugin('a', 'a', root=self.top)
@@ -118,7 +127,16 @@ class Folders(Case):
 
     def test_the_root_for_plugins(self):
         self.plugin('plugins/a', 'a')
-        self.marketplace({'name': 'a', 'source': 'a'}, metadata={'pluginRoot': './plugins'})
+        self.plugin('.', 'top')
+        self.marketplace({'name': 'a', 'source': 'a'}, {'name': 'top', 'source': '.'},
+                         metadata={'pluginRoot': './plugins'})
+        self.assertEqual(self.run_check(), ([], []))
+
+    def test_a_link_and_a_byte_order_mark(self):
+        self.write(self.root, f'src/a/{check.PLUGIN_MANIFEST}', '\ufeff{"name": "a"}')
+        (self.root / 'plugins').mkdir()
+        (self.root / 'plugins/a').symlink_to('../src/a')
+        self.marketplace({'name': 'a', 'source': './plugins/a'})
         self.assertEqual(self.run_check(), ([], []))
 
     def test_a_plugin_that_no_entry_names(self):
@@ -155,6 +173,38 @@ class OtherRepositories(Case):
         self.marketplace({'name': 'a', 'source': self.source(ref='gone')})
         self.assertProblem('at gone cannot be read without a login')
 
+    def test_only_a_branch_or_a_tag_is_a_ref(self):
+        subprocess.run(['git', 'tag', 'v1'], cwd=self.other, check=True)
+        self.marketplace({'name': 'a', 'source': self.source(ref='v1')})
+        self.assertEqual(self.run_check(), ([], []))
+        for ref in (self.sha, 'refs/heads/main'):
+            self.marketplace({'name': 'a', 'source': self.source(ref=ref)})
+            with self.subTest(ref):
+                self.assertProblem('cannot be read')
+
+    def test_it_holds_no_plugin(self):
+        self.marketplace({'name': 'b', 'source': self.source(source='git-subdir', path='sub')})
+        self.assertProblem('holds no plugin')
+
+    def test_links_are_followed(self):
+        (self.other / '.claude-plugin').rename(self.other / 'manifest')
+        (self.other / '.claude-plugin').symlink_to('manifest')
+        self.commit(self.other)
+        self.marketplace({'name': 'c', 'source': self.source()})
+        self.assertProblem("has the name 'a'")
+
+    def test_what_claude_code_finds_in_it(self):
+        self.marketplace({'name': 'a', 'source': self.source()}, {'name': 'b', 'source': './b'})
+        self.plugin('b', 'b')
+        script = '''#!/bin/sh
+[ -d "$3/clone" ] && message="in the plugin" || message="in the marketplace"
+echo '{"manifest": {"file": "'"$3"'/f", "warnings": [], "errors": [{"path": "x", "message": "both"}]}, "contents":
+  [{"file": "'"$3"'/clone/h", "warnings": [], "errors": [{"path": "y", "message": "'"$message"'"}]}]}'
+'''
+        (self.top / 'bin/claude').write_text(script)
+        self.assertEqual(self.run_check()[0],
+                         ['f: x: both', 'clone/h: y: in the marketplace', 'a: clone/h: y: in the plugin'])
+
     def test_the_repository_is_missing(self):
         self.marketplace({'name': 'a', 'source': {'source': 'url', 'url': (self.top / 'gone').as_uri()}})
         self.assertProblem('cannot be read without a login')
@@ -171,6 +221,9 @@ class OtherRepositories(Case):
                 self.assertFalse((self.top / 'ran').exists())
 
     def test_the_addresses_of_github(self):
+        for source in ({'source': 'url', 'url': 'o/r'}, {'source': 'github', 'repo': 'https://github.com/o/r'}):
+            with self.assertRaises(LookupError):
+                check.address(source)
         for source in ({'source': 'github', 'repo': 'o/r'}, {'source': 'git-subdir', 'url': 'o/r'},
                        {'source': 'url', 'url': 'git@github.com:o/r.git'},
                        {'source': 'url', 'url': 'ssh://git@github.com/o/r.git'}):

@@ -4,9 +4,9 @@
 
 ## 會擋下的問題
 
-- `marketplace.json`、`plugin.json`、hooks 或 skill 的格式不對，或 plugin 用了保留名稱、重複名稱（`claude plugin validate` 的 error）。
+- `marketplace.json`、`plugin.json`、hooks 或 skill 的格式不對，或 plugin 用了保留名稱、重複名稱（`claude plugin validate` 的 error）。放在其他存放庫的 plugin 會先抓下來再檢查，npm 來源的不檢查。
 - `marketplace.json` 與 `plugin.json` 的版本號或名稱不同。
-- `source` 指的資料夾不存在，或指的存放庫、branch、資料夾讀不到。私人的存放庫也算讀不到，因為別人裝不起來。
+- `source` 指的資料夾不存在或裡面沒有 plugin，或指的存放庫、branch、資料夾讀不到。私人的存放庫也算讀不到，因為別人裝不起來。
 - 移除或改名的 plugin 沒有寫進 `renames`，或 `renames` 裡原有的一行被拿掉。
 
 最後一項是和上一個 commit 比較：PR 比的是目標分支，push 比的是推送前的 commit。所以直接推到 `main` 而漏寫 `renames` 時，只有那一次會失敗；手動執行時沒有可以比較的 commit，會寫明沒有檢查這一項。
@@ -57,7 +57,7 @@ jobs:
 需要 `claude` 與 Python 3.9 以上。`--base` 是要比較的 commit，用來找出沒有交代去向的 plugin。
 
 ```bash
-python3 .github/actions/check-marketplace/check_marketplace.py . --base origin/main
+python3 .github/actions/check-marketplace/check_marketplace.py . --base "$(git merge-base origin/main HEAD)"
 ```
 
 測試：`python3 tests/repo/test_check_marketplace.py`

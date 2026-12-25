@@ -53,10 +53,15 @@ class TheScript(unittest.TestCase):
     def test_the_text_of_a_page(self):
         marketplaces = {'o/r': ('m', [('a', 'one'), ('b', 'two')]), 'o/s': ('n', [('a', 'three')])}
         text = directory.page({'G': ['o/r'], 'H': ['o/s']}, marketplaces, {'b@m': 'better'})
-        self.assertIn('2 個 plugin，分在 2 個公開的 marketplace', text)
+        self.assertIn('2 個公開的 marketplace，一共列出 3 個 plugin', text)
         self.assertIn('## G\n\n| 安裝時的名稱 | 用途 | marketplace |\n|---|---|---|\n'
                       '| `a@m` | one | [o/r](https://github.com/o/r) |\n| `b@m` | better |', text)
         self.assertIn('- `a@m`、`a@n`\n', text)
+
+    def test_this_marketplace_is_read_from_its_folder(self):
+        listed = json.loads((ROOT / directory.MANIFEST).read_text(encoding='utf-8'))
+        self.assertEqual(directory.read(directory.HERE, directory.MANIFEST), listed)
+        self.assertIsNone(directory.read(directory.HERE, 'gone.json'))
 
     def test_no_plugin_is_listed_twice(self):
         self.assertNotIn('兩個以上', directory.page({'G': ['o/r']}, {'o/r': ('m', [('a', 'one')])}))

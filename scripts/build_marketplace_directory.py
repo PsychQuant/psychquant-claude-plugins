@@ -3,7 +3,7 @@
 
 docs/marketplaces.json lists the repositories, and says what a plugin is for when its own description does not. The
 plugins come from the marketplace.json files on GitHub, read without a login, so a private repository cannot get into
-the page.
+the page. Only this repository is read from the folder of the script, because its list can change in the same commit.
 
 Usage: python3 scripts/build_marketplace_directory.py
 """
@@ -19,12 +19,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / 'docs/marketplaces.json'
 PAGE = ROOT / 'MARKETPLACES.md'
+HERE = 'PsychQuant/psychquant-claude-plugins'
 MANIFEST = '.claude-plugin/marketplace.json'
 LENGTH = 90
 
 INTRO = """# 所有 marketplace 的總目錄
 
-{plugins} 個 plugin，分在 {marketplaces} 個公開的 marketplace。先加 marketplace，再安裝 plugin，例如：
+{marketplaces} 個公開的 marketplace，一共列出 {plugins} 個 plugin。先加 marketplace，再安裝 plugin，例如：
 
 ```bash
 claude plugin marketplace add PsychQuant/macdoc
@@ -39,7 +40,10 @@ claude plugin install che-word-mcp@macdoc
 
 
 def read(repository, path):
-    """A JSON file of a repository on GitHub, or None when there is none."""
+    """A JSON file of a repository, or None when there is none."""
+    if repository == HERE:
+        file = ROOT / path
+        return json.loads(file.read_text(encoding='utf-8')) if file.is_file() else None
     url = f'https://raw.githubusercontent.com/{repository}/HEAD/{path}'
     for attempt in (1, 2, 3):
         try:
@@ -97,8 +101,8 @@ def page(groups, marketplaces, descriptions=None):
         sections.append('\n'.join([f'## {title}', '', '| 安裝時的名稱 | 用途 | marketplace |', '|---|---|---|', *rows]))
     twice = [f'- {"、".join(found)}' for _, found in sorted(places.items()) if len(found) > 1]
     if twice:
-        sections.append('\n'.join(['## 出現在兩個以上 marketplace 的 plugin', '', '名稱相同，只要安裝其中一個。兩邊的版本可能不同。', '', *twice]))
-    intro = INTRO.format(plugins=len(places), marketplaces=sum(map(len, groups.values())))
+        sections.append('\n'.join(['## 出現在兩個以上 marketplace 的 plugin', '', '名稱相同，但內容或版本可能不同。安裝前先看上表的用途。', '', *twice]))
+    intro = INTRO.format(plugins=sum(map(len, places.values())), marketplaces=sum(map(len, groups.values())))
     return '\n\n'.join([intro.rstrip(), *sections]) + '\n'
 
 
