@@ -59,13 +59,13 @@
       "category": "development"
     },
     {
-      "name": "claude-switch",
-      "version": "1.0.0",
+      "name": "account-switch",
+      "version": "2.0.0",
       "description": "Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題",
       "author": {
         "name": "Che Cheng"
       },
-      "source": "./plugins/claude-switch",
+      "source": "./plugins/account-switch",
       "category": "productivity"
     },
     {
@@ -220,11 +220,39 @@
     }
   ],
   "renames": {
+    "claude-switch": "account-switch",
     "akashic-mcp": null,
     "math-tools": null,
     "che-telegram-mcp": null,
     "che-archive-lines": null,
     "progress-bar": null,
-    "che-vpn": null
+    "che-vpn": null,
+    "ai-docs-guide": null,
+    "archive-mail": null,
+    "changelog-tools": null,
+    "che-apple-mail-mcp": null,
+    "che-axiom-systems": null,
+    "che-creative-suite": null,
+    "che-ical-mcp": null,
+    "che-latex-mcp": null,
+    "che-pixel-mcp": null,
+    "che-svg-mcp": null,
+    "che-transport-mcp": null,
+    "che-word-mcp": null,
+    "claude-config-guide": null,
+    "claude-hot-limit": null,
+    "cli-tools": null,
+    "codex-batch": null,
+    "doc-tools": null,
+    "docflow": null,
+    "issue-driven-dev": null,
+    "lean-prover": null,
+    "macdoc": null,
+    "mcp-debug": null,
+    "mcp-diagnose": null,
+    "mcp-tools": null,
+    "parallel-ai-agents": null,
+    "perspective-writer": null,
+    "plugin-tools": null
   }
 }
