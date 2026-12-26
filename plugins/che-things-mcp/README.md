@@ -191,10 +191,11 @@ This plugin requires macOS permissions:
 
 ## Version
 
-Plugin version: 1.8.0 (MCP server version: 1.8.0)
+Plugin version: 2.0.0 (MCP server version: 2.0.0; on macOS 13 and 14 the plugin installs 1.8.0)
 
 ### Changelog
 
+- **2.0.0** (2026-12-26) — macOS 15 is required; on an older macOS the plugin installs 1.8.0. An idle server no longer uses the CPU, and MCP 2026-07-28 is served next to the older versions.
 - **1.8.0** (2026-12-25) — The auth token can stay in the macOS keychain (see [Auth Token](#auth-token)). Dates are stored as the day that was given, in every region; a date that could mean two days is refused. `search_todos` and four other tools read in bulk. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)
 - **1.7.1** (2026-10-19) — Tool calls no longer stall for minutes: AppleScript runs on the main thread, and `get_tags` / `get_areas` read in bulk. Tool calls now run one at a time, so a slow tool delays the others. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)
 - **1.7.0** (2026-10-18) — Binary is Developer ID signed and notarized; Automation permission diagnostics (`--setup`, `--print-tcc-path`, actionable error instead of the raw `-1743`); the update hint removes the old binary first. Details in the [upstream CHANGELOG](https://github.com/PsychQuant/che-things-mcp/blob/main/CHANGELOG.md)

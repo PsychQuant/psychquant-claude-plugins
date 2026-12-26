@@ -21,7 +21,11 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The release of the binary to install. The plugin has a version number of its own (#190).
-DESIRED_VERSION="1.8.0"
+DESIRED_VERSION="2.0.0"
+
+# 2.0.0 and later need macOS 15; 1.8.0 is the last version for older systems.
+OS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+if [[ "$OS_MAJOR" =~ ^[0-9]+$ ]] && (( OS_MAJOR < 15 )); then DESIRED_VERSION="1.8.0"; fi
 
 # Read currently installed version from sidecar (empty string if file missing/unreadable).
 INSTALLED_VERSION=""
