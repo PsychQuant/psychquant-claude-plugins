@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+### Changed
+
+- Uses CheThingsMCP 2.0.0. An idle server no longer uses the CPU (it used to look for input every 10 ms for each open session), and MCP 2026-07-28 is served next to the older versions. It needs macOS 15; on an older macOS the wrapper installs 1.8.0, the last version for it. See the [release notes](https://github.com/PsychQuant/che-things-mcp/releases/tag/v2.0.0).
+
 ## [1.8.0] - 2026-12-25
 
 ### Changed

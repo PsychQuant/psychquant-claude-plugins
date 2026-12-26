@@ -24,7 +24,11 @@ KEYCHAIN_ACCOUNT="che-zotero-mcp"
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The release of the binary to install. The plugin has a version number of its own (#176).
-DESIRED_VERSION="1.19.0"
+DESIRED_VERSION="2.0.0"
+
+# 2.0.0 needs a library that macOS has from version 26 on (PsychQuant/che-zotero-mcp#45); 1.19.0 runs on macOS 14 and 15.
+OS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+if [[ "$OS_MAJOR" =~ ^[0-9]+$ ]] && (( OS_MAJOR < 26 )); then DESIRED_VERSION="1.19.0"; fi
 
 # The SHA-256 of mlx.metallib in that release. Change the two together.
 METALLIB_SHA256="3d23346b362793ddfc1092af485264670c7d3034fe4f9c5b4d4cca842f465538"

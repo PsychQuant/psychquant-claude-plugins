@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+### Changed
+
+- Uses CheZoteroMCP 2.0.0. An idle server no longer uses the CPU (it used to look for input every 10 ms for each open session), and MCP 2026-07-28 is served next to the older versions. It runs on macOS 26 and later; on macOS 14 and 15 the wrapper installs 1.19.0. See the [release notes](https://github.com/PsychQuant/che-zotero-mcp/releases/tag/v2.0.0).
+
 ## [1.2.0] - 2026-12-26
 
 The binary is now [1.19.0](https://github.com/PsychQuant/che-zotero-mcp/releases/tag/v1.19.0). Please update: when two tools that read the library are called at the same time, 1.17.2 and 1.18.0 often end the whole server.

@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "che-apple-notes-mcp",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "description": "Apple Notes MCP server — 21 tools. SQLite 快讀（<10ms）+ AppleScript 寫入（CloudKit-safe），FDA fallback。Folders/notes CRUD、search、batch、undo/redo，雙軌 body（plaintext 或 HTML）。",
       "author": {
         "name": "Che Cheng"
@@ -30,7 +30,7 @@
     },
     {
       "name": "che-things-mcp",
-      "version": "1.8.0",
+      "version": "2.0.0",
       "description": "Things 3 任務管理 MCP Server - 47 個工具支援完整 GTD 工作流程",
       "author": {
         "name": "Che Cheng"
@@ -70,7 +70,7 @@
     },
     {
       "name": "che-xcode-mcp",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "description": "App Store Connect MCP Server — 99 tools across 15 domain managers covering the full ASC API",
       "author": {
         "name": "Che Cheng"
@@ -110,7 +110,7 @@
     },
     {
       "name": "che-zotero-mcp",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Zotero reference manager + academic search + knowledge graph MCP Server",
       "author": {
         "name": "Che Cheng"
