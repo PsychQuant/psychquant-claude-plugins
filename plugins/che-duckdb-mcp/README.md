@@ -52,7 +52,11 @@ cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMC
 
 先複製成新檔再換上，不要直接覆寫 `~/bin/CheDuckDBMCP`：舊版還在執行時就地覆寫，macOS 會終止之後從這個檔案啟動的 server。
 
-然後再 `/plugin install` 即可（wrapper 會偵測到 `~/bin/CheDuckDBMCP` 已存在）。
+接著把版本寫進記錄檔，再 `/plugin install`。沒有這個檔時，wrapper 會下載 release 的 binary 換掉自己編的：
+
+```bash
+~/bin/CheDuckDBMCP --version | awk '{print $2}' > ~/bin/.CheDuckDBMCP.version
+```
 
 ## Version History
 
@@ -78,9 +82,11 @@ cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMC
 
 `db_query` 支援三種輸出格式：
 
-- **json**: 結構化 JSON（預設）
+- **json**: 結構化 JSON（預設）。看起來像數字的文字會變成數字、很大的數字會捨入、`NULL` 的欄位會漏掉，`inf` 與 `nan` 會讓 server 結束（[#11](https://github.com/PsychQuant/che-duckdb-mcp/issues/11)）
 - **markdown**: 表格格式（適合閱讀）
-- **csv**: CSV 格式
+- **csv**: CSV 格式。值要精確時用這個；`NULL` 與空字串看起來一樣
+
+`HUGEINT`（整數的 `sum()`）、清單、struct、`TIMESTAMPTZ` 等型別的值目前不會出現在結果裡（[#4](https://github.com/PsychQuant/che-duckdb-mcp/issues/4)），先轉成 `VARCHAR`。結果被 `limit` 截斷時，只有 markdown 會說明（[#19](https://github.com/PsychQuant/che-duckdb-mcp/issues/19)）。
 
 ## 技術細節
 
@@ -92,7 +98,7 @@ cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMC
 
 ## 安全考量
 
-1. `db_query` 與 `db_describe` 只讀：一次只執行一個敘述，由 DuckDB 的 parser 確認它是查詢，在唯讀交易裡執行，有副作用的函式會被拒絕
+1. `db_query` 與 `db_describe` 只讀：一次只執行一個敘述，由 DuckDB 的 parser 確認它是查詢，在唯讀交易裡執行（`db_execute` 開的交易還沒結束時，在那個交易裡執行），有副作用的函式會被拒絕
 2. 預設限制返回 1000 行
 3. 支援唯讀模式（`db_connect` 的 `read_only: true`），檔案要已經存在
 4. **沒有記憶體上限**（[#7](https://github.com/PsychQuant/che-duckdb-mcp/issues/7)）：中間結果很大的查詢可能用光整台電腦的記憶體
