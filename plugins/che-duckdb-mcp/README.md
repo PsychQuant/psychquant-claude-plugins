@@ -24,7 +24,7 @@
 | 工具 | 功能 |
 |------|------|
 | `db_connect` | 連接資料庫（記憶體或檔案，自動檢查 storage version） |
-| `db_query` | 執行 SELECT 查詢（錯誤訊息含 DuckDB 原始內容） |
+| `db_query` | 執行一個 SELECT 查詢，只讀（錯誤訊息含 DuckDB 原始內容） |
 | `db_execute` | 執行 DDL/DML 語句 |
 | `db_list_tables` | 列出表格和視圖 |
 | `db_describe` | 描述表格或查詢結構 |
@@ -58,6 +58,7 @@ cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMC
 
 | Version | Date | Changes |
 |---------|------|---------|
+| v2.5.0 | 2026-12-26 | **請更新**：以前唯讀連線仍能刪資料表。`db_query`、`db_describe` 現在只讀；唯讀開檔時檔案要已經存在；`ATTACH`、`SET` 這類指令改用 `db_execute` |
 | v2.2.1 | 2026-04-22 | Wrapper auto-download now version-aware (re-downloads `~/bin/CheDuckDBMCP` when binary lags upstream) |
 | v2.2.0 | 2026-04-14 | SessionStart hook for binary version check + MCP server key rename for namespace consistency |
 | v2.1.1 | 2026-04-14 | Rename MCP server to `che-duckdb-mcp` for namespace unification across plugin / wrapper / settings |
@@ -86,15 +87,16 @@ cp .build/release/CheDuckDBMCP ~/bin/CheDuckDBMCP.new && mv -f ~/bin/CheDuckDBMC
 - **語言**: Swift 5.9+
 - **平台**: macOS 13.0+
 - **MCP SDK**: swift-sdk 0.12.0
-- **DuckDB**: duckdb-swift pinned revision `d90cf8d`（DuckDB v1.5.0-dev）
+- **DuckDB**: duckdb-swift pinned revision `4d9fb7c`（DuckDB v1.6.0-dev3343）
 - **快取**: `~/.cache/che-duckdb-mcp/`（HTTP 條件式更新）
 
 ## 安全考量
 
-1. `db_query` 僅允許 SELECT/WITH/SHOW/DESCRIBE/EXPLAIN/PRAGMA
+1. `db_query` 與 `db_describe` 只讀：一次只執行一個敘述，由 DuckDB 的 parser 確認它是查詢，在唯讀交易裡執行，有副作用的函式會被拒絕
 2. 預設限制返回 1000 行
-3. 支援唯讀模式
-4. **Local-use only**：錯誤訊息含檔案路徑、schema、SQL 片段，不適合未經 sanitize 的遠端部署
+3. 支援唯讀模式（`db_connect` 的 `read_only: true`），檔案要已經存在
+4. **沒有記憶體上限**（[#7](https://github.com/PsychQuant/che-duckdb-mcp/issues/7)）：中間結果很大的查詢可能用光整台電腦的記憶體
+5. **Local-use only**：錯誤訊息含檔案路徑、schema、SQL 片段，不適合未經 sanitize 的遠端部署
 
 ## 連結
 

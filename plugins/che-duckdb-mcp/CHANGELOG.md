@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
+**Please update.** The server before this version could still lose tables on a connection opened with `read_only: true`.
+
+### Changed
+
+- The wrapper installs CheDuckDBMCP 2.5.0 ([release notes](https://github.com/PsychQuant/che-duckdb-mcp/releases/tag/v2.5.0)). `db_query` and `db_describe` only read, and `read_only: true` opens the file in DuckDB's read-only mode.
+- What can stop working: with `read_only: true` the database file must already exist, and statements such as `ATTACH`, `SET` and `COPY … TO` run only in `db_execute`, which refuses everything on such a connection. Every query takes about 20 to 50 milliseconds longer.
+- The skill says so, and names the known problems: there is no memory limit (PsychQuant/che-duckdb-mcp#7), values of some column types are missing from results (PsychQuant/che-duckdb-mcp#4), and JSON output changes some values (PsychQuant/che-duckdb-mcp#11).
+
 ## [2.4.0] - 2026-12-25
 
 ### Changed
