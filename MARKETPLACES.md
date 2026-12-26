@@ -73,7 +73,7 @@ claude plugin install che-word-mcp@macdoc
 | `tschema-check@manuscript-tools` | Source-fidelity review for documents written from source material: three-layer method… | [ManuscriptTools/manuscript-tools](https://github.com/ManuscriptTools/manuscript-tools) |
 | `flow@manuscript-tools` | Plan an article as a flow, before its sentences or from a draft: lay out the flow, make… | [ManuscriptTools/manuscript-tools](https://github.com/ManuscriptTools/manuscript-tools) |
 | `cite-check@manuscript-tools` | Check the citations of a LaTeX manuscript against the cited works themselves: entries… | [ManuscriptTools/manuscript-tools](https://github.com/ManuscriptTools/manuscript-tools) |
-| `che-ntucool@che-ntucool` | NTU COOL (Canvas LMS) — che-ntucool CLI (state, modules, quizzes from markdown… | [PsychQuant/che-ntucool-mcp](https://github.com/PsychQuant/che-ntucool-mcp) |
+| `che-ntucool@che-ntucool` | NTU COOL (Canvas LMS) — che-ntucool CLI (state, modules, quizzes from markdown… | [PsychQuant/che-ntucool](https://github.com/PsychQuant/che-ntucool) |
 
 ## 語音、影像與創作
 
