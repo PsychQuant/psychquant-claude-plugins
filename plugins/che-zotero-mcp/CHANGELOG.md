@@ -25,7 +25,7 @@ The binary is now [1.19.0](https://github.com/PsychQuant/che-zotero-mcp/releases
 
 ### Known issues
 
-- The graph tools can still end the server when several of them are called at the same time (PsychQuant/che-zotero-mcp#39).
+- The graph tools, `graph_import_from_zotero` included, can still end the server when several of them are called at the same time (PsychQuant/che-zotero-mcp#39).
 - Version 1.19.0 of the binary was not run on macOS 14 or 15.
 
 ## [1.1.0] - 2026-12-26
