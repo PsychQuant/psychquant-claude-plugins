@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+The binary is now [1.19.0](https://github.com/PsychQuant/che-zotero-mcp/releases/tag/v1.19.0). Please update: when two tools that read the library are called at the same time, 1.17.2 and 1.18.0 often end the whole server.
+
+### Changed
+
+- The wrapper installs version 1.19.0 of the binary (#272).
+  - Calls at the same time no longer end the server when they read the library (PsychQuant/che-zotero-mcp#38).
+  - Semantic search works on a new installation (PsychQuant/che-zotero-mcp#35), and after a restart without building the index again (PsychQuant/che-zotero-mcp#18). Run `zotero_build_index` once after this update; the first run downloads the model (1.2 GB).
+  - Without `mlx.metallib`, the tools of semantic search return an error. They do not end the server any more.
+- The skill says how long the first index takes, and when to build it again (#272).
+
+### Known issues
+
+- The graph tools, `graph_import_from_zotero` included, can still end the server when several of them are called at the same time (PsychQuant/che-zotero-mcp#39).
+- Version 1.19.0 of the binary was not run on macOS 14 or 15.
+
 ## [1.1.0] - 2026-12-26
 
 The binary is now [1.18.0](https://github.com/PsychQuant/che-zotero-mcp/releases/tag/v1.18.0). Update before you merge duplicates: 1.17.2 deletes their attachments and notes for good.

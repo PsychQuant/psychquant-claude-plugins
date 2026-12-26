@@ -141,13 +141,13 @@ allowed-tools:
 4. `graph_citation_network` — trace influence paths
 
 ### Semantic Search (First Use)
-1. `zotero_build_index` — build vector index (one-time, takes ~30s)
+1. `zotero_build_index` — build the vector index. The first time it downloads the model (1.2 GB), so it can take several minutes; a large library takes longer, because the items are read one by one
 2. `zotero_semantic_search` — search by meaning, not just keywords
 
 ## Best Practices
 
 1. **Use `academic_search` for discovery, `zotero_search` for your library** — don't confuse external search with local search
-2. **Build semantic index once** — `zotero_build_index` only needs to run when library changes significantly
+2. **Build semantic index once** — `zotero_build_index` only needs to run when the library changes significantly, and when a search says that the index is empty or was built with another model, as after an update from 1.18.0 or earlier
 3. **Use DOI whenever possible** — `zotero_add_item_by_doi` auto-fills all metadata correctly
 4. **Check duplicates periodically** — `zotero_find_duplicates` prevents bibliography bloat
 5. **Organize with collections** — use `zotero_create_collection` + `zotero_add_to_collection` for project-based organization
