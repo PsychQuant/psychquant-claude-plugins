@@ -199,16 +199,6 @@
       "category": "development"
     },
     {
-      "name": "che-biblatex-mcp",
-      "version": "0.4.1",
-      "description": "BibLaTeX MCP server — parse, validate (APA 7), auto-fix, section classify, and diff against Zotero",
-      "author": {
-        "name": "Che Cheng"
-      },
-      "source": "./plugins/che-biblatex-mcp",
-      "category": "productivity"
-    },
-    {
       "name": "mcp-tcc",
       "version": "0.2.0",
       "description": "MCP 開發時的 macOS TCC 授權：診斷 EventKit、Apple Events、Accessibility、Full Disk Access 授權卡住，量出 macOS 檢查的是哪個程序，並把 Info.plist、entitlements 與可行動的授權錯誤訊息做進 Swift MCP。後兩項只涵蓋該授權給哪一個程序。取自 che-ical-mcp。",
@@ -232,6 +222,7 @@
     "changelog-tools": null,
     "che-apple-mail-mcp": null,
     "che-axiom-systems": null,
+    "che-biblatex-mcp": null,
     "che-creative-suite": null,
     "che-ical-mcp": null,
     "che-latex-mcp": null,
