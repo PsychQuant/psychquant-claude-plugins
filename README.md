@@ -189,8 +189,17 @@ skill 名不變，只有 plugin 前綴改變。
 [livedocs](https://github.com/PsychQuantAgent/livedocs) 的 `look-up` skill 取代。livedocs 現在由
 `claude-code-logos` marketplace 發布（原本的 `livedocs-marketplace` 已於 2026-11 移除），
 安裝方式見該 repo 的 README。原始碼保留在
-[`archived/ai-docs-guide/`](archived/ai-docs-guide/)，退役說明見其
-[CHANGELOG](archived/ai-docs-guide/CHANGELOG.md)。
+[`archive/ai-docs-guide/`](archive/ai-docs-guide/)，退役說明見其
+[CHANGELOG](archive/ai-docs-guide/CHANGELOG.md)。
+
+### che-biblatex-mcp → 已退役
+
+`che-biblatex-mcp` 於 2026-12-27 退役，由 [macdoc](https://github.com/PsychQuant/macdoc) 的
+`macdoc bib validate`、`fix`、`diff-zotero` 取代（CLI 0.18.0+，PsychQuant/macdoc#379）。
+它很少被呼叫，卻在每個 session 都開著一個 server。查詢、新增、修改、刪除與純文字匯入沒有對應的子命令：
+直接編輯 `.bib` 檔，再用 `validate` 檢查。既有安裝者依序執行：
+`claude plugin uninstall che-biblatex-mcp@psychquant-claude-plugins`、`claude plugin marketplace add PsychQuant/macdoc`、
+`claude plugin install macdoc@macdoc`。原始碼保留在 [`archive/che-biblatex-mcp/`](archive/che-biblatex-mcp/)。
 
 ## Moved plugins
 

@@ -24,7 +24,6 @@ import test_update_commands as base
 WRAPPERS = {
     'agent-cacher': 'cacher-mcp-arm64-macos',
     'che-apple-notes-mcp': 'CheAppleNotesMCP',
-    'che-biblatex-mcp': 'CheBiblatexMCP',
     'che-duckdb-mcp': 'CheDuckDBMCP',
     'che-pixel-mcp': 'ChePixelMCP',
     'che-svg-mcp': 'CheSvgMCP',
@@ -1066,8 +1065,8 @@ class HookCurlrc(LocalServer):
 
 
 class Copies(Case):
-    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / nine identical copies
-    def test_nine_identical_copies(self):
+    # spectra-scenario: plugin-binary-install / One wrapper is changed alone / eight identical copies
+    def test_eight_identical_copies(self):
         copies = {}
         for plugin in WRAPPERS:
             found = BLOCK.findall(wrapper(plugin).read_text())

@@ -1,6 +1,6 @@
 # 所有 marketplace 的總目錄
 
-35 個公開的 marketplace，一共列出 89 個 plugin。先加 marketplace，再安裝 plugin，例如：
+35 個公開的 marketplace，一共列出 88 個 plugin。先加 marketplace，再安裝 plugin，例如：
 
 ```bash
 claude plugin marketplace add PsychQuant/macdoc
@@ -31,7 +31,7 @@ claude plugin install che-word-mcp@macdoc
 
 | 安裝時的名稱 | 用途 | marketplace |
 |---|---|---|
-| `harness-devtools@che-plugin-devtools` | 提供 29 個 Claude Code 技能，涵蓋外掛、MCP、Swift CLI 和 iOS／macOS App 的開發與發布 | [PsychQuantAgent/che-plugin-devtools](https://github.com/PsychQuantAgent/che-plugin-devtools) |
+| `harness-devtools@che-plugin-devtools` | 提供 33 個 Claude Code 技能，涵蓋外掛、MCP、Swift CLI 和 iOS／macOS App 的開發與發布 | [PsychQuantAgent/che-plugin-devtools](https://github.com/PsychQuantAgent/che-plugin-devtools) |
 | `doc-guardian@che-plugin-devtools` | 文件紀律守門 —— 確保 CHANGELOG / README / CLAUDE.md / wiki 不落後於 code | [PsychQuantAgent/che-plugin-devtools](https://github.com/PsychQuantAgent/che-plugin-devtools) |
 | `skill-best-practices@claude-code-logos` | Evidence-based practices for writing better Claude Code skills — 9 practices from… | [PsychQuantAgent/claude-code-logos](https://github.com/PsychQuantAgent/claude-code-logos) |
 | `live-checks@claude-code-logos` | The shared format of a project's live-check CSV — one row per run against the real thing… | [PsychQuantAgent/claude-code-logos](https://github.com/PsychQuantAgent/claude-code-logos) |
@@ -110,7 +110,6 @@ claude plugin install che-word-mcp@macdoc
 | `batch-ocr@psychquant-claude-plugins` | Folder-level OCR pipeline orchestrator wrapping macdoc — PDF→PNG split, parallel OCR with… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `agent-cacher@psychquant-claude-plugins` | Explicit-lookup cache for AI agent shell calls — records every invocation to SQLite… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `bestocr@psychquant-claude-plugins` | Text-recognition routing for documents — probe first (born-digital → text-layer… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
-| `che-biblatex-mcp@psychquant-claude-plugins` | BibLaTeX MCP server — parse, validate (APA 7), auto-fix, section classify, and diff… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `mcp-tcc@psychquant-claude-plugins` | MCP 開發時的 macOS TCC 授權：診斷 EventKit、Apple Events、Accessibility、Full Disk Access 授權卡住，量出… | [PsychQuant/psychquant-claude-plugins](https://github.com/PsychQuant/psychquant-claude-plugins) |
 | `che-apple-mail-mcp@che-apple-mail-mcp` | Apple Mail tools and Markdown archiving workflows for macOS | [PsychQuant/che-apple-mail-mcp](https://github.com/PsychQuant/che-apple-mail-mcp) |
 | `che-ical-mcp@che-ical-mcp` | macOS 行事曆與提醒事項 MCP Server - EventKit 整合，29 個工具，--cli 直接呼叫模式、--setup TCC 預授權（前景… | [PsychQuant/che-ical-mcp](https://github.com/PsychQuant/che-ical-mcp) |
