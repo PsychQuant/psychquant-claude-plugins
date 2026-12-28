@@ -18,7 +18,8 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Fixed
 
-- `safari-plaud-upload` no longer names two skills that were retired (PsychQuant/safari-browser#275). It says that no skill reads the status at present, and that the `plaud-mcp-connector` plugin downloads transcripts.
+- The step that fills a text question of a Google Form runs in bash: an apostrophe in its check of the answer kept bash from running any of it.
+- `safari-plaud-upload` no longer names two skills that were retired (PsychQuant/safari-browser#275). It says that no skill reads the status at present, and that `plaud-mcp-connector:plaud-download` downloads transcripts.
 
 ## [2.14.0] - 2026-12-25
 

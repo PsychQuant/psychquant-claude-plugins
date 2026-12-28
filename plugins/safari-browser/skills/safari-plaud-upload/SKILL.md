@@ -22,7 +22,7 @@ Trigger phrases:
 
 Do NOT trigger for:
 - Querying Plaud transcription status → no skill does this at present; the Plaud web app shows it.
-- Downloading transcripts → the `plaud-mcp-connector` plugin does this.
+- Downloading transcripts → `plaud-mcp-connector:plaud-download` does this, for the recordings or the range of dates that the user names.
 - Chrome / non-Safari browser automation → use a Chrome-based tool.
 
 ## Preconditions

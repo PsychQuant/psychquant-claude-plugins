@@ -71,11 +71,11 @@ What goes in each:
 
 A playbook MUST work for any user who installs the plugin and satisfies the `Preconditions`. Do NOT hardcode a specific account, plan tier, regional URL, or folder name — surface those in `Preconditions` so users can adapt them.
 
-If your workflow cannot be generalized, keep it as a user-local playbook at `~/.claude/skills/safari-<site>-<action>/SKILL.md` instead of shipping it in the plugin.
+If your workflow cannot be generalized, keep it as a user-local playbook at `~/.claude/skills/safari-<site>-<action>/SKILL.md`, or `~/.claude/skills/<kind>-<action>/SKILL.md` for a kind of page, instead of shipping it in the plugin.
 
 ## User-local override
 
-Users can override or extend plugin-hosted playbooks by placing their own `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md` using the same naming, frontmatter, and body structure. Claude Code's native skill loading handles discovery — the plugin adds no custom precedence logic.
+Users can override or extend plugin-hosted playbooks by placing their own `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md`, or at `~/.claude/skills/<kind>-<action>/SKILL.md` (the list of the specification is for the plugin only), using the same naming, frontmatter, and body structure. Claude Code's native skill loading handles discovery — the plugin adds no custom precedence logic.
 
 ## Review checklist
 
