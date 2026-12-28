@@ -58,14 +58,14 @@ Run each step and check the expected result before moving on. Target the Plaud t
 
 4. **Attach the file**
 
-   Prefer the native file dialog (requires AX / Accessibility permission for safari-browser):
-   ```bash
-   safari-browser upload --native "input[type=file]" <absolute-path> --url plaud
-   ```
-
-   If AX is not granted OR the dialog is stubborn, fall back to JS:
+   A file of up to 10 MB goes in without a file dialog, and Safari stays where it is:
    ```bash
    safari-browser upload --js "input[type=file]" <absolute-path> --url plaud
+   ```
+
+   Only for a larger file, or when the page does not take that one, use the native file dialog. It needs the Accessibility permission, brings Safari to the front and uses the keyboard, so say why it is needed; a hook of the plugin asks the user before it runs:
+   ```bash
+   safari-browser upload --native "input[type=file]" <absolute-path> --url plaud
    ```
    Expected: the filename appears in Plaud's upload progress list or in the current folder's item list.
 

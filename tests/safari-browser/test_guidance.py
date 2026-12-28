@@ -298,11 +298,19 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('no skill does this at present', upload)
         self.assertIn('`plaud-mcp-connector:plaud-download` does this, for the recordings or the range of dates', upload)
 
+    def test_the_skills_prefer_a_way_that_stays_behind_the_person(self):
+        main = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('### Safari Stays Behind the Person')[1].split('\n### ')[0]
+        for text in ('`--foreground`', '`--native`', '`--allow-hid`', 'Look for a way without the flag first', 'say in one sentence why the flag is needed',
+                     'do not try it in another form'):
+            self.assertIn(text, main)
+        upload = (PLUGIN / 'skills/safari-plaud-upload/SKILL.md').read_text()
+        self.assertLess(upload.index('safari-browser upload --js'), upload.index('safari-browser upload --native'))
+
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.15.0')
+        self.assertEqual(plugin['version'], '2.16.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])

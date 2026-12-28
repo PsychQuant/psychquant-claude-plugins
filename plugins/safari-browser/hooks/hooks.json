@@ -9,6 +9,35 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(safari-browser *)",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" name",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(*/safari-browser *)",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" path",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__safari[._](upload|pdf|open|tab[._].*)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" mcp",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
