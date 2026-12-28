@@ -81,10 +81,20 @@ class AskBeforeFront(unittest.TestCase):
             "bash -c '" + native + "'", 'bash -lc "cd /tmp && ' + native + '"', "eval '" + native + "'", 'nohup sh -c "' + native + '"',
             '# a comment that ends in \\\n' + native, 'echo a\\\\\n' + native,
             'cat <<EOF\n$(' + native + ')\nEOF', 'cat <<EOF\nshe said "\n`' + native + '`\nEOF', 'cat <<EOF\nx\nEOF\n' + native, "cat <<'A B'\nx\nA B\n" + native,
+            'mode=--native; F=("$mode" x y); safari-browser upload "${F[@]}"', 'a=--native; b="$a"; safari-browser upload "$b" x y',
+            'F=(--js x y); F[0]=--native; safari-browser upload "${F[@]}"', 'if true; then F=(--native); fi; safari-browser upload "${F[@]}" x y',
+            'for F in --js --native; do safari-browser upload $F x y; done', 'set -- --native; safari-browser upload "$@" x y',
+            "bash -c 'safari-browser upload \"$@\"' _ --native x y", "bash -ce '" + native + "'", "bash -c -e -- '" + native + "'",
+            'SB=a; SB=~/bin/safari-browser; $SB upload --native x y', 'r=${r:-$(' + native + ')}', 'echo "${r:-`' + native + '`}"', 'F=${F:---native}; safari-browser upload $F x y',
+            "bash <<'EOF'\n" + native + '\nEOF', 'ssh me bash -s <<EOF\n' + native + '\nEOF', 'cat <<EOF\n$(safari-browser upload "a&b" --native)\nEOF',
+            'find . -name a.pdf -exec safari-browser upload --native x {} \\;',
             'safari-browser > >(tee /tmp/up.log) upload --native x y', 'results=( $(' + native + ') )')])
-        self.assertSilent(["FILE='/tmp/meeting --native notes.m4a'; safari-browser upload --js x \"$FILE\"",
+        self.assertAsks([('safari-browser tab --profile 個人 2 --foreground', '--foreground'), ('safari-browser tab --window 2 new --foreground', '--foreground')])
+        self.assertSilent(["env LC_ALL=C printf '%s ' safari-browser upload --native", 'ls | xargs -I{} echo safari-browser upload --native x {}',
+                           'F=(--js); safari-browser upload "${F[@]}" x "$FILE"', 'M="use --native"; git commit -m "$M"; safari-browser upload --js x "$FILE"',
+                           "FILE='/tmp/meeting --native notes.m4a'; safari-browser upload --js x \"$FILE\"",
                            'F=(--js # use --native only as a fallback\n); safari-browser upload "${F[@]}" x y',
-                           'safari-browser tab close 2 --foreground', "cat <<'EOF'\n$(" + native + ')\nEOF', "bash -c 'echo --native' safari-browser",
+                           'safari-browser tab focus 2 --foreground', "cat <<'EOF'\n$(" + native + ')\nEOF', "bash -c 'echo --native' safari-browser",
                            'echo "bash -c safari-browser upload --native"'])
 
     def test_a_call_without_such_a_flag_is_not_asked_about(self):
@@ -121,7 +131,11 @@ class AskBeforeFront(unittest.TestCase):
                 subprocess.run(['/bin/bash', '-c', command], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=30,
                                env={'PATH': f'{program.parent}{os.pathsep}/usr/bin:/bin', 'LOG': str(log), 'HOME': folder})
                 with self.subTest(command=command):
-                    self.assertEqual(ask({'command': command}) is not None, '--native' in log.read_text().splitlines())
+                    given, asked = '--native' in log.read_text().splitlines(), ask({'command': command}) is not None
+                    # With a variable there can be a question too many: which one has the flag is not followed.
+                    self.assertTrue(asked or not given)
+                    if '$' not in call:
+                        self.assertEqual(asked, given)
 
     def test_only_the_command_counts(self):
         self.assertIsNone(ask({'command': 'safari-browser documents', 'description': 'safari-browser upload --native'}))

@@ -19,7 +19,9 @@ Only a flag that the subcommand has SHALL count, by this closed list:
 
 The hook SHALL cover two ways to run the program: a command of the Bash tool, by the name `safari-browser` or a path to it, and a tool of the server `safari-browser mcp` with one of these options set to true. The server can have any name; a tool of another server that is called like one of these (`safari.upload`) is asked about as well.
 
-Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL read the command itself as words of a shell: quotes, continued lines, redirections, comments, here-documents, and the commands in `$(...)` and in backticks. It SHALL read the text of `bash -c` and `eval` and the commands in a here-document without quotes in the same way, because a shell runs them, and it SHALL find the program behind another one that runs it, such as `env` or `timeout`. A flag SHALL count only as an argument of a call of the program, also when it comes from a variable or an array that the same command sets; every value that a name gets in the command counts. Text in single quotes, in a comment or in a here-document with quotes SHALL NOT count, and neither SHALL the description of a call or its directory.
+Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL read the command itself as words of a shell: quotes, continued lines, redirections, comments, here-documents, and the commands in `$(...)` and in backticks. It SHALL read the text of `bash -c`, `eval` and `bash <<EOF` and the commands in a here-document without quotes in the same way, because a shell runs them. It SHALL find the program behind another one that runs it, by a closed list in the script (`sudo`, `env`, `timeout`, `xargs`, `find` and others). A flag SHALL count only as an argument of a call of the program. A flag that is mentioned in a longer text in quotes, in a comment or in a here-document with quotes SHALL NOT count, and neither SHALL the description of a call or its directory.
+
+Which value a variable has when the program runs is not followed. A call that takes an argument from a variable SHALL be asked about when the same command gives the flag to any variable or array: a question too many is better than none. When all such arguments are in double quotes, only a value that is the flag itself counts, so the name of a file that has a flag in it does not.
 
 An error of the hook SHALL NOT stop a command: it ends with exit code 0 and prints nothing.
 
@@ -56,7 +58,7 @@ This is a question and not a boundary. The hook does not see a flag that a scrip
 
 - **GIVEN** 270 commands made of assignments, forms around a command and calls of the program
 - **WHEN** bash runs each with a program that writes down its arguments, and the hook reads the same command
-- **THEN** the hook asks exactly when the program was given the flag
+- **THEN** the hook asks for each command in which the program was given the flag, and for no other command that has no variable
 
 #### Scenario: A command that only mentions a flag
 

@@ -58,7 +58,7 @@ Run each step and check the expected result before moving on. Target the Plaud t
    ```bash
    safari-browser click @eN --url plaud
    ```
-   Expected: an in-page drop zone becomes visible. When a file dialog opens instead, let the user choose the file or close it, and count again.
+   Expected: an in-page drop zone becomes visible. When a file dialog opens instead, let the user choose the file there and go on with step 5, or close it and count again. Do not attach a file that the page has taken already.
 
 4. **Attach the file**
 
