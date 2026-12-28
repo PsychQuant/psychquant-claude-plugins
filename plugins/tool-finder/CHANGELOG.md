@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
 ### Changed
-- `which` and `which-better` no longer pre-approve `claude`, `Rscript`, package managers, `command`, `sed` and `sort`. Claude Code asks before it runs them. (#147)
+- `which` and `which-better` no longer pre-approve `claude`, `Rscript`, package managers, `command`, `sed` and `sort`. Both skills start a `claude -p` of their own, so Claude Code now asks in every run. (#147) This is in Manual mode; in auto mode a classifier decides.
+- **The two skills do not work inside `claude -p` after this update**, unless you allow their commands there. Nobody can answer a question in such a run, so Claude Code denies the commands. Allow them with `--allowedTools`, or under `permissions.allow` in your settings.
 
 ## [1.0.0] - (date unknown — please fill in)
 

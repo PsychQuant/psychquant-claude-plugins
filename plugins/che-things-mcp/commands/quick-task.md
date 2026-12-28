@@ -18,7 +18,7 @@ Parse the user's natural language input and create a task in Things 3.
    - "today", "tonight" → when: "today"
    - "tomorrow" → when: "tomorrow"
    - "someday", "eventually" → when: "someday"
-   - Specific dates → due_date parameter
+   - Specific dates → due_date parameter, as `YYYY-MM-DD` ("next Friday" is an error: work out the day first)
 3. **Project**: Look for "for [project]" or "in [project]"
 4. **Tags**: Look for "#tag" patterns
 

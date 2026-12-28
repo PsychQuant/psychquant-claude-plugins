@@ -5,8 +5,10 @@ only the fields below are written, and an answer that breaks a rule is refused a
 comes from Telegram, never from the session.
 
   inbox-answer.py check PENDING_FILE OFFSET_FILE     fails when the result of a check could not be kept in these files
-  inbox-answer.py messages GROUP BOT < updates       the answer of getUpdates: prints the last update_id (or an empty line),
-                                                     and on the next line the messages of the group, as a JSON list
+  inbox-answer.py messages < updates                 the number of the group, that of the bot and the answer of getUpdates, each
+                                                     with a NUL behind it, because other accounts can list the arguments (#245):
+                                                     prints the last update_id (or an empty line), and on the next line the
+                                                     messages of the group, as a JSON list
   inbox-answer.py use PENDING_FILE LAST < answer     adds the items of the answer to the file; prints the status and the
                                                      number of items that wait
 On failure: the reason on standard error, exit status 1, and no file changed.
@@ -97,8 +99,11 @@ def messages(group, bot, text):
                           'name': ' '.join(filter(None, (sender.get('first_name'), sender.get('last_name')))), 'text': text,
                           'reply_to': replied.get('text') or replied.get('caption')})
     # Claude Code puts the content of a file into a request that holds `@` and its path, without any tool. In JSON `\u0040`
-    # is the same character. The list is in UTF-8, which has no half of a pair of surrogates.
-    found = json.dumps(found, ensure_ascii=False).replace('@', '\\u0040')
+    # is the same character. The list is in UTF-8, which has no half of a pair of surrogates. It stays on one line for every
+    # reader, so that no message can pass for a setting (#245).
+    found = json.dumps(found, ensure_ascii=False)
+    for character in '@\x7f\x85\u2028\u2029':
+        found = found.replace(character, f'\\u{ord(character):04x}')
     sys.stdout.buffer.write(f"{'' if last is None else last}\n{found}\n".encode('utf-8', 'replace'))
 
 
@@ -158,9 +163,9 @@ def use(path, last, text):
 
 
 if __name__ == '__main__':
-    command, first, second = sys.argv[1:]
+    command, *names = sys.argv[1:]
     if command == 'check':
-        check(first, second)
+        check(*names)
     else:
         given = sys.stdin.buffer.read().decode('utf-8', 'replace')
-        messages(first, second, given) if command == 'messages' else use(first, int(second), given)
+        messages(*given.split('\0')[:3]) if command == 'messages' else use(names[0], int(names[1]), given)

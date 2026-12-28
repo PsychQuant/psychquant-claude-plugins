@@ -314,7 +314,7 @@ Each of the five SessionStart hooks SHALL read the newest version from the redir
 ---
 ### Requirement: The wrappers download a release without the GitHub API
 
-The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-biblatex-mcp`, `che-duckdb-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the nine wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request. The wrapper of `agent-cacher` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
+The wrappers of `agent-cacher`, `che-apple-notes-mcp`, `che-duckdb-mcp`, `che-pixel-mcp`, `che-svg-mcp`, `che-things-mcp`, `che-xcode-mcp` and `che-zotero-mcp` start `~/bin/<asset>` and keep the version they last installed in `~/bin/.<asset>.version`; `agent-cacher` installs the asset `cacher-mcp-arm64-macos` as `~/bin/cacher-mcp` with the record `~/bin/.cacher-mcp.version`, and its other program is the subject of a requirement below. Where an Example in this specification has each of the eight wrappers start, the program `cacher` is already in `~/.local/bin` for the wrapper of `agent-cacher`, so that the Example is about its server; the Examples of that requirement are about both programs. For the same reason `~/bin` already has an `mlx.metallib` for the wrapper of `che-zotero-mcp`, and what such an Example says about the files in `~/bin` leaves that file out; the requirement about it is below. The plugins have version numbers of their own, so the wrappers SHALL name the wanted release of the binary in their own text and SHALL NOT use the version of the plugin. A wrapper SHALL install the wanted version when the binary is missing or when the recorded version differs from the wanted one, except in the case of a replaced plugin version below, and SHALL otherwise start the binary without a request, except for the second file of `che-zotero-mcp` below. The wrapper of `agent-cacher` also starts a copy it finds in `/usr/local/bin`, in `~/.local/bin` or in a source build, and SHALL then not install that program.
 
 The wrapper SHALL download `releases/download/v<wanted version>/<asset>` from `github.com`. Only when the server answers that address with 404 SHALL it install the asset of the latest release. It SHALL find that release as the hooks do, through the redirect of `releases/latest` to the address of a tag `v<version>` on `https://github.com`, under any owner and repository name; without such an address it SHALL download `releases/latest/download/<asset>`. It SHALL NOT send a request to `api.github.com`.
 
@@ -330,7 +330,7 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 ##### Example: all wrappers install and update
 
 - **GIVEN** an empty home directory, or version 1.0.0 installed and recorded as 0.0.1
-- **WHEN** each of the nine wrappers starts twice
+- **WHEN** each of the eight wrappers starts twice
 - **THEN** the first start runs the new version, which has a new inode, mode 0755 and a matching record, no request went to `api.github.com`, and the second start sends no request
 
 #### Scenario: The wanted version has no such file
@@ -341,7 +341,7 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 ##### Example: fall back to the latest release
 
 - **GIVEN** a transferred repository whose latest release is tagged `v99.0.0` and which has no release of the wanted version
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it runs the asset it downloaded from `releases/download/v99.0.0`, the output names `v99.0.0` and the wanted version, and the record holds the wanted version
 
 #### Scenario: The latest tag cannot be read
@@ -352,13 +352,13 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 ##### Example: latest release without a readable tag
 
 - **GIVEN** no release of the wanted version, and a latest release tagged `2.0.0-hotfix`
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it runs the asset of `releases/latest/download`, and the output contains `the latest release` and `not checked`
 
 ##### Example: latest release on another site
 
 - **GIVEN** version 1.0.0 installed, no release of the wanted version, and a redirect of `releases/latest` to the tag `v99.0.0` at each of the four addresses of the Example "redirect to a tag on another site"
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it runs the asset of `releases/latest/download`, the output contains `the latest release` and `not checked`, and it does not name `99.0.0`
 
 #### Scenario: The plugin and its binary have different version numbers
@@ -368,13 +368,13 @@ After an install the wrapper SHALL record the wanted version, also when it insta
 
 ##### Example: plugin version 9.9.9
 
-- **GIVEN** a copy of each of the nine plugins whose `plugin.json` has version 9.9.9
+- **GIVEN** a copy of each of the eight plugins whose `plugin.json` has version 9.9.9
 - **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** each installs and records the version in its own text
 
 ##### Example: wrapper without plugin.json
 
-- **GIVEN** a copy of each of the nine plugins without a `plugin.json`
+- **GIVEN** a copy of each of the eight plugins without a `plugin.json`
 - **WHEN** its wrapper starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** each installs and records the version in its own text, and runs the new version
 
@@ -419,7 +419,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: wrong content is refused by a wrapper
 
 - **GIVEN** a published checksum that belongs to other content
-- **WHEN** each of the nine wrappers starts, with an empty home directory and with version 1.0.0 installed
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** the output says that the download does not match, an installed version 1.0.0 still runs with the same inode, and nothing is installed otherwise
 
 #### Scenario: The checksum of a wrapper download is only on the release page
@@ -430,7 +430,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: wrapper reads the digest from the release page
 
 - **GIVEN** a release page that lists another asset with its digest first, then the asset with a matching or with another digest
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** the matching one is installed as a checked download, and the other one is refused
 
 #### Scenario: A wrapper cannot check its download
@@ -441,7 +441,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: unchecked wrapper download is announced
 
 - **GIVEN** a release without a `.sha256` file whose page cannot be read
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it runs the new version, and the output contains `not checked`
 
 #### Scenario: The network answers with a page of its own
@@ -452,7 +452,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: page in place of the binary
 
 - **GIVEN** a network that answers every request with an HTML page, an HTML page that begins with blank space, a JSON text, a single `#`, a text that has `#!` after its first character, or an empty text, each with status 200
-- **WHEN** each of the nine wrappers starts, with an empty home directory and with version 1.0.0 installed, and starts again on another network
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed, and starts again on another network
 - **THEN** the output contains `not a program`, an installed version 1.0.0 still runs with the same inode and record, nothing is installed otherwise, and the second start installs the wanted version
 
 ##### Example: page for the real curl
@@ -469,7 +469,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: both kinds of Mach-O file are installed
 
 - **GIVEN** a release that begins with `ca fe ba be`, as a file for several processors, or with `cf fa ed fe`, as a file for one
-- **WHEN** each of the nine wrappers starts, with an empty home directory and with version 1.0.0 installed
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** the installed binary has the content of the release, and the record holds the wanted version
 
 #### Scenario: An earlier wrapper was killed
@@ -480,7 +480,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: leftovers are removed
 
 - **GIVEN** two partial files, one written two hours ago and one just now, in `~/bin` or in the directory that `~/bin` links to
-- **WHEN** each of the nine wrappers installs its binary
+- **WHEN** each of the eight wrappers installs its binary
 - **THEN** only the older file is gone
 
 #### Scenario: A wrapper cannot compute a checksum
@@ -491,7 +491,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: shasum does not run
 
 - **GIVEN** a `shasum` that ends with an error
-- **WHEN** each of the nine wrappers starts, with an empty home directory and with version 1.0.0 installed
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** the output contains `could not be computed` and not `does not match`, and an installed version 1.0.0 still runs with the same inode
 
 #### Scenario: The path of the binary has special characters
@@ -502,7 +502,7 @@ A wrapper SHALL download into a new file next to the binary, SHALL give it mode 
 ##### Example: unusual home directories
 
 - **GIVEN** empty home directories whose names contain Chinese characters and a space, a backslash, a quote, a dollar sign with a backtick and a semicolon, or a leading dash with an asterisk, with `cacher` in `~/.local/bin` for the wrapper of `agent-cacher`
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it runs the new version as a checked download, and `~/bin` holds only the binary and its record
 
 ---
@@ -520,7 +520,7 @@ A wrapper SHALL give up a download that has no connection after 10 seconds or is
 ##### Example: each reason is shown
 
 - **GIVEN** a server that answers 403, 429, 404 or 500, a name that cannot be resolved, a certificate that `curl` refuses with several lines of text, or a transfer that stops after a third of the file, with or without a published checksum
-- **WHEN** each of the nine wrappers starts, with an empty home directory and with version 1.0.0 installed
+- **WHEN** each of the eight wrappers starts, with an empty home directory and with version 1.0.0 installed
 - **THEN** the line with the warning or the error names the status or contains the error of `curl`, version 1.0.0 still runs with the same inode and record or the exit status is 1, no other file is left, and the latest release was tried only after status 404
 
 #### Scenario: The server of a wrapper download is slow
@@ -531,7 +531,7 @@ A wrapper SHALL give up a download that has no connection after 10 seconds or is
 ##### Example: requests of the wrappers are limited
 
 - **GIVEN** no release of the wanted version and no `.sha256` file, with `cacher` in `~/.local/bin` for the wrapper of `agent-cacher`
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** both downloads were made with limits of 10 seconds for the connection and 300 seconds in all, and the requests for the redirect, the `.sha256` file and the release page with a limit of 10 seconds each
 
 #### Scenario: Another session installs the binary during the download
@@ -542,24 +542,24 @@ A wrapper SHALL give up a download that has no connection after 10 seconds or is
 ##### Example: start the copy of the other session
 
 - **GIVEN** an empty `~/bin`, and a download that ends early after another session has installed the binary
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it prints the warning and runs the binary of the other session
 
 ---
 ### Requirement: The wrappers carry the same install functions
 
-The functions that look up, download, check and install a release SHALL be byte-identical in the nine wrappers, because each plugin is installed on its own and cannot load a file of another plugin.
+The functions that look up, download, check and install a release SHALL be byte-identical in the eight wrappers, because each plugin is installed on its own and cannot load a file of another plugin.
 
 #### Scenario: One wrapper is changed alone
 
 - **WHEN** the functions differ between two wrappers
 - **THEN** the test suite fails
 
-##### Example: nine identical copies
+##### Example: eight identical copies
 
-- **GIVEN** the nine wrapper files
+- **GIVEN** the eight wrapper files
 - **WHEN** the functions are extracted from each
-- **THEN** all nine texts are equal and not empty
+- **THEN** all eight texts are equal and not empty
 
 ---
 ### Requirement: A wrapper of a replaced plugin version leaves the installed binary as it is
@@ -574,13 +574,13 @@ All sessions of a user share `~/bin/<asset>`. A session that was open while its 
 ##### Example: old session after an update or a rollback
 
 - **GIVEN** version 1.0.0 installed and recorded as 99.0.0, as after an update, or as 0.0.1, as after a rollback, and `.orphaned_at` in the directory of the plugin
-- **WHEN** each of the nine wrappers starts, and starts again after `.orphaned_at` was removed
+- **WHEN** each of the eight wrappers starts, and starts again after `.orphaned_at` was removed
 - **THEN** the first start runs version 1.0.0 with the same inode and record, says that its plugin is no longer the installed one, names both versions and sends no request, and the second start installs and records the wanted version
 
 ##### Example: old session without a binary
 
 - **GIVEN** an empty home directory and `.orphaned_at` in the directory of the plugin
-- **WHEN** each of the nine wrappers starts
+- **WHEN** each of the eight wrappers starts
 - **THEN** it installs, records and runs the version it wants
 
 ---
@@ -756,3 +756,69 @@ The hook of `che-things-mcp` installs a missing binary, and that of `che-apple-n
 - **GIVEN** no binary, no record or one of version 0.0.1, and a download that answers 404, is cut off or does not match its checksum
 - **WHEN** the hook of `che-things-mcp` runs, or the command that the hook of `che-apple-notes-mcp` prints
 - **THEN** nothing is installed, no other file is left, and the record is as it was
+
+---
+### Requirement: The wrapper of che-zotero-mcp installs the GPU code when it is missing
+
+The server of `che-zotero-mcp` needs `~/bin/mlx.metallib` for semantic search. Without it, `zotero_build_index` and `zotero_semantic_search` return an error; versions before 1.19.0 end. Other programs use a file of that name in the same directory, so the wrapper SHALL only add it: when a file or a link with that name is there, also a link that leads nowhere, the wrapper SHALL leave it as it is and SHALL NOT send a request for it. When there is none, the wrapper SHALL download `releases/download/v<wanted version>/mlx.metallib` into a new file, SHALL compare its SHA-256 with the one that the wrapper names in its own text, and SHALL then give it the name in one step that fails when something has that name already, so that what another program put there meanwhile stays, whenever that was; on a volume without hard links there is no such step, and the file is then not installed. It SHALL say which of the two happened. It SHALL NOT take the file from another release, because the checksum belongs to the wanted one.
+
+The server SHALL start also when the file could not be installed: the wrapper SHALL end that download after 20 seconds, also when `~/.curlrc` asks for another limit or for retries, and SHALL say on standard error that the file is missing, why, and what does not work without it. It SHALL leave no other file, except where the system does not let it remove one; each start of the server SHALL remove such a file, or one of a wrapper that was killed, when it is older than an hour. The next start SHALL try again. A wrapper of a replaced plugin version SHALL NOT download the file.
+
+#### Scenario: The server needs a second file
+
+- **WHEN** the wrapper of `che-zotero-mcp` starts
+- **THEN** `~/bin/mlx.metallib` is there before the server runs, unless it could not be downloaded
+
+##### Example: file that is missing
+
+- **GIVEN** `~/bin` without `mlx.metallib`, and no server, version 1.0.0 recorded as 1.17.2, or the wanted version
+- **WHEN** the wrapper starts twice
+- **THEN** the first start asks once for the file of the wanted release, with a limit of 20 seconds, installs it, says so, leaves no other file and runs the wanted server, and the second start sends no request
+
+##### Example: file that is there
+
+- **GIVEN** `~/bin/mlx.metallib` as a file of another program, a link to one or a link that leads nowhere, and no server, version 1.0.0 recorded as 1.17.2, or the wanted version
+- **WHEN** the wrapper starts
+- **THEN** it runs the wanted server, sends no request for the file, and the file or link has the same inode, time and content
+
+##### Example: file that cannot be installed
+
+- **GIVEN** the wanted version of the server installed, no `mlx.metallib`, and a name that cannot be resolved, status 404, a page in place of the file, a transfer that stops part-way, a file with another checksum, or a system without `shasum`
+- **WHEN** the wrapper starts, and starts again when the file can be downloaded
+- **THEN** the first start names the reason and semantic search on standard error, leaves no new file and runs the server, and the second start installs the file
+
+##### Example: directory that cannot be written
+
+- **GIVEN** the wanted version of the server installed, no `mlx.metallib`, and `~/bin` in which nothing can be written, from the start or after the download
+- **WHEN** the wrapper starts
+- **THEN** it says so and runs the server, and there is no `mlx.metallib`
+
+##### Example: file put there during the download
+
+- **GIVEN** the wanted version of the server installed, and another program that makes `~/bin/mlx.metallib` while the wrapper downloads: a file, a link that leads nowhere or a directory
+- **WHEN** the wrapper starts
+- **THEN** what the other program made stays as it is, no other file is left, the wrapper says that it did not install its own, and the server runs
+
+##### Example: file put there at the last moment
+
+- **GIVEN** the wanted version of the server installed, and another program that makes `~/bin/mlx.metallib`, a file or a directory, after the wrapper looked for it and before the wrapper puts its own there
+- **WHEN** the wrapper starts
+- **THEN** what the other program made stays as it is, no other file is left, and the server runs
+
+##### Example: file left by an interrupted download
+
+- **GIVEN** two temporary files of earlier downloads in `~/bin`, one two hours old and one new, with and without an `mlx.metallib`
+- **WHEN** the wrapper starts
+- **THEN** it removes the old one and leaves the new one, which another session can be writing
+
+##### Example: slow or repeated download
+
+- **GIVEN** the wanted version of the server installed and no `mlx.metallib`
+- **WHEN** the wrapper starts
+- **THEN** the last limits on the command line of `curl` are 5 seconds to connect, 20 seconds in all and no retry
+
+##### Example: old session without the file
+
+- **GIVEN** version 1.0.0 of the server recorded as 1.17.2, no `mlx.metallib`, and `.orphaned_at` in the directory of the plugin
+- **WHEN** the wrapper starts
+- **THEN** it runs version 1.0.0, sends no request and adds no file

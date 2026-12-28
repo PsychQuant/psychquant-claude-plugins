@@ -236,14 +236,14 @@ class PackagingTests(unittest.TestCase):
     # safari-browser#275: the skills named here were retired on 2026-10-06
     def test_no_skill_names_the_retired_plaud_transcriber_or_the_old_form_playbook(self):
         for path in PLUGIN.glob('skills/**/*.md'):
-            text = path.read_text().replace('`safari-google-fill` until 2.13.0', '')
+            text = path.read_text().replace('`safari-google-fill` until 2.14.0', '')
             self.assertNotRegex(text, r'plaud-transcriber|safari-google-fill', path)
 
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.14.0')
+        self.assertEqual(plugin['version'], '2.15.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
@@ -546,6 +546,20 @@ class SavingFilesGuidanceTests(unittest.TestCase):
         self.assertMentions(text, 'without bringing Safari forward', 'activates Safari')
         # `--window N` keeps its positional meaning; the skill must say why the id exists.
         self.assertMentions(text, 'z-order')
+
+    def test_pauses_come_from_the_cli(self):
+        # spectra-scenario: safari-browser-pacing / An agent goes through many pages / the section about pauses
+        # #134: a formula in Python waited exactly 2 seconds in every fifth pause and had no upper limit.
+        text = self.section('Pacing')
+        commands = [' '.join(line.split('#')[0].split()) for block in code_blocks(text) for line in block.splitlines()]
+        self.assertEqual(commands, ['safari-browser wait --jitter cauchy',
+                                    'safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000'])
+        self.assertMentions(text, 'v2.7.0', '2 to 60 seconds', '--scale', '`--timeout` does not apply',
+                            '--allow-long-wait', 'Do not use `--seed`', 'stop and tell the user',
+                            'older version refuses `--jitter`', 'use a fixed `safari-browser wait 5000`')
+        self.assertIn('safari-browser wait --jitter cauchy', self.section('Wait'))
+        for old in ('random.random', 'sleep $(', 'anti-bot', 'detect bots', 'human-like'):
+            self.assertNotIn(old, self.body.lower())
 
     def test_limitations_name_both_outcomes_of_a_named_profile_tab(self):
         self.assertMentions(self.section('Limitations'), 'pdf-cache', 'default profile', 'safari-browser#243',

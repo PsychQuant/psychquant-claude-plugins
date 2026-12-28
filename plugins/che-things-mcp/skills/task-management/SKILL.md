@@ -80,6 +80,7 @@ add_todo(name: "Call mom", project: "", area: "Personal")
 ### Due Dates vs Scheduling
 - `when`: When you want to work on it (activation date)
 - `due_date`: Hard deadline (shown with warning if approaching)
+- Give a date as `YYYY-MM-DD`. Work out what the user means by "next Friday" or "April 12" first: a date without a year, one that could mean two days, such as `04/12/2027`, and `next friday` are errors.
 
 ## Common Workflows
 

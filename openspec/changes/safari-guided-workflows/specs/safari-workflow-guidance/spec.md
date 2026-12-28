@@ -30,4 +30,4 @@ The plugin and its marketplace entry SHALL publish the same version and descript
 
 #### Scenario: Packaged guidance
 - **WHEN** the new skill and references are packaged
-- **THEN** forms-fill (safari-google-fill until 2.13.0) has six ordered nonempty sections, valid required frontmatter and a matching directory name, and Safari plugin version metadata is consistent.
+- **THEN** forms-fill (safari-google-fill until 2.14.0) has six ordered nonempty sections, valid required frontmatter and a matching directory name, and Safari plugin version metadata is consistent.

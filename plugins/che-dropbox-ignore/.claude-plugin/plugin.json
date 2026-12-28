@@ -1,8 +1,8 @@
 {
   "name": "che-dropbox-ignore",
-  "version": "2.1.0",
-  "description": "Auto-detect and exclude build artifacts from Dropbox sync (node_modules, .build, *.xcodeproj, *.profraw, etc.) using com.dropbox.ignored xattr — Swift CLI with zero fork overhead",
+  "version": "3.0.0",
+  "description": "List what development tools make in a Dropbox folder (node_modules, .build, .git, …), and stop syncing only the paths that you choose. Dropbox then deletes them from its server and from your other devices. Nothing runs on its own.",
   "author": { "name": "Che Cheng" },
   "license": "MIT",
-  "keywords": ["dropbox", "sync", "ignore", "xattr", "build", "node_modules", "hooks"]
+  "keywords": ["dropbox", "sync", "ignore", "xattr", "build", "node_modules"]
 }

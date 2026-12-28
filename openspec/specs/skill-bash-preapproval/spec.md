@@ -17,7 +17,7 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 | batch-ocr | nothing: its script runs `bestocr`, which can start other programs, for any folder that the arguments name |
 | che-apple-dev | the list of devices (`device-manage`, `build-deploy`); the list of teams and of signing identities (`apple-oauth-setup`); nothing in the other two |
 | che-creative-suite | `mkdir`, `ls` |
-| che-dropbox-ignore | its program `dropbox-ignore`, which takes one path and only marks build output there for Dropbox |
+| che-dropbox-ignore | its program `dropbox-ignore` with the subcommand `preview`, which takes one path and only reads; not `mark`, which makes Dropbox delete copies elsewhere |
 | account-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
 | gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
 | mcp-tcc | in both skills `ls`, `grep`, `otool -s`; in `tcc-diagnose` also `pgrep`, `ps`, `sw_vers`, `/usr/bin/log show` and its script `responsible-process.swift`, which takes process numbers and only reads; in `tcc-instrument` also `plutil -p`. Not `codesign -d` and `sqlite3 -readonly -safe`: both can write a file, and the second can run a program |
@@ -67,30 +67,10 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 - **GIVEN** the commands in the four skills of `safari-browser`: each `safari-browser` followed by a word, in a code block or between backticks
 - **WHEN** the test compares them with the rules of the skill
 - **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses
-
-
-<!-- @trace
-source: idd-228-batch-ocr-uses-bestocr
-updated: 2026-12-24
-code:
-  - docs/plugin-file-schemas.md
-  - plugins/batch-ocr/skills/batch-ocr/SKILL.md
-  - plugins/batch-ocr/commands/batch-ocr-status.md
-  - plugins/batch-ocr/commands/batch-ocr-resume.md
-  - plugins/batch-ocr/CHANGELOG.md
-  - plugins/che-creative-suite/CHANGELOG.md
-  - plugins/batch-ocr/scripts/batch-ocr.sh
-  - plugins/batch-ocr/commands/batch-ocr.md
-tests:
-  - tests/batch-ocr/test_batch_ocr.py
-  - tests/safari-browser/test_guidance.py
-  - tests/repo/test_allowed_tools.py
--->
-
 ---
 ### Requirement: A skill writes the command that it pre-approves
 
-Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in single quotation marks: the program reads only its first argument, and the shell changes nothing between them.
+Claude Code compares a rule with a command as text, quotation marks included. A skill or command that pre-approves a program of its plugin SHALL show the command with the same text as the rule up to the `*`, and that program SHALL be a file of the plugin that can run. For the preview, `/dropbox-ignore` SHALL tell Claude to write the path itself, or `.` for the current directory, because a command with a variable is not pre-approved. It SHALL show the path in single quotation marks: the preview takes one path, and the shell changes nothing between them.
 
 #### Scenario: A skill pre-approves a program of its plugin
 

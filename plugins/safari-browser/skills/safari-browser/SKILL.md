@@ -381,6 +381,7 @@ safari-browser wait <ms>                    # wait milliseconds
 safari-browser wait --for-url <pattern>     # wait for URL to contain pattern
 safari-browser wait --js <expr>             # wait for JS truthy
 safari-browser wait --timeout <ms>          # custom timeout (default 30s)
+safari-browser wait --jitter cauchy         # random pause between requests, see Pacing (v2.7.0+)
 ```
 
 ### Storage
@@ -551,16 +552,20 @@ safari-browser upload --native "input[type='file']" "/path/to/document.pdf" # fo
 safari-browser wait 5000   # wait for upload to complete
 ```
 
-### Human-like Delays (Anti-Bot)
+### Pacing (Pauses Between Requests)
 
-When automating sites that detect bots (banks, hospital EMR, social media), use Cauchy-distributed random delays instead of fixed `sleep`:
+A script sends its next request the moment the last one is done, much faster than a person reads. On a shared network, such as a university or a hospital, a site can answer that by blocking the whole institution, not only this user. When you go through several pages or items of one site, put a pause between the requests (v2.7.0 or later):
 
 ```bash
-# Cauchy delay: median ~3s, occasionally 5-10s (simulates human rhythm)
-sleep $(python3 -c "import random, math; print(max(2, round(3 + math.tan(math.pi * (random.random() - 0.5)) * 0.8, 1)))")
+safari-browser wait --jitter cauchy                                          # 2 to 60 seconds, half of the pauses up to 3 seconds
+safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000    # slower, in milliseconds
 ```
 
-Use between every `safari-browser` command when operating sensitive sites. Never use fixed intervals — that's how bots get detected.
+- Each call waits for a random time from a Cauchy distribution that is cut at `--min` and `--max`: most pauses are near `--median`, a few are much longer. The spread follows from the three values; `--scale` sets it.
+- `--max` is the only cap. `--timeout` does not apply, and a `--max` above one hour needs `--allow-long-wait`.
+- Do not use `--seed` here: it is for tests, and each call would wait for the same time.
+- This is a limit on your own rate, not a way around the rules of a site. Use a slower setting when the site publishes a limit, and stop and tell the user when it answers with a block, a CAPTCHA or "too many requests".
+- An older version refuses `--jitter`. Until it is updated, use a fixed `safari-browser wait 5000`.
 
 ## Troubleshooting
 
@@ -585,4 +590,4 @@ Use between every `safari-browser` command when operating sensitive sites. Never
 
 ## Playbooks
 
-Operation guides live as sibling skills named `safari-<site>-<action>/SKILL.md`, or `<kind>-<action>/SKILL.md` for a kind of page that many sites have — Claude Code auto-surfaces them by description when the user's intent matches. Available playbooks: `safari-plaud-upload`, `safari-github-star`, and `forms-fill` (Google Forms and ordinary HTML forms; `safari-google-fill` until 2.13.0). To add a personal playbook (private site, custom flow), drop a `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md` using the same convention; Claude loads user-local skills natively and no custom precedence is added by this plugin. Contribution guide: `plugins/safari-browser/skills/CONTRIBUTING-PLAYBOOKS.md`. Authoritative spec: `openspec/specs/playbook-skills/spec.md` in the safari-browser repo.
+Operation guides live as sibling skills named `safari-<site>-<action>/SKILL.md`, or `<kind>-<action>/SKILL.md` for a kind of page that many sites have — Claude Code auto-surfaces them by description when the user's intent matches. Available playbooks: `safari-plaud-upload`, `safari-github-star`, and `forms-fill` (Google Forms and ordinary HTML forms; `safari-google-fill` until 2.14.0). To add a personal playbook (private site, custom flow), drop a `SKILL.md` at `~/.claude/skills/safari-<site>-<action>/SKILL.md` using the same convention; Claude loads user-local skills natively and no custom precedence is added by this plugin. Contribution guide: `plugins/safari-browser/skills/CONTRIBUTING-PLAYBOOKS.md`. Authoritative spec: `openspec/specs/playbook-skills/spec.md` in the safari-browser repo.
