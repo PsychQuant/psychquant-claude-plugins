@@ -13,11 +13,11 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Added
 
-- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before.
+- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before.
 
 ### Changed
 
-- `safari-plaud-upload` attaches a file of up to 10 MB without a file dialog. It took the dialog first, which brings Safari to the front.
+- `safari-plaud-upload` attaches a file of up to 10 MB without a file dialog. It took the dialog first, which brings Safari to the front. It also clicks the upload button only when the page has no file field yet.
 
 ## [2.15.0] - 2026-12-28
 

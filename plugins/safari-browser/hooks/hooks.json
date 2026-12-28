@@ -17,23 +17,23 @@
           {
             "type": "command",
             "if": "Bash(safari-browser *)",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" name",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl\"",
             "timeout": 10
           },
           {
             "type": "command",
             "if": "Bash(*/safari-browser *)",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" path",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl\"",
             "timeout": 10
           }
         ]
       },
       {
-        "matcher": "mcp__.*__safari[._](upload|pdf|open|tab[._].*)",
+        "matcher": "mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new))",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh\" mcp",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl\"",
             "timeout": 10
           }
         ]

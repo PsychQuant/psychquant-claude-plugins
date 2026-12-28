@@ -1,4 +1,4 @@
-"""Behavior tests for plugins/safari-browser/hooks/ask-before-front.sh (#246)."""
+"""Behavior tests for plugins/safari-browser/hooks/ask-before-front.pl (#246)."""
 import json
 from pathlib import Path
 import subprocess
@@ -6,108 +6,125 @@ import time
 import unittest
 
 PLUGIN = Path(__file__).resolve().parents[2] / 'plugins/safari-browser'
-HOOK = PLUGIN / 'hooks/ask-before-front.sh'
+HOOK = PLUGIN / 'hooks/ask-before-front.pl'
+FILE = ' "input[type=file]" a.pdf'
 
 
-def ask(kind, tool_input, tool='Bash', **more):
-    """What the hook answers: None when it says nothing, else its decision and reason."""
-    event = {'hook_event_name': 'PreToolUse', 'cwd': '/w/safari-browser --native', 'tool_name': tool, 'tool_input': tool_input, **more}
-    result = subprocess.run(['/bin/bash', str(HOOK), kind], input=json.dumps(event, ensure_ascii=False), capture_output=True, text=True, timeout=30)
+def run(text):
+    result = subprocess.run([str(HOOK)], input=text, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and result.stderr == '', result
-    if not result.stdout:
+    return result.stdout
+
+
+def ask(tool_input, tool='Bash'):
+    """What the hook answers: None when it says nothing, else its reason."""
+    # The directory of the event has the program and a flag in its name as well.
+    output = run(json.dumps({'hook_event_name': 'PreToolUse', 'cwd': '/w/safari-browser upload --native', 'tool_name': tool, 'tool_input': tool_input}, ensure_ascii=False))
+    if not output:
         return None
-    answer = json.loads(result.stdout)['hookSpecificOutput']
-    assert answer['hookEventName'] == 'PreToolUse' and set(answer) == {'hookEventName', 'permissionDecision', 'permissionDecisionReason'}, answer
-    return answer['permissionDecision'], answer['permissionDecisionReason']
+    answer = json.loads(output)['hookSpecificOutput']
+    assert set(answer) == {'hookEventName', 'permissionDecision', 'permissionDecisionReason'}, answer
+    assert (answer['hookEventName'], answer['permissionDecision']) == ('PreToolUse', 'ask'), answer
+    return answer['permissionDecisionReason']
 
 
 class AskBeforeFront(unittest.TestCase):
-    def assertAsks(self, flag, answer):
-        self.assertIsNotNone(answer)
-        self.assertEqual(answer[0], 'ask')
-        self.assertIn(flag, answer[1])
-
-    def test_each_of_the_three_flags_asks_and_is_named(self):
-        for command, flag in (('safari-browser upload --native "input[type=file]" a.pdf', '--native'),
-                              ('safari-browser pdf --allow-hid out.pdf', '--allow-hid'),
-                              ('safari-browser open https://example.org --foreground', '--foreground'),
-                              ('safari-browser upload \\\n--native x a.pdf', '--native'),
-                              ('cd /tmp;\tsafari-browser pdf\t--allow-hid', '--allow-hid'),
-                              ("F=('--native'); safari-browser upload \"${F[@]}\" x a.pdf", '--native')):
+    def assertAsks(self, commands):
+        for command, *named in commands:
             with self.subTest(command=command):
-                self.assertAsks(flag, ask('name', {'command': command}))
+                reason = ask({'command': command})
+                self.assertIsNotNone(reason)
+                self.assertEqual([flag for flag in ('--foreground', '--native', '--allow-hid') if flag in reason], sorted(named, key=('--foreground', '--native', '--allow-hid').index))
 
-    def test_two_flags_are_both_named(self):
-        reason = ask('name', {'command': 'safari-browser open u --new-window --allow-hid --foreground'})[1]
-        self.assertIn('--allow-hid', reason)
-        self.assertIn('--foreground', reason)
-        self.assertNotIn('--native', reason)
-
-    def test_other_commands_are_not_asked_about(self):
-        for command in ('safari-browser get url --url example.org', 'safari-browser upload --js x a.pdf', 'safari-browser open u --foreground-tab',
-                        'safari-browser get text x--native', 'safari-browser documents'):
+    def assertSilent(self, commands):
+        for command in commands:
             with self.subTest(command=command):
-                self.assertIsNone(ask('name', {'command': command}))
+                self.assertIsNone(ask({'command': command}))
 
-    def test_a_command_that_only_mentions_a_flag_is_not_asked_about(self):
-        # Claude Code runs the hook without its condition for a command that it cannot take apart.
-        for command in ('git log -1 --format="$M --native" ; true', 'grep -rn -- --foreground "$D"; echo safari-browser',
-                        'git commit -m "$(cat <<\'EOF\'\nThe text of `safari-browser upload --native` is shorter\nEOF\n)"',
-                        'grep safari-browser upload.txt --native'):
-            with self.subTest(command=command):
-                self.assertIsNone(ask('name', {'command': command}))
+    def test_each_flag_of_each_subcommand_asks(self):
+        self.assertAsks([('safari-browser upload --native' + FILE, '--native'),
+                         ('safari-browser upload' + FILE + ' --allow-hid', '--allow-hid'),
+                         ('safari-browser pdf --allow-hid out.pdf', '--allow-hid'),
+                         ('safari-browser open https://example.org --foreground', '--foreground'),
+                         ('safari-browser open u --new-window --allow-hid --foreground', '--foreground', '--allow-hid'),
+                         ('safari-browser tab 2 --foreground', '--foreground'),
+                         ('safari-browser tab new --foreground', '--foreground'),
+                         ('safari-browser tab switch 2 --foreground', '--foreground')])
 
-    def test_the_program_after_what_a_shell_allows_before_it(self):
-        for start in ('', 'cd /tmp && ', 'true;', '(', 'timeout 30 ', 'SAFARI_BROWSER_DAEMON=1 ', 'for f in a b; do\n', 'true |'):
-            with self.subTest(start=start):
-                self.assertAsks('--native', ask('name', {'command': start + 'safari-browser --pacing cauchy upload --native x a.pdf'}))
+    def test_the_program_in_every_form_that_a_shell_reads(self):
+        native = 'safari-browser upload --native' + FILE
+        for start, end in (('cd /tmp && ', ''), ('true;', ''), ('(', ')'), ('timeout 30 ', ''), ('SAFARI_BROWSER_DAEMON=1 ', ''), ('env A=1 ', ''),
+                           ('for f in a b; do\n', '\ndone'), ('if ', '; then true; fi'), ('OUT=$(', ')'), ('OUT="$(', ')"'), ('out=`', '`'),
+                           ('true | ', ' 2>&1 | tail -3'), ('! ', ''), ('cat <<EOF\ntext\nEOF\n', ''), ('# a comment with a \' in it\n', '')):
+            self.assertAsks([(start + native + end, '--native')])
+        self.assertAsks([('~/bin/safari-browser upload --native x y', '--native'),
+                         ('"$HOME/bin/safari-browser" pdf --allow-hid o.pdf', '--allow-hid'),
+                         ('.build/debug/safari-browser open u --foreground', '--foreground'),
+                         ("'safari-browser' \"upload\" '--native' x y", '--native'),
+                         ('safari-browser \\\n  upload \\\n--native x y', '--native'),
+                         ('safari-browser >/tmp/up.log upload --native x y', '--native'),
+                         ('safari-browser --pacing cauchy --pacing-min-ms=9 upload --native x y', '--native'),
+                         ('F=(--url "a b" --native); safari-browser upload "${F[@]}" x y', '--native'),
+                         ('F=--native\nsafari-browser upload $F x y', '--native'),
+                         ('SB=~/bin/safari-browser; "$SB" upload --native x y', '--native')])
+
+    def test_a_call_without_such_a_flag_is_not_asked_about(self):
+        self.assertSilent(['safari-browser get url --url example.org', 'safari-browser upload --js' + FILE, 'safari-browser documents',
+                           'safari-browser open u --foreground-tab', 'safari-browser', '',
+                           # The subcommand has no such flag, so the program refuses it.
+                           'safari-browser upload --foreground' + FILE, 'safari-browser pdf --native o.pdf', 'safari-browser get text --native'])
+
+    def test_a_flag_that_is_only_a_text_is_not_asked_about(self):
+        js = 'safari-browser upload --js x '
+        self.assertSilent([js + "a.pdf && printf '%s' 'Retry with --native'", js + "'/tmp/meeting --native.pdf'", js + '/tmp/--native.pdf', js + '-- --native',
+                           js + 'a.pdf # not --native', js + 'a.pdf; git log --format="$M --native"',
+                           "safari-browser open 'https://example.org/?mode=--foreground'",
+                           'git log -1 --format="$M --native" ; true', 'echo "$HOME" # safari-browser upload --native x y',
+                           'git commit -m "$(cat <<\'EOF\'\nsafari-browser upload --native\n`safari-browser upload --native` is new\nEOF\n)"',
+                           "git commit -m 'text\nsafari-browser upload --native'",
+                           'grep -rn safari-browser upload --native', 'cd ~/Developer/safari-browser && git grep -- --native', 'cat <<EOF\nsafari-browser upload --native\nEOF'])
 
     def test_only_the_command_counts(self):
-        # The directory of these events has a flag in its name as well.
-        self.assertIsNone(ask('name', {'command': 'safari-browser documents', 'description': 'List tabs, without --native'}))
-        self.assertAsks('--native', ask('name', {'description': 'Upload', 'command': 'safari-browser upload "a \\"b\\"" --native f'}))
-
-    def test_the_program_by_its_path(self):
-        for command in ('~/bin/safari-browser upload --native x a.pdf', '"$HOME/bin/safari-browser" pdf --allow-hid o.pdf',
-                        '.build/debug/safari-browser --pacing cauchy --pacing-min-ms 9 open u --foreground', '/x/safari-browser tab 2 --foreground'):
-            with self.subTest(command=command):
-                self.assertIsNotNone(ask('path', {'command': command}))
-        # That condition lets through every command with a variable in it, so the hook looks for the program itself.
-        for command in ('cd ~/Developer/safari-browser && git commit -m "$M: --native"', 'grep -- --native "$D/safari-browser/README.md"',
-                        'echo "$X" --native', 'ls $D/safari-browser opened --native', '~/bin/safari-browser get url'):
-            with self.subTest(command=command):
-                self.assertIsNone(ask('path', {'command': command}))
+        self.assertIsNone(ask({'command': 'safari-browser documents', 'description': 'safari-browser upload --native'}))
 
     def test_the_tools_of_the_mcp_server(self):
-        tool = 'mcp__safari-browser__safari_upload'
-        for key, flag in (('native', '--native'), ('allow-hid', '--allow-hid'), ('foreground', '--foreground')):
-            with self.subTest(key=key):
-                self.assertAsks(flag, ask('mcp', {'positionals': {'file': 'a'}, 'options': {key: True}}, tool))
-                self.assertIsNone(ask('mcp', {'options': {key: False}}, tool))
-        self.assertIsNone(ask('mcp', {'positionals': {'selector': '"native":true'}, 'options': {'js': True}}, tool))
+        def tool(name, *flags, **more):
+            return ask({'positionals': {}, 'options': dict.fromkeys(flags, True), **more}, 'mcp__safari-browser__safari' + name)
+        self.assertIn('--native', tool('_upload', 'native'))
+        self.assertIn('--allow-hid', tool('_pdf', 'allow-hid'))
+        self.assertIn('--foreground', tool('.open', 'foreground'))
+        self.assertIn('--foreground', tool('_tab_switch', 'foreground'))
+        self.assertIn('--foreground', tool('_tab_new', 'foreground'))
+        self.assertIsNone(tool('_upload', 'js'))
+        self.assertIsNone(tool('_upload', 'foreground'))
+        self.assertIsNone(tool('_get_text', 'native'))
+        self.assertIsNone(tool('_upload', options={'native': False}, positionals={'native': True, 'selector': '"native":true'}))
 
     def test_input_that_cannot_be_read_says_nothing(self):
-        for text in ('', 'not json', '{"tool_input":{}}'):
-            result = subprocess.run(['/bin/bash', str(HOOK), 'name'], input=text, capture_output=True, text=True)
-            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+        for text in ('', 'not json', '[]', '{"tool_input":{}}', '{"tool_name":"Bash","tool_input":{"command":["a"]}}', '{"tool_name":"Bash"}'):
+            with self.subTest(text=text):
+                self.assertEqual(run(text), '')
+        # A quote or a parenthesis that never ends must not keep the hook going.
+        self.assertSilent(['safari-browser upload --js "x', 'echo $(safari-browser get url', "echo 'x", 'cat <<EOF\nx'])
 
     def test_a_long_command_is_quick(self):
         start = time.monotonic()
-        self.assertAsks('--native', ask('name', {'command': "safari-browser js '" + 'a "b" \\ é\n' * 30000 + "'; safari-browser upload --native x y"}))
+        self.assertAsks([("safari-browser js '" + 'a "b" \\ é\n' * 30000 + "'; " + 'echo "é $(date) x" \\\n' * 300 + '; safari-browser upload --native x y', '--native')])
         self.assertLess(time.monotonic() - start, 5)
 
     def test_the_reason_tells_a_person_and_an_agent_what_to_do(self):
-        reason = ask('name', {'command': 'safari-browser upload --native x y'})[1]
-        self.assertIn('front', reason)
-        self.assertIn('keyboard', reason)
-        self.assertIn('without', reason)
+        reason = ask({'command': 'safari-browser upload --native /private/name.pdf y'})
+        for text in ('safari-browser upload', 'front', 'keyboard', 'without the flag'):
+            self.assertIn(text, reason)
+        self.assertNotIn('/private', reason)
+        self.assertIn('safari-browser pdf', ask({'command': 'safari-browser pdf --allow-hid x'}))
 
     def test_what_is_registered(self):
         entries = json.loads((PLUGIN / 'hooks/hooks.json').read_text())['hooks']['PreToolUse']
-        script = '"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.sh" '
+        script = '"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl"'
         self.assertEqual([(entry['matcher'], [(hook.get('if'), hook['command']) for hook in entry['hooks']]) for entry in entries],
-                         [('Bash', [('Bash(safari-browser *)', script + 'name'), ('Bash(*/safari-browser *)', script + 'path')]),
-                          ('mcp__.*__safari[._](upload|pdf|open|tab[._].*)', [(None, script + 'mcp')])])
+                         [('Bash', [('Bash(safari-browser *)', script), ('Bash(*/safari-browser *)', script)]),
+                          ('mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new))', [(None, script)])])
         self.assertTrue(HOOK.stat().st_mode & 0o111)
 
 

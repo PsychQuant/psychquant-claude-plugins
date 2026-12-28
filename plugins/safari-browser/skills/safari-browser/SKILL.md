@@ -372,9 +372,10 @@ jq -r '.result.screenshot.path' state.json        # the picture
 The person goes on working while you use Safari, so a command must not take the screen or the keyboard from them. Three flags do: `--foreground` of `open` and `tab` (in the versions that have it), `--native` of `upload`, and `--allow-hid` of `upload`, `pdf` and `open`.
 
 - Look for a way without the flag first: `upload --js` for a file of up to 10 MB, `save-pdf` or `pdf-cache get` for a PDF, `get text`, `snapshot` or `screenshot` to look at a page.
-- When there is none, say in one sentence why the flag is needed, and run the command. A hook of this plugin (`hooks/ask-before-front.sh`) asks the person before it runs, for the Bash tool and for the tools of `safari-browser mcp`. The person's answer there is the permission; do not ask a second time.
+- When there is none, say in one sentence why the flag is needed, and run the command by itself, not together with others. A hook of this plugin (`hooks/ask-before-front.pl`) asks the person before it runs, for the Bash tool and for the tools of `safari-browser mcp`. The person's answer there is the permission; do not ask a second time.
 - When it was not allowed, or nobody could answer, do not try it in another form. Go on without it, or say what is left to do.
-- The hook looks at these flags only. In a version whose `open` has no `--foreground`, a plain `upload` takes the file dialog when Accessibility is granted, so write `--js`. It does not see a flag that a script or another program gives, or the program under another name: ask yourself there.
+- The hook does not see everything. Ask the person yourself, and wait for the answer, when a script or another program gives the flag, when the program has another name, or when the command also writes below `~/.claude`: in bypass-permissions mode Claude Code runs that one without the question.
+- In a version whose `open` has no `--foreground`, a plain `upload` takes the file dialog when Accessibility is granted, so write `--js`.
 
 ### Tab Management
 ```bash

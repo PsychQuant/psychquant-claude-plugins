@@ -22,5 +22,5 @@ An agent can add `--native` or `--allow-hid` to a command of safari-browser on i
 
 - Affected specs: safari-browser-ask-before-front (new)
 - Affected code:
-  - New: plugins/safari-browser/hooks/ask-before-front.sh, tests/safari-browser/test_ask_before_front.py
+  - New: plugins/safari-browser/hooks/ask-before-front.pl, tests/safari-browser/test_ask_before_front.py
   - Modified: plugins/safari-browser/hooks/hooks.json, plugins/safari-browser/skills/safari-browser/SKILL.md, plugins/safari-browser/skills/safari-plaud-upload/SKILL.md, plugins/safari-browser/CHANGELOG.md, plugins/safari-browser/plugin.json, .claude-plugin/marketplace.json

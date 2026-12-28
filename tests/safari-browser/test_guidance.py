@@ -301,10 +301,13 @@ class PackagingTests(unittest.TestCase):
     def test_the_skills_prefer_a_way_that_stays_behind_the_person(self):
         main = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('### Safari Stays Behind the Person')[1].split('\n### ')[0]
         for text in ('`--foreground`', '`--native`', '`--allow-hid`', 'Look for a way without the flag first', 'say in one sentence why the flag is needed',
-                     'do not try it in another form'):
+                     'do not try it in another form', 'Ask the person yourself, and wait for the answer', 'also writes below `~/.claude`'):
             self.assertIn(text, main)
         upload = (PLUGIN / 'skills/safari-plaud-upload/SKILL.md').read_text()
-        self.assertLess(upload.index('safari-browser upload --js'), upload.index('safari-browser upload --native'))
+        order = [upload.index(text) for text in ('get count "input[type=file]"', 'safari-browser click @eN', 'upload --js "input[type=file]" "$FILE"',
+                                                 'upload --native "input[type=file]" "$FILE"')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('only when the page has no file field yet', upload)
 
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())

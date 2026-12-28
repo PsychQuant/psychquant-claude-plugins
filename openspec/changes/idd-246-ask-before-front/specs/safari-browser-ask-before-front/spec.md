@@ -8,13 +8,22 @@ When the plugin `safari-browser` asks the person before a command takes the scre
 
 The plugin `safari-browser` SHALL have a PreToolUse hook that answers `permissionDecision: "ask"` for a call of safari-browser with one of three flags. This is a closed list: `--foreground`, `--native` and `--allow-hid`. For every other call the hook SHALL print nothing, so that the call is decided as without the hook.
 
-The hook SHALL cover two ways to run the program: a command of the Bash tool that has `safari-browser` or a path to it, and a tool of the server `safari-browser mcp` with one of these options set to true, under any name of the server. The three flags belong to four subcommands, `upload`, `pdf`, `open` and `tab`, and only these count.
+Only a flag that the subcommand has SHALL count, by this closed list:
 
-Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL look for the program and the subcommand in the command itself. A name that follows a backtick SHALL NOT count, because it is prose in the message of a commit. The description of a call, its directory and the texts among the arguments of an MCP call SHALL NOT count either.
+| Subcommand | Flags |
+|---|---|
+| `upload` | `--native`, `--allow-hid` |
+| `pdf` | `--allow-hid` |
+| `open` | `--foreground`, `--allow-hid` |
+| `tab` (`tab <N>`, `tab switch`, `tab new`) | `--foreground` |
 
-The reason SHALL name each flag that the call has and what it does to the screen and the keyboard. It SHALL tell the agent what to do when the call was not allowed. The answer SHALL contain fixed texts only, and nothing of the command.
+The hook SHALL cover two ways to run the program: a command of the Bash tool, by the name `safari-browser` or a path to it, and a tool of the server `safari-browser mcp` with one of these options set to true. The server can have any name; a tool of another server that is called like one of these (`safari.upload`) is asked about as well.
 
-This is a question and not a boundary: a flag that a script gives, or a program under another name, is not seen.
+Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL read the command itself as words of a shell: quotes, continued lines, redirections, comments, here-documents, and the commands in `$(...)` and in backticks. A flag SHALL count only as an argument of a call of the program, also when it comes from a variable or an array that the same command sets. Text in single quotes, in a comment or in a here-document SHALL NOT count, and neither SHALL the description of a call or its directory.
+
+The reason SHALL name the subcommand and each flag that the call has, and what the flag does to the screen and the keyboard. The reason SHALL tell the agent what to do when the call was not allowed. The answer SHALL contain fixed texts only, and nothing of the command.
+
+This is a question and not a boundary. The hook does not see a flag that a script gives, or a program under another name. Claude Code decides what becomes of the answer: with `-p`, where nobody can answer, it does not run the call and gives the agent the reason. In bypass-permissions mode it asks as well, except for a command that also writes to a protected path such as `~/.claude`, which it runs without the question. The skill SHALL tell the agent to ask the person itself in these cases.
 
 #### Scenario: A command with one of the flags
 
@@ -29,7 +38,10 @@ This is a question and not a boundary: a flag that a script gives, or a program 
 | `cd /tmp && safari-browser pdf --allow-hid out.pdf` | ask, names `--allow-hid` |
 | `~/bin/safari-browser open https://example.org --foreground` | ask, names `--foreground` |
 | `safari-browser --pacing cauchy upload --native x a.pdf` | ask, names `--native` |
+| `safari-browser`, a continued line, `upload --native x a.pdf` | ask, names `--native` |
+| `F=(--native); safari-browser upload "${F[@]}" x a.pdf` | ask, names `--native` |
 | `safari-browser upload --js x a.pdf` | nothing |
+| `safari-browser upload --js x '/tmp/meeting --native.pdf'` | nothing |
 | `safari-browser get url` | nothing |
 
 ##### Example: MCP calls
@@ -45,13 +57,13 @@ This is a question and not a boundary: a flag that a script gives, or a program 
 
 ##### Example: texts with a flag in them
 
-- **GIVEN** `git log -1 --format="$M --native" ; true`, a commit whose message has `safari-browser upload --native` in backticks, and a call whose description says `without --native`
+- **GIVEN** `git log -1 --format="$M --native" ; true`, a commit whose message in a here-document has `safari-browser upload --native`, the same text in a comment, and a call whose description says `without --native`
 - **WHEN** the hook runs for each
 - **THEN** it prints nothing
 
 ### Requirement: The skills prefer a way that stays behind the person
 
-The main skill of the plugin SHALL say that a way without these flags comes first, that the agent says why a flag is needed before it uses one, and that it does not try a call that was not allowed in another form. `safari-plaud-upload` SHALL attach a file of up to 10 MB without a file dialog, and use the dialog only for a larger file or when the page does not take the file.
+The main skill of the plugin SHALL say that a way without these flags comes first, that the agent says why a flag is needed before it uses one, and that it does not try a call that was not allowed in another form. `safari-plaud-upload` SHALL attach a file of up to 10 MB without a file dialog, and use the dialog only for a larger file or when the page does not take the file. It SHALL click the upload button of the page only when the page has no file field yet, because the click can open a dialog.
 
 #### Scenario: Attaching a file
 
