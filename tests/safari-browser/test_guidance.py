@@ -298,6 +298,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('no skill does this at present', upload)
         self.assertIn('`plaud-mcp-connector:plaud-download` does this, for the recordings or the range of dates', upload)
 
+    # spectra-scenario: safari-browser-ask-before-front / Attaching a file / the order of the two commands
     def test_the_skills_prefer_a_way_that_stays_behind_the_person(self):
         main = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text().split('### Safari Stays Behind the Person')[1].split('\n### ')[0]
         for text in ('`--foreground`', '`--native`', '`--allow-hid`', 'Look for a way without the flag first', 'say in one sentence why the flag is needed',

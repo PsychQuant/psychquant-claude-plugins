@@ -54,6 +54,7 @@ class AskBeforeFront(unittest.TestCase):
                          ('safari-browser tab new --foreground', '--foreground'),
                          ('safari-browser tab switch 2 --foreground', '--foreground')])
 
+    # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / Bash commands
     def test_the_program_in_every_form_that_a_shell_reads(self):
         native = 'safari-browser upload --native' + FILE
         for start, end in (('cd /tmp && ', ''), ('true;', ''), ('(', ')'), ('timeout 30 ', ''), ('SAFARI_BROWSER_DAEMON=1 ', ''), ('env A=1 ', ''),
@@ -109,6 +110,7 @@ class AskBeforeFront(unittest.TestCase):
                            # The subcommand has no such flag, so the program refuses it.
                            'safari-browser upload --foreground' + FILE, 'safari-browser pdf --native o.pdf', 'safari-browser get text --native'])
 
+    # spectra-scenario: safari-browser-ask-before-front / A command that only mentions a flag / texts with a flag in them
     def test_a_flag_that_is_only_a_text_is_not_asked_about(self):
         js = 'safari-browser upload --js x '
         self.assertSilent([js + "a.pdf && printf '%s' 'Retry with --native'", js + "'/tmp/meeting --native.pdf'", js + '/tmp/--native.pdf', js + '-- --native',
@@ -119,6 +121,7 @@ class AskBeforeFront(unittest.TestCase):
                            "git commit -m 'text\nsafari-browser upload --native'",
                            'grep -rn safari-browser upload --native', 'cd ~/Developer/safari-browser && git grep -- --native', 'cat <<EOF\nsafari-browser upload --native\nEOF'])
 
+    # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / the same as bash
     def test_no_flag_that_bash_passes_is_missed(self):
         """Runs each command in bash, with a program of the same name that only writes down its arguments."""
         with tempfile.TemporaryDirectory() as folder:
@@ -146,6 +149,7 @@ class AskBeforeFront(unittest.TestCase):
     def test_only_the_command_counts(self):
         self.assertIsNone(ask({'command': 'safari-browser documents', 'description': 'safari-browser upload --native'}))
 
+    # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / MCP calls
     def test_the_tools_of_the_mcp_server(self):
         def tool(name, *flags, **more):
             return ask({'positionals': {}, 'options': dict.fromkeys(flags, True), **more}, 'mcp__safari-browser__safari' + name)
