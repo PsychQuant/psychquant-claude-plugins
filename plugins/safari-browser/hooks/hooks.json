@@ -16,13 +16,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(safari-browser *)",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if": "Bash(*/safari-browser *)",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl\"",
             "timeout": 10
           }

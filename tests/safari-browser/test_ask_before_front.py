@@ -87,10 +87,16 @@ class AskBeforeFront(unittest.TestCase):
             "bash -c 'safari-browser upload \"$@\"' _ --native x y", "bash -ce '" + native + "'", "bash -c -e -- '" + native + "'",
             'SB=a; SB=~/bin/safari-browser; $SB upload --native x y', 'r=${r:-$(' + native + ')}', 'echo "${r:-`' + native + '`}"', 'F=${F:---native}; safari-browser upload $F x y',
             "bash <<'EOF'\n" + native + '\nEOF', 'ssh me bash -s <<EOF\n' + native + '\nEOF', 'cat <<EOF\n$(safari-browser upload "a&b" --native)\nEOF',
+            "bash -euo pipefail -c '" + native + "'", "bash -o pipefail -c '" + native + "'", "eval -- '" + native + "'",
+            'C="safari-browser upload --native"; $C x y', 'SB="safari-browser --pacing cauchy"; $SB upload --native x y', 'SB=~/bin/safari-browser; timeout 60 $SB upload --native x y',
+            'nohup "safari-browser" upload --native x y', 'safari-browser "--pacing" cauchy upload --native x y', 'F=([0]=--native [1]=x); safari-browser upload "${F[@]}"',
+            'out="$(case "$F" in *.pdf) ' + native + ' ;; esac)"', 'for f in *; do case $f in a) true;; *.pdf) ' + native + ';; esac; done', 'x=$(case a in a) echo ;; esac); ' + native,
+            'find . -exec echo {} \\; -exec safari-browser upload --native x {} \\;',
             'find . -name a.pdf -exec safari-browser upload --native x {} \\;',
             'safari-browser > >(tee /tmp/up.log) upload --native x y', 'results=( $(' + native + ') )')])
         self.assertAsks([('safari-browser tab --profile 個人 2 --foreground', '--foreground'), ('safari-browser tab --window 2 new --foreground', '--foreground')])
-        self.assertSilent(["env LC_ALL=C printf '%s ' safari-browser upload --native", 'ls | xargs -I{} echo safari-browser upload --native x {}',
+        self.assertSilent(["F=--native; safari-browser upload --js x '$100 a.pdf'", 'safari-browser upload --js x "--" --native',
+                           "grep -nF bash <<'E'\nsafari-browser upload --native x y\nE", "env LC_ALL=C printf '%s ' safari-browser upload --native", 'ls | xargs -I{} echo safari-browser upload --native x {}',
                            'F=(--js); safari-browser upload "${F[@]}" x "$FILE"', 'M="use --native"; git commit -m "$M"; safari-browser upload --js x "$FILE"',
                            "FILE='/tmp/meeting --native notes.m4a'; safari-browser upload --js x \"$FILE\"",
                            'F=(--js # use --native only as a fallback\n); safari-browser upload "${F[@]}" x y',
@@ -180,10 +186,11 @@ class AskBeforeFront(unittest.TestCase):
         self.assertIn('safari-browser pdf', ask({'command': 'safari-browser pdf --allow-hid x'}))
 
     def test_what_is_registered(self):
+        # No `if`: with a condition Claude Code does not call the hook for `timeout 60 safari-browser ...`.
         entries = json.loads((PLUGIN / 'hooks/hooks.json').read_text())['hooks']['PreToolUse']
         script = '"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl"'
         self.assertEqual([(entry['matcher'], [(hook.get('if'), hook['command']) for hook in entry['hooks']]) for entry in entries],
-                         [('Bash', [('Bash(safari-browser *)', script), ('Bash(*/safari-browser *)', script)]),
+                         [('Bash', [(None, script)]),
                           ('mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new))', [(None, script)])])
         self.assertTrue(HOOK.stat().st_mode & 0o111)
 

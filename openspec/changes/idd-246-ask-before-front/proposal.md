@@ -11,6 +11,7 @@ An agent can add `--native` or `--allow-hid` to a command of safari-browser on i
 ## Measured before (Claude Code 2.1.358, 2026-12-28)
 
 - In `bypassPermissions` mode the answer `ask` is kept: a terminal shows the question with the reason, and a run with `-p` does not run the command and gives the agent the reason.
+- With the condition `Bash(safari-browser *)` or `Bash(*/safari-browser *)` the hook was not called for `timeout 60 safari-browser ...`, `find ... -exec safari-browser ...`, `bash -c '...'` and `bash <<EOF`. So it has no condition. It takes about 10 ms for a command without a flag.
 - One exception was seen: a command that also writes to a protected path (`~/.claude/...`) ran in that mode without a question.
 
 ## Non-Goals

@@ -13,7 +13,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Added
 
-- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before.
+- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before; you can be asked once too often when the flag stands elsewhere in the same command.
 
 ### Changed
 

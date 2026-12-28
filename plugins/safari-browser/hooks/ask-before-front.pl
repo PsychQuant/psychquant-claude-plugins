@@ -5,9 +5,10 @@
 # An agent can add them on its own, so this PreToolUse hook answers "ask" for a call that has one, and says nothing for
 # every other call. Where nobody can answer, Claude Code does not run the call and gives the agent the reason.
 #
-# hooks.json has a condition for the Bash tool, but Claude Code runs a hook without it for a command that it cannot take
-# apart, and with a condition like */safari-browser for each command with a $VARIABLE. So this script reads the command
-# itself, as words of a shell. It is a question and no boundary: a flag in a script that the command runs is not seen.
+# hooks.json has no condition such as `Bash(safari-browser *)`: with one, Claude Code 2.1.358 did not call the hook for
+# `timeout 60 safari-browser ...`, `find -exec` and `bash -c`, and called it for commands without the program. So the hook
+# looks at each Bash command, and leaves at once when none of the flags is in it. It is a question and no boundary: a flag
+# in a script that the command runs is not seen.
 #
 # Perl, because macOS has it. /usr/bin/python3 opens an installer window on a Mac without the developer tools.
 use strict;
@@ -21,7 +22,7 @@ my %does = (
     'allow-hid'  => 'brings Safari to the front and uses the keyboard',
 );
 # Programs and words that run the command after them.
-my $launcher = qr/^(?:.*\/)?(?:sudo|doas|env|nice|nohup|time|stdbuf|g?timeout|xargs|command|builtin|exec|noglob|caffeinate|arch|setsid|find)$/;
+my $launcher = qr/^(?:.*\/)?(?:sudo|doas|env|nice|nohup|time|stdbuf|g?timeout|xargs|command|builtin|exec|noglob|caffeinate|arch|setsid)$/;
 # What can stand in front of a command or of an assignment.
 my $reserved = qr/^(?:if|then|elif|else|while|until|do|!|\{|export|declare|typeset|local|readonly)$/;
 my $shell = qr{(?:^|/)(?:ba|z|da)?sh$};
@@ -73,14 +74,24 @@ sub judge {
 # A value that a variable, an array or a script gets.
 sub value {
     for (@_) {
-        my $value = s/^\x01//r;
+        my $value = s/^\x01//r =~ s/^\[[^\]]*\]\+?=//r;    # ([0]=--native)
         $whole{$value} = 1 if $value =~ $flag;
         $part{$_} = 1 for grep { $_ =~ $flag } split ' ', $value;
-        $named = 1 if $value =~ m{(?:^|/)safari-browser$};
+        next unless $value =~ m{^\S*safari-browser(?:\s|$)};
+        $named = 1;    # SB=~/bin/safari-browser
+        script($value) if $value =~ /\s/;    # C="safari-browser upload --native"
     }
 }
 
-# One command, as words. A \x01 in front of a word says that it was in double quotes.
+# A text that a shell runs.
+sub script {
+    my ($text) = @_;
+    $text =~ s/^\x01//;
+    $text =~ tr/\x02/$/;
+    commands(\$text, '');
+}
+
+# One command, as words. A \x01 in front of a word says that it was in double quotes, and \x02 is a $ from single quotes.
 sub command {
     my @words = @_;
     while (@words) {
@@ -93,29 +104,45 @@ sub command {
     }
     return unless @words;
     if ($words[0] =~ /^(?:for|set|select)$/) { return value(@words) }
-    if ($words[0] =~ $launcher) { shift @words while @words && $words[0] !~ m{(?:^|/)(?:safari-browser|(?:ba|z|da)?sh|eval|echo|printf)$} }
-    my $program = shift @words // return;
-    if ($program eq 'eval') { my $text = join ' ', map { s/^\x01//r } @words; return commands(\$text, '') }
-    if ($program =~ $shell) {
-        while (@words && $words[0] =~ /^-/) {
-            next unless shift(@words) =~ /^-\w*c/;
-            shift @words while @words && $words[0] =~ /^-/;
-            my $text = (shift @words // return) =~ s/^\x01//r;
-            value(@words);    # "$1" and "$@" of that text
-            return commands(\$text, '');
+    if ($words[0] =~ m{(?:^|/)find$}) {
+        # find ... -exec one command \; -exec another {} +
+        my @command;
+        while (defined(my $word = shift @words)) {
+            next unless $word =~ /^-(?:exec|ok)(?:dir)?$/;
+            @command = ();
+            push @command, shift @words while @words && $words[0] !~ /^[;+]$/;
+            command(@command);
         }
         return;
     }
-    return unless $program =~ m{(?:^\x01?|/)safari-browser$} || $program =~ /\$/ && $named;
-    while (@words && $words[0] =~ /^-/) {
+    if ($words[0] =~ $launcher) {
+        shift @words while @words && $words[0] !~ m{(?:^\x01?|/)(?:safari-browser|(?:ba|z|da)?sh|eval|echo|printf)$}
+            && !($named && $words[0] =~ /\$/ && @words > 1 && $words[1] =~ /^\x01?(?:-|upload$|pdf$|open$|tab$)/);
+    }
+    my $program = (shift @words // return) =~ s/^\x01//r;
+    if ($program eq 'eval') { return script(join ' ', grep { $_ ne '--' } map { s/^\x01//r } @words) }
+    if ($program =~ $shell) {
+        my $has_text;
+        while (@words && $words[0] =~ /^[-+]/) {
+            my $option = shift @words;
+            $has_text = 1 if $option =~ /^-\w*c/;
+            shift @words if $option =~ /^[-+]\w*[oO]$/;    # -o pipefail
+        }
+        return unless $has_text && @words;
+        my $text = shift @words;
+        value(@words);    # "$1" and "$@" of that text
+        return script($text);
+    }
+    return unless $program =~ m{(?:^|/)safari-browser$} || $program =~ /\$/ && $named;
+    while (@words && $words[0] =~ /^\x01?-/) {
         # `--pacing cauchy` and its like are the options that have a place in front of the subcommand.
-        shift @words if shift(@words) =~ /^--pacing[\w-]*$/;
+        shift @words if shift(@words) =~ /^\x01?--pacing[\w-]*$/;
     }
     my $subcommand = (shift @words // return) =~ s/^\x01//r;
     return unless $flags{$subcommand};
     return if $subcommand eq 'tab' && grep { /^\x01?(?:focus|is-marked|unmark)$/ } @words;
     my @arguments;
-    for (@words) { last if $_ eq '--'; push @arguments, $_ }
+    for (@words) { last if /^\x01?--$/; push @arguments, $_ }
     judge($subcommand, map { s/^\x01//r } @arguments);
     my @given = grep { /^\x01?\$/ } @arguments;
     push @open, [$subcommand, !grep { !/^\x01/ } @given] if @given;
@@ -125,9 +152,18 @@ sub command {
 sub commands {
     my ($text, $end) = @_;
     my ($word, @words, @heredocs, $skip);
+    my $case = 0;
     # $skip: the next word is the file of a redirection.
     my $finish = sub { if (defined $word) { $skip ? undef $skip : push @words, $word; undef $word } };
-    my $run = sub { $finish->(); undef $skip; command(@words) if @words; @words = () };
+    my $run = sub {
+        $finish->();
+        undef $skip;
+        return unless @words;
+        $case++ if grep { $_ eq 'case' } @words[0, 1 .. ($#words < 1 ? 0 : 1)];
+        $case-- if $case && $words[0] eq 'esac';
+        command(@words);
+        @words = ();
+    };
     while ($$text =~ /\G(?=.)/gcs) {
         if ($$text =~ /\G\n/gc) {
             $run->();
@@ -147,7 +183,7 @@ sub commands {
         elsif ($$text =~ /\G<<<|\G<<-?[ \t]*(?:(['"])(.*?)\1|(\\?)([\w.-]+))/gc) {
             $finish->();
             my ($name, $literal) = defined $2 ? ($2, 1) : ($4, $3);
-            if (defined $name) { push @heredocs, [$name, $literal, scalar grep { $_ =~ $shell } @words] } else { $skip = 1 }
+            if (defined $name) { push @heredocs, [$name, $literal, scalar(@words && $words[0] =~ m{$shell|$launcher|^ssh$} && grep { $_ =~ $shell } @words)] } else { $skip = 1 }
         }
         elsif ($$text =~ /\G(?:&>>?|[<>]+[&|]?)/gc) {
             undef $word if defined $word && $word =~ /^\d+$/;    # the number of a redirection belongs to it
@@ -156,7 +192,7 @@ sub commands {
         }
         elsif (defined $word && $word =~ /^\w+\+?=$/ && $$text =~ /\G\(/gc) { undef $word; array($text) }
         elsif ($$text =~ /\G\(/gc) { $run->(); commands($text, ')') }
-        elsif ($$text =~ /\G\)/gc) { $run->(); return if $end eq ')' }
+        elsif ($$text =~ /\G\)/gc) { $run->(); return if $end eq ')' && !$case }    # not the one of `case x in *.pdf)`
         elsif ($$text =~ /\G[;&|]/gc) { $run->() }
         else { piece($text, \$word) }
     }
@@ -182,7 +218,7 @@ sub piece {
     if ($$text =~ /\G\\\n/gc) { }
     elsif ($$text =~ /\G([^\s'"\\\$`#;&|()<>]+)/gc) { $$word .= $1 }
     elsif ($$text =~ /\G\\(.)/gcs) { $$word .= $1 }
-    elsif ($$text =~ /\G'([^']*)(?:'|\z)/gc) { $$word .= $1 }
+    elsif ($$text =~ /\G'([^']*)(?:'|\z)/gc) { $$word .= $1 =~ tr/$/\x02/r }
     elsif ($$text =~ /\G\$'((?:[^'\\]|\\.)*+)(?:'|\z)/gcs) { $$word .= $1 }
     elsif ($$text =~ /\G"/gc) { my $whole = !defined $$word; my $value = quoted($text); $$word .= ($whole ? "\x01" : '') . $value }
     elsif ($$text =~ /\G\$\{/gc) { braces($text); $$word .= '$' }
