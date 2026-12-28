@@ -54,11 +54,11 @@ Run each step and check the expected result before moving on. Target the Plaud t
    ```bash
    safari-browser get count "input[type=file]" --url plaud
    ```
-   Above 0, go on with step 4: the click can open a file dialog, which stands in front of the person's work. With 0:
+   Above 0, go on with step 4. With 0 the click is needed, and it can open a file dialog in front of the user's work: say so, and wait for the user's agreement. Then:
    ```bash
    safari-browser click @eN --url plaud
    ```
-   Expected: an in-page drop zone becomes visible. When a file dialog opens, ask the user to close it, and count again.
+   Expected: an in-page drop zone becomes visible. When a file dialog opens instead, let the user choose the file or close it, and count again.
 
 4. **Attach the file**
 

@@ -16,30 +16,17 @@ use warnings;
 # Which subcommand has which flag. Only these texts go into the answer, and nothing of the command.
 my %flags = (upload => ['native', 'allow-hid'], pdf => ['allow-hid'], open => ['foreground', 'allow-hid'], tab => ['foreground']);
 my %does = (
-    'foreground' => 'raises the window of the page and brings Safari to the front',
+    'foreground' => 'raises the window of the page and brings Safari to the front, so that it gets what you type',
     'native'     => 'opens a file dialog, with Safari in front, and uses the keyboard',
     'allow-hid'  => 'brings Safari to the front and uses the keyboard',
 );
+# Programs and words that run the command after them.
+my $launcher = qr/^(?:.*\/)?(?:sudo|doas|env|nice|nohup|time|stdbuf|g?timeout|xargs|command|builtin|exec|noglob|caffeinate|arch|setsid)$/;
+my $declare = qr/^(?:export|declare|typeset|local|readonly)$/;
 my (%asked, %variable);
 
-my $input = do { local $/; <STDIN> // '' };
-exit 0 unless $input =~ /foreground|native|allow-hid/;    # most commands end here, before the module is loaded
-require JSON::PP;
-my $event = eval { JSON::PP->new->utf8(0)->decode($input) };
-exit 0 unless ref $event eq 'HASH' && ref $event->{tool_input} eq 'HASH';
-my $tool = $event->{tool_name} // '';
-
-if ($tool =~ /^mcp__.*__safari[._](upload|pdf|open|tab)(?:[._](?:switch|new))?$/) {
-    my ($subcommand, $options) = ($1, $event->{tool_input}{options});
-    exit 0 unless ref $options eq 'HASH';
-    judge($subcommand, map { "--$_" } grep { JSON::PP::is_bool($options->{$_}) && $options->{$_} } keys %$options);
-} elsif ($tool eq 'Bash') {
-    my $command = $event->{tool_input}{command};
-    exit 0 if !defined $command || ref $command || $command !~ /--(?:foreground|native|allow-hid)/;
-    utf8::encode($command);    # bytes: in a long text with other letters, finding a place is slow
-    $command =~ s/\\\n//g;
-    commands(\$command, '');
-}
+# An error of this script must not stop the person's work: Claude Code takes exit code 2 as "do not run it".
+eval { look(do { local $/; <STDIN> // '' }); 1 };
 exit 0 unless %asked;
 
 my $what = join ' ', map { my $s = $_; map { "`safari-browser $s --$_` $does{$_}." } grep { $asked{$s}{$_} } @{ $flags{$s} } } sort keys %asked;
@@ -49,6 +36,25 @@ print JSON::PP->new->canonical->encode({ hookSpecificOutput => {
         . 'Claude: when this was not allowed, do it without the flag, or say why it is needed and wait.',
 } }), "\n";
 
+sub look {
+    my ($input) = @_;
+    return unless $input =~ /foreground|native|allow-hid/;    # most commands end here, before the module is loaded
+    require JSON::PP;
+    my $event = JSON::PP->new->utf8(0)->decode($input);
+    return unless ref $event eq 'HASH' && ref $event->{tool_input} eq 'HASH';
+    my $tool = $event->{tool_name} // '';
+    if ($tool =~ /^mcp__.*__safari[._](?:(upload|pdf|open)|(tab)[._](?:switch|new))$/) {
+        my ($subcommand, $options) = ($1 // $2, $event->{tool_input}{options});
+        return unless ref $options eq 'HASH';
+        judge($subcommand, map { "--$_" } grep { JSON::PP::is_bool($options->{$_}) && $options->{$_} } keys %$options);
+    } elsif ($tool eq 'Bash') {
+        my $command = $event->{tool_input}{command};
+        return if !defined $command || ref $command || $command !~ /--(?:foreground|native|allow-hid)/;
+        utf8::encode($command);    # bytes: in a long text with other letters, finding a place is slow
+        commands(\$command, '');
+    }
+}
+
 # The flags among the arguments of one call that this subcommand has.
 sub judge {
     my ($subcommand, @arguments) = @_;
@@ -56,67 +62,83 @@ sub judge {
     $given{"--$_"} and $asked{$subcommand}{$_} = 1 for @{ $flags{$subcommand} };
 }
 
-# One command, as words. What a shell allows before the name of a program is left out first.
+# One command, as words. A \x01 in front of a word says that it was in double quotes and is one word whatever is in it.
 sub command {
-    my @words = map { /^\$\{?(\w+)(?:\[[\@*]\])?\}?$/ && $variable{$1} ? @{ $variable{$1} } : $_ } @_;
-    while (@words && $words[0] =~ /^(\w+)\+?=(.*)$/s) { $variable{$1} = [split ' ', $2]; shift @words }
-    while (@words && $words[0] =~ /^(?:\w+=.*|if|then|elif|else|while|until|do|!|\{|time|nohup|command|builtin|exec|env|nice|stdbuf|noglob|timeout|xargs)$/s) {
-        shift @words;
-        shift @words while @words && $words[0] =~ /^(?:-.*|\d+(?:\.\d+)?[smhd]?)$/;
+    my @words = @_;
+    while (@words) {
+        if ($words[0] =~ /^(?:if|then|elif|else|while|until|do|!|\{)$/ || $words[0] =~ $declare) {
+            shift @words;
+            shift @words while @words && $words[0] =~ /^-/;
+        }
+        # Every value that a name gets is kept: which one it has later depends on what runs.
+        elsif ($words[0] =~ /^(\w+)\+?=(.*)$/s) { push @{ $variable{$1} }, $2; shift @words }
+        else { last }
     }
-    return unless @words && shift(@words) =~ m{(?:^|/)safari-browser$};
+    @words = map {
+        /^(\x01?)\$\{?(\w+)(\[[\@*]\])?\}?$/ && $variable{$2} ? map { ref $_ ? @$_ : $1 ? $_ : split ' ' } @{ $variable{$2} } : s/^\x01//r
+    } @words;
+    return unless @words;
+    if ($words[0] =~ $launcher) { shift @words while @words && $words[0] !~ m{(?:^|/)(?:safari-browser|(?:ba|z|da)?sh|eval)$} }
+    my $program = shift @words // return;
+    if ($program eq 'eval') { my $text = join ' ', @words; return commands(\$text, '') }
+    if ($program =~ m{(?:^|/)(?:ba|z|da)?sh$}) {
+        shift @words while @words && $words[0] !~ /^-\w*c$/;
+        my $text = $words[1] // return;
+        return commands(\$text, '');
+    }
+    return unless $program =~ m{(?:^|/)safari-browser$};
     while (@words && $words[0] =~ /^-/) {
         # `--pacing cauchy` and its like are the options that have a place in front of the subcommand.
-        my $option = shift @words;
-        shift @words if $option =~ /^--pacing[\w-]*$/;
+        shift @words if shift(@words) =~ /^--pacing[\w-]*$/;
     }
-    return unless @words && $flags{ $words[0] };
-    my $subcommand = shift @words;
+    my $subcommand = shift @words // return;
     my @arguments;
     for (@words) { last if $_ eq '--'; push @arguments, $_ }
-    judge($subcommand, @arguments);
+    if ($subcommand eq 'tab') { my ($first) = grep { !/^-/ } @arguments; return if defined $first && $first !~ /^(?:\d+|new|switch|\$.*)$/ }
+    judge($subcommand, @arguments) if $flags{$subcommand};
 }
 
-# Reads commands up to $end, which is ')' in $(...), '`' between backticks and '' for the whole text. The words of an
-# array, NAME=( ... ), are kept: `F=(--native)` and "${F[@]}" are one way to write the flag.
+# Reads commands up to $end, which is ')' in $(...), '`' between backticks and '' for the whole text.
 sub commands {
     my ($text, $end) = @_;
     my ($word, @words, @heredocs, $skip);
+    # $skip: the next word is the file of a redirection.
     my $finish = sub { if (defined $word) { $skip ? undef $skip : push @words, $word; undef $word } };
     my $run = sub { $finish->(); undef $skip; command(@words) if @words; @words = () };
-    while (($$text =~ /\G(?=.)/gcs)) {
-        if ($$text =~ /\G([^\s'"\\\$`#;&|()<>]+)/gc) { $word .= $1 }
-        elsif ($$text =~ /\G[ \t\r]+/gc) { $finish->() }
-        elsif ($$text =~ /\G\n/gc) {
+    while ($$text =~ /\G(?=.)/gcs) {
+        if ($$text =~ /\G\n/gc) {
             $run->();
-            for my $heredoc (splice @heredocs) { $$text =~ /\G.*?^\t*\Q$heredoc\E$/gcms or pos($$text) = length $$text }
+            for (splice @heredocs) {
+                my ($name, $literal) = @$_;
+                my $from = pos $$text;
+                my $body = $$text =~ /\G(.*?)^\t*\Q$name\E$/gcms ? $1 : substr $$text, $from;
+                pos($$text) = length $$text if pos($$text) == $from;
+                # A shell runs the commands in the text of a here-document whose name has no quotes.
+                unless ($literal) { $body =~ tr/"/ /; quoted(\$body) }
+            }
         }
         elsif (!defined $word && $$text =~ /\G#[^\n]*/gc) { }
-        elsif ($$text =~ /\G#/gc) { $word .= '#' }
-        elsif ($$text =~ /\G\\(.)/gcs) { $word .= $1 }
-        elsif ($$text =~ /\G'([^']*)(?:'|\z)/gc) { $word .= $1 }
-        elsif ($$text =~ /\G\$'((?:[^'\\]|\\.)*+)(?:'|\z)/gcs) { $word .= $1 }
-        elsif ($$text =~ /\G"/gc) { $word .= quoted($text) }
-        elsif ($$text =~ /\G(\$\{[^}]*\}?|\$\w+)/gc) { $word .= $1 }
-        elsif ($$text =~ /\G\$\(/gc) { commands($text, ')'); $word .= '$' }
+        elsif ($$text =~ /\G[ \t\r]+/gc) { $finish->() }
         elsif ($end eq '`' && $$text =~ /\G`/gc) { $run->(); return }
-        elsif ($$text =~ /\G`/gc) { commands($text, '`'); $word .= '$' }
-        elsif ($$text =~ /\G<<<|\G[<>]\(/gc) { $finish->(); $$text =~ /\G(?<=\()/gc ? commands($text, ')') : ($skip = 1) }
-        elsif ($$text =~ /\G<<-?[ \t]*(['"\\]?)([\w.-]+)\1?/gc) { $finish->(); push @heredocs, $2 }
-        elsif ($$text =~ /\G(?:&>>?|[<>]+[&|]?)/gc) {
-            # The number of a redirection belongs to it, and so does the word after it.
-            undef $word if defined $word && $word =~ /^\d+$/;
-            $finish->(); $skip = 1;
+        elsif ($$text =~ /\G[<>]\(/gc) { undef $skip; commands($text, ')') }
+        elsif ($$text =~ /\G<<<|\G<<-?[ \t]*(?:(['"])(.*?)\1|(\\?)([\w.-]+))/gc) {
+            $finish->();
+            if (defined $2) { push @heredocs, [$2, 1] } elsif (defined $4) { push @heredocs, [$4, $3] } else { $skip = 1 }
         }
-        elsif (defined $word && !@words && $word =~ /^\w+\+?=$/ && $$text =~ /\G\(/gc) {
+        elsif ($$text =~ /\G(?:&>>?|[<>]+[&|]?)/gc) {
+            undef $word if defined $word && $word =~ /^\d+$/;    # the number of a redirection belongs to it
+            $finish->();
+            $skip = 1;
+        }
+        elsif (defined $word && $word =~ /^\w+\+?=$/ && (!@words || $words[0] =~ $declare) && $$text =~ /\G\(/gc) {
             my ($name) = $word =~ /^(\w+)/;
             undef $word;
-            $variable{$name} = array($text);
+            push @{ $variable{$name} }, array($text);
         }
         elsif ($$text =~ /\G\(/gc) { $run->(); commands($text, ')') }
         elsif ($$text =~ /\G\)/gc) { $run->(); return if $end eq ')' }
         elsif ($$text =~ /\G[;&|]/gc) { $run->() }
-        else { $$text =~ /\G(.)/gcs; $word .= $1 }
+        else { piece($text, \$word) }
     }
     $run->();
 }
@@ -126,16 +148,29 @@ sub array {
     my ($text) = @_;
     my ($word, @words);
     while ($$text =~ /\G(?=.)/gcs) {
-        if ($$text =~ /\G([^\s'"\\)]+)/gc) { $word .= $1 }
-        elsif ($$text =~ /\G\s+/gc) { push @words, $word if defined $word; undef $word }
-        elsif ($$text =~ /\G\\(.)/gcs) { $word .= $1 }
-        elsif ($$text =~ /\G'([^']*)(?:'|\z)/gc) { $word .= $1 }
-        elsif ($$text =~ /\G"/gc) { $word .= quoted($text) }
+        if ($$text =~ /\G\s+/gc) { push @words, $word if defined $word; undef $word }
+        elsif (!defined $word && $$text =~ /\G#[^\n]*/gc) { }
         elsif ($$text =~ /\G\)/gc) { last }
-        else { $$text =~ /\G./gcs }
+        else { piece($text, \$word) }
     }
     push @words, $word if defined $word;
+    s/^\x01// for @words;
     return \@words;
+}
+
+# The next piece of a word.
+sub piece {
+    my ($text, $word) = @_;
+    if ($$text =~ /\G\\\n/gc) { }
+    elsif ($$text =~ /\G([^\s'"\\\$`#;&|()<>]+)/gc) { $$word .= $1 }
+    elsif ($$text =~ /\G\\(.)/gcs) { $$word .= $1 }
+    elsif ($$text =~ /\G'([^']*)(?:'|\z)/gc) { $$word .= $1 }
+    elsif ($$text =~ /\G\$'((?:[^'\\]|\\.)*+)(?:'|\z)/gcs) { $$word .= $1 }
+    elsif ($$text =~ /\G"/gc) { my $whole = !defined $$word; my $value = quoted($text); $$word .= ($whole ? "\x01" : '') . $value }
+    elsif ($$text =~ /\G(\$\{[^}]*\}?|\$\w+)/gc) { $$word .= $1 }
+    elsif ($$text =~ /\G\$\(/gc) { commands($text, ')'); $$word .= '$' }
+    elsif ($$text =~ /\G`/gc) { commands($text, '`'); $$word .= '$' }
+    else { $$text =~ /\G(.)/gcs; $$word .= $1 }
 }
 
 # The text up to the closing double quote. The commands in it run, so they are read as well.
@@ -145,6 +180,7 @@ sub quoted {
     while ($$text =~ /\G(?=.)/gcs) {
         if ($$text =~ /\G([^"\\\$`]+)/gc) { $value .= $1 }
         elsif ($$text =~ /\G"/gc) { last }
+        elsif ($$text =~ /\G\\\n/gc) { }
         elsif ($$text =~ /\G\\(.)/gcs) { $value .= $1 }
         elsif ($$text =~ /\G\$\((?!\()/gc) { commands($text, ')'); $value .= '$' }
         elsif ($$text =~ /\G`/gc) { commands($text, '`'); $value .= '$' }

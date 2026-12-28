@@ -19,7 +19,9 @@ Only a flag that the subcommand has SHALL count, by this closed list:
 
 The hook SHALL cover two ways to run the program: a command of the Bash tool, by the name `safari-browser` or a path to it, and a tool of the server `safari-browser mcp` with one of these options set to true. The server can have any name; a tool of another server that is called like one of these (`safari.upload`) is asked about as well.
 
-Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL read the command itself as words of a shell: quotes, continued lines, redirections, comments, here-documents, and the commands in `$(...)` and in backticks. A flag SHALL count only as an argument of a call of the program, also when it comes from a variable or an array that the same command sets. Text in single quotes, in a comment or in a here-document SHALL NOT count, and neither SHALL the description of a call or its directory.
+Claude Code runs a hook without its condition for a command that it cannot take apart. So the hook SHALL read the command itself as words of a shell: quotes, continued lines, redirections, comments, here-documents, and the commands in `$(...)` and in backticks. It SHALL read the text of `bash -c` and `eval` and the commands in a here-document without quotes in the same way, because a shell runs them, and it SHALL find the program behind another one that runs it, such as `env` or `timeout`. A flag SHALL count only as an argument of a call of the program, also when it comes from a variable or an array that the same command sets; every value that a name gets in the command counts. Text in single quotes, in a comment or in a here-document with quotes SHALL NOT count, and neither SHALL the description of a call or its directory.
+
+An error of the hook SHALL NOT stop a command: it ends with exit code 0 and prints nothing.
 
 The reason SHALL name the subcommand and each flag that the call has, and what the flag does to the screen and the keyboard. The reason SHALL tell the agent what to do when the call was not allowed. The answer SHALL contain fixed texts only, and nothing of the command.
 
@@ -50,6 +52,12 @@ This is a question and not a boundary. The hook does not see a flag that a scrip
 - **WHEN** its option `native` is true, and when it is false
 - **THEN** the hook asks for the first call and prints nothing for the second
 
+##### Example: the same as bash
+
+- **GIVEN** 270 commands made of assignments, forms around a command and calls of the program
+- **WHEN** bash runs each with a program that writes down its arguments, and the hook reads the same command
+- **THEN** the hook asks exactly when the program was given the flag
+
 #### Scenario: A command that only mentions a flag
 
 - **WHEN** Claude Code runs the hook for a command that does not run safari-browser with a flag
@@ -63,7 +71,7 @@ This is a question and not a boundary. The hook does not see a flag that a scrip
 
 ### Requirement: The skills prefer a way that stays behind the person
 
-The main skill of the plugin SHALL say that a way without these flags comes first, that the agent says why a flag is needed before it uses one, and that it does not try a call that was not allowed in another form. `safari-plaud-upload` SHALL attach a file of up to 10 MB without a file dialog, and use the dialog only for a larger file or when the page does not take the file. It SHALL click the upload button of the page only when the page has no file field yet, because the click can open a dialog.
+The main skill of the plugin SHALL say that a way without these flags comes first, that the agent says why a flag is needed before it uses one, and that it does not try a call that was not allowed in another form. `safari-plaud-upload` SHALL attach a file of up to 10 MB without a file dialog, and use the dialog only for a larger file or when the page does not take the file. It SHALL click the upload button of the page only when the page has no file field yet and the user agreed, because the click can open a dialog.
 
 #### Scenario: Attaching a file
 

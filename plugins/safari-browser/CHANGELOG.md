@@ -17,7 +17,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Changed
 
-- `safari-plaud-upload` attaches a file of up to 10 MB without a file dialog. It took the dialog first, which brings Safari to the front. It also clicks the upload button only when the page has no file field yet.
+- `safari-plaud-upload` attaches a file of up to 10 MB without a file dialog. It took the dialog first, which brings Safari to the front. It also clicks the upload button only when the page has no file field yet and you agreed, because that click can open a dialog.
 
 ## [2.15.0] - 2026-12-28
 

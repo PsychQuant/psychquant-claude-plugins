@@ -308,6 +308,7 @@ class PackagingTests(unittest.TestCase):
                                                  'upload --native "input[type=file]" "$FILE"')]
         self.assertEqual(order, sorted(order))
         self.assertIn('only when the page has no file field yet', upload)
+        self.assertIn("wait for the user's agreement", upload)
 
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())

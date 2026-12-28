@@ -1,7 +1,10 @@
 """Behavior tests for plugins/safari-browser/hooks/ask-before-front.pl (#246)."""
+import itertools
 import json
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 import unittest
 
@@ -68,6 +71,22 @@ class AskBeforeFront(unittest.TestCase):
                          ('F=--native\nsafari-browser upload $F x y', '--native'),
                          ('SB=~/bin/safari-browser; "$SB" upload --native x y', '--native')])
 
+    def test_commands_that_an_automatic_review_found_missing(self):
+        native = 'safari-browser upload --native x y'
+        self.assertAsks([(command, '--native') for command in (
+            'F=(--native); F+=(--url plaud); safari-browser upload "${F[@]}" x y', 'F=--native; F+=" --url x"; safari-browser upload $F x y',
+            'F=(--native); (F=(--js); echo "${F[@]}"); safari-browser upload "${F[@]}" x y', 'if true; then F=--native; else F=--js; fi; safari-browser upload $F x y',
+            'export F=--native; safari-browser upload "$F" x y', 'declare -a F=(--native); safari-browser upload "${F[@]}" x y',
+            'env -u SAFARI_BROWSER_DAEMON ' + native, 'caffeinate -i ' + native, 'timeout -k 5 30 ' + native, 'sudo -u me ' + native, 'then env A=1 ' + native,
+            "bash -c '" + native + "'", 'bash -lc "cd /tmp && ' + native + '"', "eval '" + native + "'", 'nohup sh -c "' + native + '"',
+            '# a comment that ends in \\\n' + native, 'echo a\\\\\n' + native,
+            'cat <<EOF\n$(' + native + ')\nEOF', 'cat <<EOF\nshe said "\n`' + native + '`\nEOF', 'cat <<EOF\nx\nEOF\n' + native, "cat <<'A B'\nx\nA B\n" + native,
+            'safari-browser > >(tee /tmp/up.log) upload --native x y', 'results=( $(' + native + ') )')])
+        self.assertSilent(["FILE='/tmp/meeting --native notes.m4a'; safari-browser upload --js x \"$FILE\"",
+                           'F=(--js # use --native only as a fallback\n); safari-browser upload "${F[@]}" x y',
+                           'safari-browser tab close 2 --foreground', "cat <<'EOF'\n$(" + native + ')\nEOF', "bash -c 'echo --native' safari-browser",
+                           'echo "bash -c safari-browser upload --native"'])
+
     def test_a_call_without_such_a_flag_is_not_asked_about(self):
         self.assertSilent(['safari-browser get url --url example.org', 'safari-browser upload --js' + FILE, 'safari-browser documents',
                            'safari-browser open u --foreground-tab', 'safari-browser', '',
@@ -84,6 +103,26 @@ class AskBeforeFront(unittest.TestCase):
                            "git commit -m 'text\nsafari-browser upload --native'",
                            'grep -rn safari-browser upload --native', 'cd ~/Developer/safari-browser && git grep -- --native', 'cat <<EOF\nsafari-browser upload --native\nEOF'])
 
+    def test_no_flag_that_bash_passes_is_missed(self):
+        """Runs each command in bash, with a program of the same name that only writes down its arguments."""
+        with tempfile.TemporaryDirectory() as folder:
+            program, log = Path(folder, 'bin/safari-browser'), Path(folder, 'log')
+            program.parent.mkdir()
+            program.write_text('#!/bin/bash\nprintf "%s\\n" "$@" >> "$LOG"\n')
+            program.chmod(0o755)
+            starts = ('', 'F=--native; ', 'A=(--js); A+=("--native"); ', "F='a --native b'; ", '# c \\\n')
+            around = ('%s', '(%s\n)', 'for i in 1; do %s\ndone', 'X="$(%s\n)"', "cat <<'E2'\n%s\nE2", 'nice %s')
+            calls = ('safari-browser upload --native x', 'safari-browser upload --js x "a --native b"', 'safari-browser upload \\\n --native x',
+                     'safari-browser upload "$F" x', 'safari-browser upload $F x', 'safari-browser upload "${A[@]}" x', 'safari-browser >o upload --native x',
+                     'safari-browser upload --js x # --native', 'echo "safari-browser upload --native"')
+            for start, form, call in itertools.product(starts, around, calls):
+                command = start + form % call
+                log.write_text('')
+                subprocess.run(['/bin/bash', '-c', command], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=30,
+                               env={'PATH': f'{program.parent}{os.pathsep}/usr/bin:/bin', 'LOG': str(log), 'HOME': folder})
+                with self.subTest(command=command):
+                    self.assertEqual(ask({'command': command}) is not None, '--native' in log.read_text().splitlines())
+
     def test_only_the_command_counts(self):
         self.assertIsNone(ask({'command': 'safari-browser documents', 'description': 'safari-browser upload --native'}))
 
@@ -98,14 +137,21 @@ class AskBeforeFront(unittest.TestCase):
         self.assertIsNone(tool('_upload', 'js'))
         self.assertIsNone(tool('_upload', 'foreground'))
         self.assertIsNone(tool('_get_text', 'native'))
+        self.assertIsNone(tool('_tab_focus', 'foreground'))
+        self.assertIsNone(tool('_upload_new', 'native'))
         self.assertIsNone(tool('_upload', options={'native': False}, positionals={'native': True, 'selector': '"native":true'}))
 
     def test_input_that_cannot_be_read_says_nothing(self):
         for text in ('', 'not json', '[]', '{"tool_input":{}}', '{"tool_name":"Bash","tool_input":{"command":["a"]}}', '{"tool_name":"Bash"}'):
             with self.subTest(text=text):
                 self.assertEqual(run(text), '')
+        # An error of the hook must not stop the person's work, and exit code 2 would. A JSON of the wrong shape:
+        self.assertEqual(run('{"tool_name":"Bash","tool_input":{"command":"--native"}'), '')
         # A quote or a parenthesis that never ends must not keep the hook going.
-        self.assertSilent(['safari-browser upload --js "x', 'echo $(safari-browser get url', "echo 'x", 'cat <<EOF\nx'])
+        for command in ('safari-browser get text "--native', 'echo $(printf --native', "echo '--native", 'cat <<EOF\n--native', 'F=(--native', 'echo `--native', 'echo ${--native',
+                        'cat <<\'', 'eval', 'bash -c', 'env', 'a) --native ;; esac )', "echo $'--native"):
+            with self.subTest(command=command):
+                self.assertIsNone(ask({'command': command + ' # --native' if '--native' not in command else command}))
 
     def test_a_long_command_is_quick(self):
         start = time.monotonic()
