@@ -77,10 +77,17 @@ sub value {
         my $value = s/^\x01//r =~ s/^\[[^\]]*\]\+?=//r;    # ([0]=--native)
         $whole{$value} = 1 if $value =~ $flag;
         $part{$_} = 1 for grep { $_ =~ $flag } split ' ', $value;
-        next unless $value =~ m{^\S*safari-browser(?:\s|$)};
+        next unless $value =~ m{(?:^|[/\s])safari-browser(?:\s|$)};
         $named = 1;    # SB=~/bin/safari-browser
         script($value) if $value =~ /\s/;    # C="safari-browser upload --native"
     }
+}
+
+# The words without what stands in front of the command, and without the marks.
+sub plain {
+    my @words = map { s/^\x01//r } @_;
+    shift @words while @words && ($words[0] =~ $reserved || $words[0] =~ /^\w+\+?=/);
+    return @words;
 }
 
 # A text that a shell runs.
@@ -108,9 +115,9 @@ sub command {
         # find ... -exec one command \; -exec another {} +
         my @command;
         while (defined(my $word = shift @words)) {
-            next unless $word =~ /^-(?:exec|ok)(?:dir)?$/;
+            next unless $word =~ /^\x01?-(?:exec|ok)(?:dir)?$/;
             @command = ();
-            push @command, shift @words while @words && $words[0] !~ /^[;+]$/;
+            push @command, shift @words while @words && $words[0] !~ /^\x01?[;+]$/;
             command(@command);
         }
         return;
@@ -159,8 +166,9 @@ sub commands {
         $finish->();
         undef $skip;
         return unless @words;
-        $case++ if grep { $_ eq 'case' } @words[0, 1 .. ($#words < 1 ? 0 : 1)];
-        $case-- if $case && $words[0] eq 'esac';
+        my ($first, undef, $third) = plain(@words);
+        $case++ if ($first // '') eq 'case' && ($third // '') eq 'in';
+        $case-- if $case && ($first // '') eq 'esac';
         command(@words);
         @words = ();
     };
@@ -183,7 +191,9 @@ sub commands {
         elsif ($$text =~ /\G<<<|\G<<-?[ \t]*(?:(['"])(.*?)\1|(\\?)([\w.-]+))/gc) {
             $finish->();
             my ($name, $literal) = defined $2 ? ($2, 1) : ($4, $3);
-            if (defined $name) { push @heredocs, [$name, $literal, scalar(@words && $words[0] =~ m{$shell|$launcher|^ssh$} && grep { $_ =~ $shell } @words)] } else { $skip = 1 }
+            my $program = (plain(@words))[0] // '';
+            my $script = $program =~ m{$shell|$launcher|(?:^|/)ssh$} && grep { $_ =~ $shell } @words;
+            if (defined $name) { push @heredocs, [$name, $literal, $script] } else { $skip = 1 }
         }
         elsif ($$text =~ /\G(?:&>>?|[<>]+[&|]?)/gc) {
             undef $word if defined $word && $word =~ /^\d+$/;    # the number of a redirection belongs to it

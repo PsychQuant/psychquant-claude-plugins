@@ -92,6 +92,10 @@ class AskBeforeFront(unittest.TestCase):
             'C="safari-browser upload --native"; $C x y', 'SB="safari-browser --pacing cauchy"; $SB upload --native x y', 'SB=~/bin/safari-browser; timeout 60 $SB upload --native x y',
             'nohup "safari-browser" upload --native x y', 'safari-browser "--pacing" cauchy upload --native x y', 'F=([0]=--native [1]=x); safari-browser upload "${F[@]}"',
             'out="$(case "$F" in *.pdf) ' + native + ' ;; esac)"', 'for f in *; do case $f in a) true;; *.pdf) ' + native + ';; esac; done', 'x=$(case a in a) echo ;; esac); ' + native,
+            'n="$(grep case f)"; ' + native, 'n=$(echo case in); ' + native, 'x="$(if true; then case $f in a) echo;; esac; fi)"; ' + native,
+            "A=1 bash <<'EOF'\n" + native + '\nEOF', 'if /bin/bash <<EOF\n' + native + '\nEOF\nthen true; fi', '/usr/bin/ssh me bash <<EOF\n' + native + '\nEOF',
+            'C="timeout 60 safari-browser"; $C upload --native x y', 'SB="/Volumes/My Disk/safari-browser"; "$SB" upload --native x y',
+            'find . -exec echo {} ";" -exec safari-browser upload --native x {} ";"',
             'find . -exec echo {} \\; -exec safari-browser upload --native x {} \\;',
             'find . -name a.pdf -exec safari-browser upload --native x {} \\;',
             'safari-browser > >(tee /tmp/up.log) upload --native x y', 'results=( $(' + native + ') )')])
