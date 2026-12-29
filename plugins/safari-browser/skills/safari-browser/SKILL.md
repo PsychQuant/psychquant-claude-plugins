@@ -113,37 +113,29 @@ Treat the command-reference and pattern blocks below as individual steps, not un
 
 Safari can have windows of several profiles open at once, and one of them can belong to another person who uses this Mac. So find out where you may work before you touch a page.
 
-**1. The profile**, once per task: `safari-browser config`. It prints the profile that commands use without `--profile`, and where it is set.
+**1. The profile**, once per conversation: `safari-browser config`. It prints the profile that commands use without `--profile`, and where it is set.
 
 | It says | Do |
 |---|---|
-| a name | The commands that accept `--profile` keep to it by themselves. When no window belongs to it, or the setting cannot be used, they stop. Tell the user, and do not go on in another profile |
-| `none`, and the user or their own instructions named a profile | Give `--profile "<profile>"` with each command |
-| `none`, and nobody named one | List the names (below). When there is any name, ask the user which profile is theirs, also when there is only one: the only window can be someone else's. When every line is `(no name)`, there are no profiles to tell apart, and you work without `--profile`. `[-]` is a window whose profile is not known. When nothing is printed, and no error, no window is open: ask before you open one, because Safari picks its profile |
-| `Unexpected argument`, or the help of the program | This version is older and has no such setting. Do as with `none` |
+| a name | The commands that accept `--profile` keep to it by themselves. When no window belongs to it, they stop. Tell the user, and do not go on in another profile |
+| `none`, or `Unexpected argument` (an older version, without this setting), and the user or their own instructions named a profile | Give `--profile "<profile>"` with each command |
+| `none` or `Unexpected argument`, and nobody named one | Ask the user which profile is theirs, or whether every open window is. Do not find out from a list of the windows: it shows the tabs of everybody, and a window without a profile name can be anyone's. When every window is theirs, work without `--profile`. When nobody can answer, stop |
+| another error | The setting cannot be used. Tell the user, and stop |
+
+**2. The window and the tab.** A profile says whose windows, not which one. A command that has only the profile acts on the one in front, which is the page the user is looking at. Without a profile and with several windows, newer versions refuse such a command, and version 2.9.0 acts on the window in front. So work in a tab of your own, and name it in every command:
 
 ```bash
-# Only the names. The tabs can be someone else's, so keep them out of the conversation, and leave out --json, which
-# runs JavaScript in the pages.
-safari-browser documents \
-  | sed -E -e 's/^\[[0-9]+\] +\*? *w[0-9]+\.t[0-9]+  (\[[^]]*\])  .*/\1/' -e t -e 's/.*/(no name)/' | sort -u
-```
-
-**2. The window and the tab.** A profile says whose windows, not which one. With several windows of that profile, a command that has only the profile acts on the one in front, which is the page the user is looking at. Without a profile, newer versions refuse such a command, and older ones act on the window in front. So work in a tab of your own, and name it in every command:
-
-```bash
-TAB=$(safari-browser open "https://example.com/" --new-tab --profile "<profile>")   # leave --profile out when `config` gave a name, or there are none
-echo "$TAB"                               # newer versions print: --window-id 9005 --tab-in-window 3
-TARGET=(--window-id 9005 --tab-in-window 3)
-safari-browser get url "${TARGET[@]}"     # before each step that changes something: still your page?
+safari-browser open "https://example.com/" --new-tab --profile "<profile>"   # without --profile when `config` gave a name, or every window is theirs
+# newer versions print the tab: --window-id 9005 --tab-in-window 3
+safari-browser get url --window-id 9005 --tab-in-window 3     # before each step that changes something: still your page?
 ```
 
 - Always give `--new-tab` when you open the first page. With `--profile` alone, version 2.9.0 puts the page in the place of the one that the user has open.
-- Without a profile name and with several windows, `open --new-tab` needs a window as well. Ask the user which one, and give its `--window-id`.
-- An older version prints nothing. Look your page up by its address then: `safari-browser documents --profile "<profile>" --json`.
+- Without a profile name and with several windows, `open --new-tab` needs `--window-id` as well. Newer versions refuse without it, and list the windows; ask the user which one. Version 2.9.0 takes the one in front without a word, so ask before you open.
+- **Version 2.9.0 disturbs the user more.** `open --new-tab` brings Safari to the front and shows the new tab, so say so before you do it. It prints nothing. Look your page up right after that with `safari-browser documents --profile "<profile>" --json`, and take the row with your address and `is_current` true. When no row fits, or several do, ask the user. Do not take a tab that only has the same address: it can be the user's.
 - The number of the tab is its place. When the user closes a tab to the left of it, the number is the neighbour's. When `get url` shows another page, look yours up again and change nothing until you have it.
 
-The examples below leave the target out to stay short. Add yours to each command.
+The examples below leave the target out to stay short. Add yours to each command, written out: an array or a variable of the shell is gone in the next call of the Bash tool, and the command would run without a target.
 
 **When the user wants to set the profile**, it goes into `~/.config/safari-browser/config.json` as `{"profile": "<profile>"}`. The name is different for each person: ask for it, never copy one from an example. `SAFARI_BROWSER_PROFILE` sets it for one shell or one MCP server, and an empty one means every profile. `--profile` goes before both.
 
@@ -416,7 +408,7 @@ When you need the same steps a second time, save them instead of writing them ag
 safari-browser script list                                       # look here first: it may be there already
 safari-browser script show change-date
 safari-browser script save change-date --script steps.json --to project
-safari-browser script run change-date --arg id=123456 --arg-env password=FORM_PASSWORD "${TARGET[@]}"
+safari-browser script run change-date --arg id=123456 --arg-env password=FORM_PASSWORD --window-id 9005 --tab-in-window 3
 ```
 
 | The script is for | Save it |

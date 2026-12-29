@@ -614,17 +614,13 @@ class SavingFilesGuidanceTests(unittest.TestCase):
     def test_the_profile_is_read_before_the_first_command_and_not_guessed(self):
         # PsychQuant/safari-browser#554: one of the open profiles can belong to someone else.
         text = self.section('Before the First Command')
-        self.assertMentions(text, '`safari-browser config`', 'do not go on in another profile', 'ask the user which profile is theirs',
-                            "the only window can be someone else's", 'ask before you open one', '~/.config/safari-browser/config.json',
+        self.assertMentions(text, '`safari-browser config`', 'do not go on in another profile', 'Ask the user which profile is theirs',
+                            "a window without a profile name can be anyone's", 'When nobody can answer, stop', '~/.config/safari-browser/config.json',
                             '{"profile": "<profile>"}', 'SAFARI_BROWSER_PROFILE', 'never copy one from an example',
-                            'A profile says whose windows, not which one', 'Always give `--new-tab`', '"${TARGET[@]}"',
+                            'A profile says whose windows, not which one', 'Always give `--new-tab`', '`is_current` true', 'gone in the next call of the Bash tool',
                             "the number is the neighbour's")
         self.assertLess(self.body.index('## Before the First Command'), self.body.index('## Core Workflow'))
-        rows = ('[1] * w1.t1  [P one]  https://a.example/ — "[x]" y\n[12]   w2.t13  [-]    https://b.example/ — t\n'
-                '[3] * w3.t1  https://c.example/[z]  — t\n')
-        names = next(b for b in code_blocks(text) if 'sed -E' in b).replace('\\\n', '').split('| sed', 1)[1]
-        out = subprocess.run(['bash', '-c', 'sed' + names], input=rows, capture_output=True, text=True, check=True).stdout
-        self.assertEqual(sorted(out.split('\n')), ['', '(no name)', '[-]', '[P one]'])      # the names, and no tab
+        self.assertNotIn('sed -E', text)                                    # nobody's windows are listed to find a name
         for block in code_blocks(self.body):                                # no example names the profile of a person
             self.assertNotRegex(re.sub(r'(?m)#.*', '', block), r'--profile (?!"<(?:profile|name)>")', block)
 

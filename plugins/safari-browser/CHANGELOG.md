@@ -13,7 +13,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Added
 
-- The main skill reads your preferred Safari profile before its first command (#280). It is what `safari-browser config` prints; without one, Claude asks which profile is yours. It does not guess, and it does not read the tabs of the others for it. Older versions of the program have no such setting.
+- The main skill reads your preferred Safari profile before its first command (#280). It is what `safari-browser config` prints; without one, Claude asks which profile is yours. It does not guess, and it does not list the windows for it. Older versions of the program have no such setting.
 - The main skill says when a script is worth a name, where to save it, and what a script must not hold (#280): `safari-browser script`, in the versions that have it.
 
 ### Changed
