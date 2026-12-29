@@ -559,6 +559,7 @@ class SavingFilesGuidanceTests(unittest.TestCase):
     def test_save_pdf_comes_before_handing_the_save_over(self):
         text = self.section(self.SECTION)
         self.assertIn('use `save-pdf` with the same tab flag', text)
+        self.assertMentions(text, '`--allow-service-worker` there: ask the user before you use it', '`service_worker` in `--json`', '`not-seen` is what the tab held')   # PsychQuant/safari-browser#394
         self.assertIn('v2.8.0', text)
         self.assertIn('compare `pages`', text)
         self.assertIn('Content-Security-Policy', text)

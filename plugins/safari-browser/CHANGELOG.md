@@ -14,6 +14,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 ### Changed
 
 - `forms-fill` gives the file to the Picker of a Google Form itself when the page may read the Picker (PsychQuant/safari-browser#397). It took every file question to the user before. It tries once, checks on the page that the form took the file, and hands over in every other case. It needs a version of the program with `upload --js --frame`; an older one hands over as before.
+- The main skill says what `save-pdf` does with a tab that a service worker controls, and when `--allow-service-worker` is for it (PsychQuant/safari-browser#394).
 - `forms-fill` pre-approves `upload`, as the main skill does. It uploads only a file that you named, when your request allows it.
 
 ## [2.17.0] - 2026-12-30
