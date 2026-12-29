@@ -85,12 +85,13 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```
    Expected: the intended next section heading/questions appear. Forms can update in place with no URL change. A change in body-text length is only a clue; validate the actual section. If the section does not advance, inspect required-field errors or intentional branching before another click. Refresh references after each section change.
 
-5. At a file-upload question, inspect the visible control and restrictions. If there is no usable file input, do not call `upload` with a guessed selector or put the document's text into an unrelated field. A permission to look at the question is not one to upload: without one for this file, say what the question asks for and stop here. With it, click the observed Add file reference once, wait some seconds, and look for the Picker:
+5. At a file-upload question, inspect the visible control and restrictions. If there is no usable file input, do not call `upload` with a guessed selector or put the document's text into an unrelated field. A permission to look at the question is not one to upload: without one for this file, say what the question asks for and stop here. With it, read first which files this question shows already. When the named file is among them, do not upload it again. Otherwise click the observed Add file reference once, wait some seconds, and look for the Picker:
    ```bash
    : "${FORM:?Set FORM to the verified form-ID path prefix}"
    safari-browser get count 'iframe[src*="picker"]' --url "$FORM"
+   safari-browser get box 'iframe[src*="picker"]' --url "$FORM"
    ```
-   Expected: 1. The Picker is a frame of the page. When it has the origin of the form, the file can be given to its field without a file dialog. That was so on 2026-11-27, and not in an earlier session, so try it once each time. `upload` looks itself whether the page may read the frame and whether there is one field, and sends the file only then:
+   Expected: 1, and a box with a width and a height above 0. A used Picker can stay in the page without a size, and it belongs to an earlier question: wait and read again, and do not upload while the box is 0. The Picker is a frame of the page. When it has the origin of the form, the file can be given to its field without a file dialog. That was so on 2026-11-27, and not in an earlier session, so try it once each time. `upload` looks itself whether the page may read the frame and whether there is one field, and sends the file only then:
    ```bash
    : "${FORM:?Set FORM to the verified form-ID path prefix}" "${FILE:?Set FILE to the full path of the file that the user named}"
    safari-browser upload --js 'input[type=file]' "$FILE" --frame 'iframe[src*="picker"]' --url "$FORM"
@@ -102,9 +103,14 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    safari-browser get text --url "$FORM"
    safari-browser get box 'iframe[src*="picker"]' --url "$FORM"
    ```
-   Expected: the name of the file stands at the question, with a control to remove it; Add file is gone when the question takes one file; nothing says that an upload is still running; and the box of the Picker has the width and height 0, or there is no such frame any more. Until then, wait and read again. When the page still does not show the file after a minute, do not send it a second time: hand off, and say what you saw.
+   Expected: this question shows the name of the file once more than before the click, with a control to remove it; Add file is gone when the question takes one file; nothing says that an upload is still running; and the box of the Picker has the width and height 0. `get box` ending with `No element matches selector` is expected as well: the frame is gone. Until then, wait and read again. When the page still does not show the file after a minute, do not send it a second time: hand off, and say what you saw.
 
-   **Hand off** when the count is not 1, when `upload` ends with an error (a page that may not be read, another number of fields, a file above 10 MB, or `Unknown option '--frame'` in an older version), or when a file dialog of Safari is open:
+   When `upload` ends with an error, its text decides:
+   - The page may not read the frame, or no element matches in it: it can still be loading, and nothing was given. Wait some seconds and run it once more. After the same error, hand off.
+   - Another number of frames or fields, a file above 10 MB, or `Unknown option '--frame'` (an older version): nothing was given. Hand off.
+   - Anything else, such as a timeout, a page that did not answer, or an outcome that is not known: the form can have the file already. Do not run it again. Read the page as above, when no dialog is open.
+
+   **Hand off** in the cases above, when the count stays other than 1 or the box without a size, and when a file dialog of Safari stays open. When the file can have been given already, begin with “The file may already be there. Choose it only if it does not appear at the question.”
    > Please choose the specified file in the Google file picker and wait for upload to finish. Let me know when the attachment appears; I will verify it before continuing.
 
    Pause for that action. Do not use `--native`, synthesize keyboard input, invent selectors inside inaccessible frames, repeatedly reopen the picker, or bypass origin restrictions. After the user finishes, take a fresh snapshot and verify the expected filename/attachment and that upload is no longer pending. User takeover might also navigate or submit: inspect the current state before resuming.

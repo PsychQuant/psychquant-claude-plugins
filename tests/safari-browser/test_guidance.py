@@ -241,12 +241,15 @@ class PackagingTests(unittest.TestCase):
         # PsychQuant/safari-browser#397: the Picker can be of the page's own origin.
         body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
         step = body.split('\n5. At a file-upload question')[1].split('\n6. ')[0]
-        count, upload, *read = commands(step)
+        count, box, upload, *read = commands(step)
+        self.assertEqual(box, """safari-browser get box 'iframe[src*="picker"]' --url "$FORM\"""")          # an old Picker has no size
         self.assertEqual(count, """safari-browser get count 'iframe[src*="picker"]' --url "$FORM\"""")
         self.assertEqual(upload, """safari-browser upload --js 'input[type=file]' "$FILE" --frame 'iframe[src*="picker"]' --url "$FORM\"""")
         self.assertEqual([line.split()[1:3] for line in read], [['snapshot', '--page'], ['get', 'text'], ['get', 'box']])
-        for text in ('This does not show that the form took it', 'do not send it a second time', 'when `upload` ends with an error',
-                     "`Unknown option '--frame'`", 'a file above 10 MB', 'Do not use `--native`', 'when a file dialog of Safari is open'):
+        for text in ('This does not show that the form took it', 'do not send it a second time', 'When the named file is among them, do not upload it again',
+                     'do not upload while the box is 0', 'once more than before the click', '`No element matches selector` is expected as well',
+                     'the form can have the file already. Do not run it again', 'The file may already be there',
+                     "`Unknown option '--frame'`", 'a file above 10 MB', 'Do not use `--native`', 'when the count stays other than 1', 'when a file dialog of Safari stays open'):
             self.assertIn(text, step)
         self.assertLess(step.index('without one for this file'), step.index('safari-browser upload'))
         gotchas = body.split('## Gotchas')[1]
