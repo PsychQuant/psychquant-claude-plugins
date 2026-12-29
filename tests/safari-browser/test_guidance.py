@@ -315,7 +315,7 @@ class PackagingTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.16.0')
+        self.assertEqual(plugin['version'], '2.17.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
@@ -324,7 +324,7 @@ class PackagingTests(unittest.TestCase):
     # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
     def test_each_subcommand_has_a_rule_or_is_asked_for(self):
         asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
-                'daemon', 'mcp'}
+                'daemon', 'mcp', 'script run', 'script save'}
         skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
         granted, used = {}, {}
         for skill, (front, body) in skills.items():
@@ -332,7 +332,7 @@ class PackagingTests(unittest.TestCase):
             for rule in rules:
                 self.assertRegex(rule, rf'^Bash\(safari-browser (?:{SUBCOMMAND}) \*\)$', skill)
             granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
-            self.assertEqual(granted[skill] & (asks | {'pdf-cache'}), set(), skill)
+            self.assertEqual(granted[skill] & (asks | {'pdf-cache', 'script'}), set(), skill)
             used[skill] = set(subcommands(body)) - asks
         for skill in skills:
             with self.subTest(skill=skill):
@@ -375,7 +375,7 @@ class PackagingTests(unittest.TestCase):
             self.assertTrue((skill.parent / link).is_file(), link)
 
 
-SUBCOMMAND = r'(?:dialog|pdf-cache) [a-z]+|[a-z][a-z-]*'
+SUBCOMMAND = r'(?:dialog|pdf-cache|script) [a-z]+|[a-z][a-z-]*'
 NEW_BLOCK = r'[ \t]*($|#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t]|(?:[*_-][ \t]*){3,}$)'          # a line that starts one
 # A backslash and what it escapes, the backticks around a code span and its text, or backticks without a partner.
 CODE_SPAN = r'\\[^\n]|(`+)(?!`)(.+?)(?<!`)\1(?!`)|`+'
@@ -610,6 +610,33 @@ class SavingFilesGuidanceTests(unittest.TestCase):
     def test_no_example_types_text_with_keystroke(self):
         for block in code_blocks(self.body):
             self.assertFalse(types_text(block), block)
+
+    def test_the_profile_is_read_before_the_first_command_and_not_guessed(self):
+        # PsychQuant/safari-browser#554: one of the open profiles can belong to someone else.
+        text = self.section('Before the First Command')
+        self.assertMentions(text, '`safari-browser config`', 'do not go on in another profile', 'ask the user which profile is theirs',
+                            "the only window can be someone else's", 'ask before you open one', '~/.config/safari-browser/config.json',
+                            '{"profile": "<profile>"}', 'SAFARI_BROWSER_PROFILE', 'never copy one from an example',
+                            'A profile says whose windows, not which one', 'Always give `--new-tab`', '"${TARGET[@]}"',
+                            "the number is the neighbour's")
+        self.assertLess(self.body.index('## Before the First Command'), self.body.index('## Core Workflow'))
+        rows = ('[1] * w1.t1  [P one]  https://a.example/ — "[x]" y\n[12]   w2.t13  [-]    https://b.example/ — t\n'
+                '[3] * w3.t1  https://c.example/[z]  — t\n')
+        names = next(b for b in code_blocks(text) if 'sed -E' in b).replace('\\\n', '').split('| sed', 1)[1]
+        out = subprocess.run(['bash', '-c', 'sed' + names], input=rows, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(sorted(out.split('\n')), ['', '(no name)', '[-]', '[P one]'])      # the names, and no tab
+        for block in code_blocks(self.body):                                # no example names the profile of a person
+            self.assertNotRegex(re.sub(r'(?m)#.*', '', block), r'--profile (?!"<(?:profile|name)>")', block)
+
+    def test_a_script_is_saved_where_it_fits_and_without_a_secret(self):
+        # PsychQuant/safari-browser#493
+        text = self.section('Scripts with a Name')
+        self.assertMentions(text, 'a second time', '--to project', '--to global', '`script save` does not write there', '`params`',
+                            '--arg-env name=VARIABLE', 'Never type the value into a command', 'never save one in a script', '`before`', '`after`', '`dialog`', 'their decision',
+                            'Read a script that you did not write', 'takes a plain list of steps')
+
+    def test_a_newer_cache_layout_leads_to_save_pdf(self):
+        self.assertMentions(self.section('Limitations'), 'Version 17', 'Version 18', 'safari-browser#375', '`save-pdf`')
 
     def test_window_id_is_documented_with_its_limits(self):
         text = self.section('Multi-Window Targeting')
