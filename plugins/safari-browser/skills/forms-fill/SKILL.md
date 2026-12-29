@@ -1,6 +1,6 @@
 ---
 name: forms-fill
-description: Fill a web form in Safari and check every answer, Google Forms or an ordinary HTML form. Use for questionnaires, registrations and applications. CAPTCHAs and file pickers go to the user.
+description: Fill a web form in Safari and check every answer, Google Forms or an ordinary HTML form. Use for questionnaires, registrations and applications. CAPTCHAs go to the user.
 allowed-tools:
   - Bash(safari-browser documents *)
   - Bash(safari-browser snapshot *)
@@ -10,6 +10,7 @@ allowed-tools:
   - Bash(safari-browser select *)
   - Bash(safari-browser is *)
   - Bash(safari-browser wait *)
+  - Bash(safari-browser upload *)
   - Bash(safari-browser dialog list *)
 ---
 
@@ -84,9 +85,29 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
    ```
    Expected: the intended next section heading/questions appear. Forms can update in place with no URL change. A change in body-text length is only a clue; validate the actual section. If the section does not advance, inspect required-field errors or intentional branching before another click. Refresh references after each section change.
 
-5. At a file-upload question, this playbook hands file selection to the user. Inspect the visible control and restrictions. If there is no usable file input, do not call `upload` with a guessed selector or put the document's text into an unrelated field. A permission to look at the question is not one to upload: without one for this file, say what the question asks for and stop here. With it, click the observed Add file reference once and inspect the resulting page/dialog state. When the current DOM path cannot access the Picker (including a cross-origin frame boundary), hand off:
+5. At a file-upload question, inspect the visible control and restrictions. If there is no usable file input, do not call `upload` with a guessed selector or put the document's text into an unrelated field. A permission to look at the question is not one to upload: without one for this file, say what the question asks for and stop here. With it, click the observed Add file reference once, wait some seconds, and look for the Picker:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser get count 'iframe[src*="picker"]' --url "$FORM"
+   ```
+   Expected: 1. The Picker is a frame of the page. When it has the origin of the form, the file can be given to its field without a file dialog. That was so on 2026-11-27, and not in an earlier session, so try it once each time. `upload` looks itself whether the page may read the frame and whether there is one field, and sends the file only then:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}" "${FILE:?Set FILE to the full path of the file that the user named}"
+   safari-browser upload --js 'input[type=file]' "$FILE" --frame 'iframe[src*="picker"]' --url "$FORM"
+   ```
+   Expected: exit status 0, and a line on stderr that says to which field the file was given. This does not show that the form took it; the check below does. Wait some seconds, then read the page:
+   ```bash
+   : "${FORM:?Set FORM to the verified form-ID path prefix}"
+   safari-browser snapshot --page --url "$FORM"
+   safari-browser get text --url "$FORM"
+   safari-browser get box 'iframe[src*="picker"]' --url "$FORM"
+   ```
+   Expected: the name of the file stands at the question, with a control to remove it; Add file is gone when the question takes one file; nothing says that an upload is still running; and the box of the Picker has the width and height 0, or there is no such frame any more. Until then, wait and read again. When the page still does not show the file after a minute, do not send it a second time: hand off, and say what you saw.
+
+   **Hand off** when the count is not 1, when `upload` ends with an error (a page that may not be read, another number of fields, a file above 10 MB, or `Unknown option '--frame'` in an older version), or when a file dialog of Safari is open:
    > Please choose the specified file in the Google file picker and wait for upload to finish. Let me know when the attachment appears; I will verify it before continuing.
-   Pause for that action. Do not synthesize keyboard input, invent selectors inside inaccessible frames, repeatedly reopen the picker, or bypass origin restrictions. After the user finishes, take a fresh snapshot and verify the expected filename/attachment and that upload is no longer pending. User takeover might also navigate or submit: inspect the current state before resuming.
+
+   Pause for that action. Do not use `--native`, synthesize keyboard input, invent selectors inside inaccessible frames, repeatedly reopen the picker, or bypass origin restrictions. After the user finishes, take a fresh snapshot and verify the expected filename/attachment and that upload is no longer pending. User takeover might also navigate or submit: inspect the current state before resuming.
 
 6. Recheck the remaining answers and attachments, and look for a CAPTCHA in the section that has the Submit button:
    ```bash
@@ -162,7 +183,7 @@ This playbook does not promise unattended file uploads, CAPTCHAs or submissions.
 - A CAPTCHA, or another check that a person is there, on either kind of form: the user does it, and sends the form where the check belongs to sending and the request is to send it. Do not solve it, reload for an easier one or look for a way around it.
 - Wrong account, access denial, closed form or file restrictions: report the specific visible condition and let the user resolve it. Do not substitute another account/file or contact the form owner without authorization.
 - Nonzero CLI exit or `⚠ BLOCKING DIALOG`: stop later steps, inspect `safari-browser dialog list`, and select a named choice only within the user's intent. An incomplete/failed probe does not prove absence.
-- Picker not readable through the current DOM path: stop at the handoff above. Whether an iframe is accessible depends on its origin and current structure; do not generalize one session's cross-origin failure to every Picker.
+- `upload` says that the page may not read the frame of the Picker, or finds another number of fields: nothing was given to it; hand off as in step 5. Whether an iframe is accessible depends on its origin and current structure; do not generalize one session's cross-origin failure to every Picker.
 - A `formResponse` URL appears, or click returns `undefined`: neither establishes submission nor non-submission. Check the visible form/confirmation state and ask what the user did during takeover if needed. Do not retry Submit to find out.
 
 ## Verification
@@ -173,5 +194,7 @@ Verify field values, selected choices, section transitions and attachment filena
 
 - Google Forms: multi-section transitions can be SPA updates; unchanged `location.href` does not mean Next failed. Google also supports intentional branching back to earlier sections.
 - Google Forms: upload questions can expose only an Add file control before the picker is created. Do not infer “paragraph text” from a private type code, absence of `input[type=file]`, or an internal data array.
+- Google Forms: the Picker takes the file while `change` is handled and empties its field after that. An empty field, or an error when `input.files[0]` is read, does not mean that the upload failed.
+- Google Forms: the click on Add file, or the upload, can open Safari's own file dialog, and the page answers no command while it is open. It was seen to close by itself. Send it no keys; when it stays, the user closes it with Esc or chooses the file there.
 - Google Forms: in the source incident, an upload trigger introduced a dialog/iframes and a `formResponse` URL was observed. Its cause was not established. The rule above deliberately avoids claiming it was a normal session side effect or proof of no submission.
 - Official references: [Forms response/upload troubleshooting](https://support.google.com/docs/answer/15473134?hl=en) documents sign-in and file restrictions; [Google Picker documentation](https://developers.google.com/workspace/drive/picker/guides/web-picker) describes its file-selection UI and iframe integration. These do not establish the incident's URL-transition cause. Instructions last reviewed against them 2026-09-12. The label, the late `aria-checked` and the address of a sent form were seen in one session, 2026-10-19, together with an institution's ordinary form with a CAPTCHA.

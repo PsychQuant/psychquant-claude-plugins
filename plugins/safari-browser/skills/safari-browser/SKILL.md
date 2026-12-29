@@ -581,7 +581,7 @@ syncing exits 0 with a note on stderr. That is a configuration state, not a fail
 
 The read-only helper `scripts/recall.py` next to this SKILL.md collects JSON in memory, retains source clues and diagnostics, and produces sorted candidate pages with coverage metadata. It never opens URLs or writes browser-data temp files. Resolve `${CLAUDE_SKILL_DIR}` to this skill's directory before invoking it; see the reference for examples and verification limits.
 
-To fill a form, Google Forms or an ordinary HTML form, use the sibling `forms-fill` playbook. It checks every answer, and hands CAPTCHAs and file pickers to the user before it checks what was sent.
+To fill a form, Google Forms or an ordinary HTML form, use the sibling `forms-fill` playbook. It checks every answer, and hands CAPTCHAs, and file pickers that the page may not read, to the user before it checks what was sent.
 
 ## Common Patterns
 

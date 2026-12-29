@@ -237,6 +237,22 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('A permission to look at the question is not one to upload', google)
         self.assertIn('the `action` of the form, or the `formaction` of the button', ordinary)
 
+    def test_the_picker_is_tried_once_and_then_goes_to_the_user(self):
+        # PsychQuant/safari-browser#397: the Picker can be of the page's own origin.
+        body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
+        step = body.split('\n5. At a file-upload question')[1].split('\n6. ')[0]
+        count, upload, *read = commands(step)
+        self.assertEqual(count, """safari-browser get count 'iframe[src*="picker"]' --url "$FORM\"""")
+        self.assertEqual(upload, """safari-browser upload --js 'input[type=file]' "$FILE" --frame 'iframe[src*="picker"]' --url "$FORM\"""")
+        self.assertEqual([line.split()[1:3] for line in read], [['snapshot', '--page'], ['get', 'text'], ['get', 'box']])
+        for text in ('This does not show that the form took it', 'do not send it a second time', 'when `upload` ends with an error',
+                     "`Unknown option '--frame'`", 'a file above 10 MB', 'Do not use `--native`', 'when a file dialog of Safari is open'):
+            self.assertIn(text, step)
+        self.assertLess(step.index('without one for this file'), step.index('safari-browser upload'))
+        gotchas = body.split('## Gotchas')[1]
+        self.assertIn('empties its field after that', gotchas)
+        self.assertIn('Send it no keys', gotchas)
+
     def test_the_result_is_read_in_the_tab_of_the_form(self):
         body = (PLUGIN / 'skills/forms-fill/SKILL.md').read_text()
         google, ordinary = body.split('### Google Forms\n')[1].split('### An ordinary HTML form\n')
@@ -315,7 +331,7 @@ class PackagingTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.17.0')
+        self.assertEqual(plugin['version'], '2.18.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
