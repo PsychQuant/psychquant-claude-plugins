@@ -22,7 +22,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new))",
+        "matcher": "mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new|focus))",
         "hooks": [
           {
             "type": "command",

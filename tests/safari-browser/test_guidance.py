@@ -330,11 +330,31 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('only when the page has no file field yet', upload)
         self.assertIn("wait for the user's agreement", upload)
 
+    # spectra-scenario: safari-browser-ask-before-front / A command without a flag in an older version / the texts of the main skill
+    def test_the_main_skill_says_what_comes_to_the_front_without_a_question(self):
+        body = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text()
+        section = body.split('### Safari Stays Behind the Person')[1].split('\n### ')[0]
+        self.assertIn('`--foreground` of `open`, `tab` and `tab focus`', section)
+        for text in ('The hook asks about these three flags only', '`safari-browser open --help`', 'such as 2.9.0', '`open`', '`tab new`',
+                     '`upload` without `--js` when Accessibility is granted', 'nobody is asked', '`--window-id`'):
+            self.assertIn(text, section)
+        self.assertNotIn('smart default', body)
+
+    # spectra-scenario: safari-browser-ask-before-front / A command without a flag in an older version / the examples of upload
+    def test_each_example_of_upload_says_which_way_it_takes(self):
+        seen = []
+        for path in PLUGIN.glob('skills/**/*.md'):
+            for command in commands('\n'.join(code_blocks(path.read_text()))):
+                if command.startswith('safari-browser upload '):
+                    seen.append(command)
+                    self.assertRegex(command, r' --(?:js|native) ', path)
+        self.assertGreaterEqual(len(seen), 7)
+
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.18.0')
+        self.assertEqual(plugin['version'], '2.18.2')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
@@ -392,6 +412,89 @@ class PackagingTests(unittest.TestCase):
         skill = PLUGIN / 'skills/safari-browser/SKILL.md'
         for link in re.findall(r'\]\((references/[^)]+)\)', skill.read_text()):
             self.assertTrue((skill.parent / link).is_file(), link)
+
+
+class PlaudUploadClaimsTests(unittest.TestCase):
+    """safari-plaud-upload uploads a file and stops. Plaud does not transcribe on upload, so
+    neither the description nor Verification may suggest that a transcript is on its way (#132)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = PLUGIN / 'skills/safari-plaud-upload/SKILL.md'
+        cls.front, cls.body = cls.path.read_text().split('---', 2)[1:]
+        cls.value = re.search(r'^description: (.*)$', cls.front, re.M).group(1)
+        cls.description = cls.value.strip('"')
+        parts = re.split(r'^## (.*)$', cls.body, flags=re.M)
+        cls.sections = dict(zip(parts[1::2], parts[2::2]))
+
+    def test_the_playbook_contract_still_holds(self):
+        self.assertEqual(re.findall(r'^(\w[\w-]*):', self.front, re.M), ['name', 'description', 'allowed-tools'])
+        self.assertIn('name: ' + self.path.parent.name, self.front)
+        self.assertLessEqual(len(self.description), 200)
+        self.assertIn('Safari', self.description)
+        self.assertEqual(list(self.sections),
+                         ['When to use', 'Preconditions', 'Steps', 'Error handling', 'Verification', 'Gotchas'])
+
+    def test_yaml_can_read_the_description(self):
+        # Without quotes, `: ` (as in "Upload only: it") is an error in YAML, and ` #` starts a comment.
+        self.assertRegex(self.value, r'^(?:"[^"\\]*"|(?!["\'])(?:(?!: | #).)*)$')
+
+    def test_description_does_not_promise_transcription(self):
+        self.assertNotRegex(self.description, r'(?i)trigger\w* (Plaud )?transcri')
+        self.assertNotRegex(self.description, r'(?i)\btranscribe\b')
+        # The only mention of transcription is the denial.
+        self.assertEqual(re.findall(r'(?i)[^.]*transcri[^.]*', self.description),
+                         [' Upload only: it does not start transcription'])
+
+    def test_no_step_presses_generate_and_the_body_says_so(self):
+        steps = self.sections['Steps']
+        self.assertIn('safari-browser upload', '\n'.join(code_blocks(steps)))
+        # The whole section: the command is `click @eN`, and only the prose around it names the button.
+        self.assertNotRegex(steps, r'(?i)generate|產生|生成')
+        intro = self.body.split('## When to use')[0]
+        self.assertIn('stops when the upload is complete', intro)
+        self.assertIn('does not start transcription', intro)
+        for label in ('準備生成 / Ready to generate', '產生 / Generate', '立即產生 / Generate now'):
+            self.assertIn(label, intro)
+        self.assertIn('While it waits, tell the user', intro)
+
+    def test_a_request_to_start_transcription_is_routed_out(self):
+        when = self.sections['When to use']
+        refused = when.split('Do NOT trigger for:')[1]
+        self.assertRegex(refused, r'Starting transcription[^\n]*not covered here')
+        for line in when.split('Do NOT trigger for:')[0].splitlines():
+            if 'transcription' in line:
+                self.assertIn('upload only', line)
+
+    def test_verification_names_the_state_a_fresh_upload_sits_in(self):
+        verification = self.sections['Verification']
+        self.assertIn('準備生成 / Ready to generate', verification)
+        self.assertIn('nobody has asked for a transcript yet', verification)
+        # The open-ended wording that let "Ready to generate" pass as finished is gone.
+        self.assertNotIn('terminal state', verification)
+        self.assertNotRegex(verification, r'such as "Ready"')
+        self.assertRegex(verification, r'Report the result as "uploaded"')
+        self.assertRegex(verification, r'Do not report "transcribing" or "transcribed" unless that is the status shown')
+        self.assertIn('is not a finished transcript', verification)
+
+    def test_an_upload_in_progress_is_not_reported_as_uploaded(self):
+        # The filename can be in the list before the upload has finished (step 4), so the criterion about
+        # the status has to rule that out. No closed list of labels: any progress counts.
+        status = re.search(r'^2\. .*$', self.sections['Verification'], re.M).group()
+        self.assertRegex(status, r'^2\. The upload has finished, and the item\'s status is not "Failed"\.')
+        self.assertIn('An upload that still shows progress has not finished: wait for it', status)
+        self.assertIn('before you report', status)
+
+    def test_gotchas_say_that_upload_does_not_transcribe(self):
+        gotcha = re.search(r'^- \*\*Upload does not transcribe\*\*.*$', self.sections['Gotchas'], re.M).group()
+        # Verification lets the agent report another status that the page shows, so this is not for every upload.
+        self.assertIn('When the status is Ready to generate, say that Generate has not been pressed', gotcha)
+        self.assertNotRegex(gotcha, r'(?i)always say')
+
+    def test_the_contributor_example_shows_the_same_description(self):
+        guide = (PLUGIN / 'skills/CONTRIBUTING-PLAYBOOKS.md').read_text()
+        example = re.search(r'^name: safari-plaud-upload\ndescription: (.*)$', guide, re.M).group(1)
+        self.assertEqual(example, self.value)
 
 
 SUBCOMMAND = r'(?:dialog|pdf-cache|script) [a-z]+|[a-z][a-z-]*'
