@@ -1,10 +1,10 @@
 ---
-description: Enable archive protection (PreToolUse hooks block destructive commands on archived/)
+description: Enable archive protection (PreToolUse hooks block destructive commands on archive/ and archived/)
 ---
 
 # Archive-First: Lock
 
-Enable the PreToolUse hooks that block destructive commands on `archived/` paths.
+Enable the PreToolUse hooks that block destructive commands on `archive/` and `archived/` paths.
 
 ## Steps
 

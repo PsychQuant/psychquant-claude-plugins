@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-12
+
+### Fixed
+- `/archive-first:archive-files` now creates the backup in `archive/`, the name the README recommends for new directories. It used to create `archived/`. Existing `archived/` directories stay protected by the hooks. (#159)
+- The copy keeps modification times (`cp -pR`). The previous `cp -r` stamped every copied file with the time of the copy. (#159)
+- Archiving the current directory (no argument) leaves out that directory's own `archive/` and `archived/`. Before, the copy went into a subdirectory of its own source and picked up earlier backups. On a case-insensitive filesystem (the macOS default) an existing `Archive/` is the same directory as `archive/` and is left out as well. (#159)
+- A target whose name starts with `-` is no longer read as an option. (#159)
+- The copy is verified by comparing the SHA-256 of every regular file with its source, instead of a file count. A copy that differs is reported and left in place. (#159)
+
+### Changed
+- The copy and the verification moved into `scripts/archive-files.sh`, which the command runs. (#159)
+
+### Documentation
+- README no longer promises an immutable flag (`chflags uchg`) or a PostToolUse hook: neither was ever implemented, and the protection is the PreToolUse hooks alone. (#159)
+- README uses the real command names (`archive-files`, `archived-lock`, `archived-unlock`), lists the Write and Edit hooks, and describes `archived-unlock` as what it is: a switch for all hooks, not a per-directory unlock. (#159)
+- Requirements now name `jq` and `shasum`/`sha256sum` instead of "macOS only". (#159)
+
 ## [2.2.0] - 2026-05-11
 
 ### Changed
