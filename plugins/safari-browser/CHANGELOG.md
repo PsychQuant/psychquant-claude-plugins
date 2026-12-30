@@ -9,6 +9,18 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-28
+
+### Changed
+
+- **`safari-google-fill` is `forms-fill` now** (PsychQuant/safari-browser#290). It has steps of its own for Google Forms and for ordinary HTML forms: which command fills which field, how each answer is read back, and how the page that answers is read. A CAPTCHA goes to you, together with the button that sends the form, and so do a password, a list with several choices and a dropdown of Google Forms. If you allowed the old name in your settings, allow the new one.
+- `forms-fill` pre-approves the subcommands of its own steps. Beside those of the old skill these are `get`, `is`, `select` and `wait`.
+
+### Fixed
+
+- The step that fills a text question of a Google Form runs in bash: an apostrophe in its check of the answer kept bash from running any of it.
+- `safari-plaud-upload` no longer names two skills that were retired (PsychQuant/safari-browser#275). It says that no skill reads the status at present, and that `plaud-mcp-connector:plaud-download` downloads transcripts.
+
 ## [2.14.0] - 2026-12-25
 
 ### Added
