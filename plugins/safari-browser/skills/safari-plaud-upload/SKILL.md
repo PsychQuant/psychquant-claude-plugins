@@ -95,7 +95,7 @@ Run each step and check the expected result before moving on. Target the Plaud t
 Success criteria — ALL must hold:
 
 1. The filename appears in the target folder's item list (visible via a fresh `safari-browser snapshot -i --url plaud`).
-2. The item's status is not "Failed". Right after an upload the expected status is 準備生成 / Ready to generate: nobody has asked for a transcript yet.
+2. The upload has finished, and the item's status is not "Failed". An upload that still shows progress has not finished: wait for it, and take a fresh snapshot before you report. Right after an upload the expected status is 準備生成 / Ready to generate: nobody has asked for a transcript yet.
 3. No error banner is visible anywhere on the page.
 
 If any criterion fails, report it with the snapshot output rather than claiming success.

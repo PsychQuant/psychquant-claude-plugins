@@ -457,6 +457,14 @@ class PlaudUploadClaimsTests(unittest.TestCase):
         self.assertRegex(verification, r'Do not report "transcribing" or "transcribed" unless that is the status shown')
         self.assertIn('is not a finished transcript', verification)
 
+    def test_an_upload_in_progress_is_not_reported_as_uploaded(self):
+        # The filename can be in the list before the upload has finished (step 4), so the criterion about
+        # the status has to rule that out. No closed list of labels: any progress counts.
+        status = re.search(r'^2\. .*$', self.sections['Verification'], re.M).group()
+        self.assertRegex(status, r'^2\. The upload has finished, and the item\'s status is not "Failed"\.')
+        self.assertIn('An upload that still shows progress has not finished: wait for it', status)
+        self.assertIn('before you report', status)
+
     def test_gotchas_say_that_upload_does_not_transcribe(self):
         gotcha = re.search(r'^- \*\*Upload does not transcribe\*\*.*$', self.sections['Gotchas'], re.M).group()
         # Verification lets the agent report another status that the page shows, so this is not for every upload.
