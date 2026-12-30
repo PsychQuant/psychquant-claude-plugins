@@ -50,22 +50,26 @@ Run each step and check the expected result before moving on. Target the Plaud t
    ```
    Expected: a list of `@eN` refs including a clearly labelled upload button (text such as "Upload", "+", or a plus-icon affordance near the folder content area). Note the ref of the upload trigger.
 
-3. **Click the upload trigger**
+3. **Click the upload trigger**, only when the page has no file field yet
+   ```bash
+   safari-browser get count "input[type=file]" --url plaud
+   ```
+   Above 0, go on with step 4. With 0 the click is needed, and it can open a file dialog in front of the user's work: say so, and wait for the user's agreement. Then:
    ```bash
    safari-browser click @eN --url plaud
    ```
-   Expected: a file picker opens OR an in-page drop zone becomes visible.
+   Expected: an in-page drop zone becomes visible. When a file dialog opens instead, let the user choose the file there and go on with step 5, or close it and count again. Do not attach a file that the page has taken already.
 
 4. **Attach the file**
 
-   Prefer the native file dialog (requires AX / Accessibility permission for safari-browser):
+   `FILE` is the absolute path, set in single quotes (`FILE='/path/a b.m4a'`; a `'` in it is written `'\''`). A file of up to 10 MB goes in without a file dialog, and Safari stays where it is:
    ```bash
-   safari-browser upload --native "input[type=file]" <absolute-path> --url plaud
+   safari-browser upload --js "input[type=file]" "$FILE" --url plaud
    ```
 
-   If AX is not granted OR the dialog is stubborn, fall back to JS:
+   Only for a larger file, or when the page does not take that one, use the native file dialog. It needs the Accessibility permission, brings Safari to the front and uses the keyboard, so say why it is needed; a hook of the plugin asks the user before it runs:
    ```bash
-   safari-browser upload --js "input[type=file]" <absolute-path> --url plaud
+   safari-browser upload --native "input[type=file]" "$FILE" --url plaud
    ```
    Expected: the filename appears in Plaud's upload progress list or in the current folder's item list.
 
