@@ -60,7 +60,7 @@
     },
     {
       "name": "account-switch",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "description": "Claude Code 多帳號管理：切換帳號、列出帳號、自動設定 IDE symlink 解決 VS Code 偵測問題",
       "author": {
         "name": "Che Cheng"

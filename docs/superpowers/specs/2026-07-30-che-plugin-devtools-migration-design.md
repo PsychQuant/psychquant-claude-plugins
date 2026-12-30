@@ -62,10 +62,10 @@
 ### 2.4 硬編碼 marketplace 路徑（5 處）
 
 ```
-plugin-tools/skills/plugin-health/SKILL.md:192   cd /Users/che/Developer/psychquant-claude-plugins
+plugin-tools/skills/plugin-health/SKILL.md:192   cd .../psychquant-claude-plugins
 plugin-tools/skills/plugin-debug/SKILL.md:58     SRC=".../psychquant-claude-plugins/plugins/$PLUGIN_NAME"
-plugin-tools/skills/plugin-upgrade/SKILL.md:68   MARKETPLACE_ROOT="/Users/che/Developer/psychquant-claude-plugins"
-plugin-tools/skills/plugin-create/SKILL.md:79    # 預設：/Users/che/Developer/psychquant-claude-plugins
+plugin-tools/skills/plugin-upgrade/SKILL.md:68   MARKETPLACE_ROOT=".../psychquant-claude-plugins"
+plugin-tools/skills/plugin-create/SKILL.md:79    # 預設：.../psychquant-claude-plugins
 plugin-tools/rules/tool-readme-sync.md:116       PLUGIN_COUNT=$(ls -d .../psychquant-claude-plugins/plugins/*/ | wc -l)
 ```
 
