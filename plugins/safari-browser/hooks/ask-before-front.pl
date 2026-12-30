@@ -49,7 +49,7 @@ sub look {
     my $event = JSON::PP->new->utf8(0)->decode($input);
     return unless ref $event eq 'HASH' && ref $event->{tool_input} eq 'HASH';
     my $tool = $event->{tool_name} // '';
-    if ($tool =~ /^mcp__.*__safari[._](?:(upload|pdf|open)|(tab)[._](?:switch|new))$/) {
+    if ($tool =~ /^mcp__.*__safari[._](?:(upload|pdf|open)|(tab)[._](?:switch|new|focus))$/) {
         my ($subcommand, $options) = ($1 // $2, $event->{tool_input}{options});
         return unless ref $options eq 'HASH';
         judge($subcommand, map { "--$_" } grep { JSON::PP::is_bool($options->{$_}) && $options->{$_} } keys %$options);
@@ -110,6 +110,8 @@ sub command {
         else { last }
     }
     return unless @words;
+    # SB=$(command -v safari-browser): what this prints can be the program of a later call, or of the one around it.
+    $named = 1 if $words[0] =~ m{(?:^|/)(?:command|type|whence|which)$} && grep { m{(?:^\x01?|/)safari-browser$} } @words;
     if ($words[0] =~ /^(?:for|set|select)$/) { return value(@words) }
     if ($words[0] =~ m{(?:^|/)find$}) {
         # find ... -exec one command \; -exec another {} +
@@ -147,7 +149,8 @@ sub command {
     }
     my $subcommand = (shift @words // return) =~ s/^\x01//r;
     return unless $flags{$subcommand};
-    return if $subcommand eq 'tab' && grep { /^\x01?(?:focus|is-marked|unmark)$/ } @words;
+    # These two have no flag. The word counts only in its place: `tab 2 --profile unmark --foreground` goes to a tab.
+    return if $subcommand eq 'tab' && ($words[0] // '') =~ /^\x01?(?:is-marked|unmark)$/;
     my @arguments;
     for (@words) { last if /^\x01?--$/; push @arguments, $_ }
     judge($subcommand, map { s/^\x01//r } @arguments);
@@ -188,7 +191,8 @@ sub commands {
         elsif ($$text =~ /\G[ \t\r]+/gc) { $finish->() }
         elsif ($end eq '`' && $$text =~ /\G`/gc) { $run->(); return }
         elsif ($$text =~ /\G[<>]\(/gc) { undef $skip; commands($text, ')') }
-        elsif ($$text =~ /\G<<<|\G<<-?[ \t]*(?:(['"])(.*?)\1|(\\?)([\w.-]+))/gc) {
+        # One \G in front of the whole pattern: with one in each branch, Perl looks through the rest of the text at every word.
+        elsif ($$text =~ /\G(?:<<<|<<-?[ \t]*(?:(['"])(.*?)\1|(\\?)([\w.-]+)))/gc) {
             $finish->();
             my ($name, $literal) = defined $2 ? ($2, 1) : ($4, $3);
             my $program = (plain(@words))[0] // '';

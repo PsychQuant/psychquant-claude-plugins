@@ -3,6 +3,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -52,7 +53,12 @@ class AskBeforeFront(unittest.TestCase):
                          ('safari-browser open u --new-window --allow-hid --foreground', '--foreground', '--allow-hid'),
                          ('safari-browser tab 2 --foreground', '--foreground'),
                          ('safari-browser tab new --foreground', '--foreground'),
-                         ('safari-browser tab switch 2 --foreground', '--foreground')])
+                         ('safari-browser tab switch 2 --foreground', '--foreground'),
+                         ('safari-browser tab focus --url plaud --foreground', '--foreground'),
+                         ('safari-browser tab focus --foreground --window-id 5 --tab-in-window 2', '--foreground'),
+                         # The word can also be the value of an option.
+                         ('safari-browser tab 2 --profile focus --foreground', '--foreground'),
+                         ('safari-browser tab 2 --foreground --profile unmark', '--foreground')])
 
     # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / Bash commands
     def test_the_program_in_every_form_that_a_shell_reads(self):
@@ -71,6 +77,16 @@ class AskBeforeFront(unittest.TestCase):
                          ('F=(--url "a b" --native); safari-browser upload "${F[@]}" x y', '--native'),
                          ('F=--native\nsafari-browser upload $F x y', '--native'),
                          ('SB=~/bin/safari-browser; "$SB" upload --native x y', '--native')])
+
+    # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / Bash commands
+    def test_a_program_that_the_command_looks_up(self):
+        call = ' upload --native x y'
+        self.assertAsks([(command, '--native') for command in (
+            'SB=$(command -v safari-browser); $SB' + call, 'SB="$(command -v safari-browser)"; "$SB"' + call, '"$(command -v safari-browser)"' + call,
+            '$(which safari-browser)' + call, 'SB=`which safari-browser`; $SB' + call, '$(type -P safari-browser)' + call, 'SB=$(which -a safari-browser | head -1); $SB' + call,
+            'if SB=$(/usr/bin/which safari-browser 2>/dev/null); then timeout 60 "$SB"' + call + '; fi', '"${SB:-$(command -v safari-browser)}"' + call)])
+        self.assertSilent(['SB=$(command -v safari-browser); $SB upload --js x y  # not --native', 'GIT=$(command -v git); $GIT log -- upload --native',
+                           'command -v safari-browser && git grep -e upload -- --native', 'which safari-browser; echo upload --native'])
 
     def test_commands_that_an_automatic_review_found_missing(self):
         native = 'safari-browser upload --native x y'
@@ -105,14 +121,16 @@ class AskBeforeFront(unittest.TestCase):
                            'F=(--js); safari-browser upload "${F[@]}" x "$FILE"', 'M="use --native"; git commit -m "$M"; safari-browser upload --js x "$FILE"',
                            "FILE='/tmp/meeting --native notes.m4a'; safari-browser upload --js x \"$FILE\"",
                            'F=(--js # use --native only as a fallback\n); safari-browser upload "${F[@]}" x y',
-                           'safari-browser tab focus 2 --foreground', "cat <<'EOF'\n$(" + native + ')\nEOF', "bash -c 'echo --native' safari-browser",
+                           "cat <<'EOF'\n$(" + native + ')\nEOF', "bash -c 'echo --native' safari-browser",
                            'echo "bash -c safari-browser upload --native"'])
 
     def test_a_call_without_such_a_flag_is_not_asked_about(self):
         self.assertSilent(['safari-browser get url --url example.org', 'safari-browser upload --js' + FILE, 'safari-browser documents',
                            'safari-browser open u --foreground-tab', 'safari-browser', '',
                            # The subcommand has no such flag, so the program refuses it.
-                           'safari-browser upload --foreground' + FILE, 'safari-browser pdf --native o.pdf', 'safari-browser get text --native'])
+                           'safari-browser upload --foreground' + FILE, 'safari-browser pdf --native o.pdf', 'safari-browser get text --native',
+                           'safari-browser tab is-marked --url plaud --foreground', 'safari-browser tab unmark --foreground',
+                           'safari-browser tab focus --url plaud', 'safari-browser tab focus --url plaud  # without --foreground'])
 
     # spectra-scenario: safari-browser-ask-before-front / A command that only mentions a flag / texts with a flag in them
     def test_a_flag_that_is_only_a_text_is_not_asked_about(self):
@@ -165,9 +183,28 @@ class AskBeforeFront(unittest.TestCase):
         self.assertIsNone(tool('_upload', 'js'))
         self.assertIsNone(tool('_upload', 'foreground'))
         self.assertIsNone(tool('_get_text', 'native'))
-        self.assertIsNone(tool('_tab_focus', 'foreground'))
+        self.assertIn('safari-browser tab --foreground', tool('_tab_focus', 'foreground'))
+        self.assertIsNone(tool('_tab_focus', foreground=True))
+        self.assertIsNone(tool('_tab_focus', options={'foreground': False}))
+        self.assertIsNone(tool('_tab_is-marked', 'foreground'))
         self.assertIsNone(tool('_upload_new', 'native'))
         self.assertIsNone(tool('_upload', options={'native': False}, positionals={'native': True, 'selector': '"native":true'}))
+
+    # The tools of `safari-browser mcp` with one of the flags, and others with a similar name: from Tests/Fixtures/mcp-tool-names.txt
+    # of PsychQuant/safari-browser. The one behind `tab <N>` and `tab new` is hidden there, so `safari.tab.focus` is the only `tab` tool with a flag.
+    WITH_A_FLAG = {'safari.upload': 'native', 'safari.pdf': 'allow-hid', 'safari.open': 'foreground', 'safari.tab.focus': 'foreground'}
+    WITHOUT_ONE = ('safari.tab.is-marked', 'safari.tab.unmark', 'safari.tabs', 'safari.cloud-tabs', 'safari.pdf-cache.get', 'safari.save-pdf', 'safari.focus')
+
+    # spectra-scenario: safari-browser-ask-before-front / A command with one of the flags / the tools that the server has
+    def test_the_hook_is_called_for_each_tool_of_the_server_that_has_a_flag(self):
+        matcher = json.loads((PLUGIN / 'hooks/hooks.json').read_text())['hooks']['PreToolUse'][1]['matcher']
+        for name in (*self.WITH_A_FLAG, *self.WITHOUT_ONE):
+            for name_of_the_tool in (name, name.replace('.', '_')):
+                with self.subTest(tool=name_of_the_tool):
+                    tool, flag = 'mcp__safari-browser__' + name_of_the_tool, self.WITH_A_FLAG.get(name)
+                    self.assertEqual(bool(re.fullmatch(matcher, tool)), flag is not None)
+                    answers = {one: ask({'options': {one: True}}, tool) is not None for one in ('native', 'allow-hid', 'foreground')}
+                    self.assertTrue(answers[flag] if flag else not any(answers.values()), answers)
 
     def test_input_that_cannot_be_read_says_nothing(self):
         for text in ('', 'not json', '[]', '{"tool_input":{}}', '{"tool_name":"Bash","tool_input":{"command":["a"]}}', '{"tool_name":"Bash"}'):
@@ -185,6 +222,10 @@ class AskBeforeFront(unittest.TestCase):
         start = time.monotonic()
         self.assertAsks([("safari-browser js '" + 'a "b" \\ é\n' * 30000 + "'; " + 'echo "é $(date) x" \\\n' * 300 + '; safari-browser upload --native x y', '--native')])
         self.assertLess(time.monotonic() - start, 5)
+        # Many words and commands: hooks.json ends the hook after 10 seconds, and the question could be lost.
+        start = time.monotonic()
+        self.assertAsks([('echo "$(date)" a b c; ls -la\n' * 1500 + 'safari-browser upload --native x y', '--native')])
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_the_reason_tells_a_person_and_an_agent_what_to_do(self):
         reason = ask({'command': 'safari-browser upload --native /private/name.pdf y'})
@@ -199,7 +240,7 @@ class AskBeforeFront(unittest.TestCase):
         script = '"${CLAUDE_PLUGIN_ROOT}/hooks/ask-before-front.pl"'
         self.assertEqual([(entry['matcher'], [(hook.get('if'), hook['command']) for hook in entry['hooks']]) for entry in entries],
                          [('Bash', [(None, script)]),
-                          ('mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new))', [(None, script)])])
+                          ('mcp__.*__safari[._](upload|pdf|open|tab[._](switch|new|focus))', [(None, script)])])
         self.assertTrue(HOOK.stat().st_mode & 0o111)
 
 

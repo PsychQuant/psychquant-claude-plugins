@@ -9,6 +9,15 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ## [Unreleased]
 
+## [2.18.2] - 2026-12-30
+
+### Fixed
+
+- **You are asked before `tab focus --foreground` as well** (#246), from the Bash tool and from the tools of `safari-browser mcp`. It brought Safari to the front without a question. The same goes for a call such as `tab 2 --profile focus --foreground`, in which the hook took the name of the profile for a subcommand.
+- You are also asked when the command looks the program up, as in `$(command -v safari-browser)` or `$(which safari-browser)`.
+- A long command with one of the flags in it no longer keeps the hook busy for seconds. At about 30 KB it could pass the limit of 10 seconds that the hook has, and the question could be lost.
+- The main skill says what the hook does not ask about: version 2.9.0 of the program brings Safari to the front without a flag too, for `open`, for `tab new`, and for `upload` without `--js` when Accessibility is granted. Its examples of `upload` name `--js` or `--native` now; the plain form opens the file dialog in that version.
+
 ## [2.18.0] - 2026-12-30
 
 ### Changed
@@ -33,7 +42,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ### Added
 
-- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before; you can be asked once too often when the flag stands elsewhere in the same command.
+- **You are asked before a command uses a flag that brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before; you can be asked once too often when the flag stands elsewhere in the same command.
 
 ### Changed
 

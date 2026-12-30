@@ -309,12 +309,11 @@ All selector-accepting commands support `@eN` refs from the last snapshot.
 safari-browser screenshot [path]            # default: screenshot.png [non-interfering]
 safari-browser screenshot --full path       # full page [non-interfering]
 safari-browser pdf --allow-hid [path]       # Export as PDF, re-rendered, not the original file [actively interfering — requires --allow-hid]; to keep the PDF a tab shows, use pdf-cache get (below)
-safari-browser upload <selector> <file>     # smart default: native dialog if Accessibility permitted, else JS fallback
-safari-browser upload --js <sel> <file>    # force JS DataTransfer injection [non-interfering]
-safari-browser upload --native <sel> <file> # force native file dialog [requires Accessibility permission]
+safari-browser upload --js <sel> <file>    # up to 10 MB, through JavaScript (DataTransfer) [non-interfering]
+safari-browser upload --native <sel> <file> # a larger file, through the native file dialog [actively interfering — the user is asked first; requires Accessibility permission]
 ```
 
-**Upload behavior**: With Accessibility permission granted, `upload` uses the native file dialog by default (clipboard paste for path input — fast, supports all characters including CJK and spaces). Without permission, it automatically falls back to JS DataTransfer injection and prints a hint to stderr. Use `--js` to force JS mode, or `--native`/`--allow-hid` to force native mode (backward compatible).
+**Upload behavior**: Always write `--js` or `--native`. Without either it depends on the version: version 2.9.0 opens the native file dialog when Accessibility is granted, which brings Safari to the front without a question, and falls back to JavaScript with a hint on stderr when it is not; newer versions, whose `open` has `--foreground`, take the JavaScript way. The dialog gets the path by clipboard paste, so it supports all characters including CJK and spaces. `--allow-hid` is the same as `--native`.
 
 **PDF export**: Uses clipboard paste for path input (instead of keystroke), precise waits (`repeat until exists`) instead of blind delays, and, since v2.7.0, presses the dialog's confirm button by its title from a fixed list (Open, Upload, Save, 打開, 開啟, 上傳, 儲存); in an interface language outside that list it stops with an error instead of pressing Return. v2.6.0 and earlier press the dialog's default button. Still requires `--allow-hid`.
 
@@ -425,13 +424,13 @@ safari-browser script run change-date --arg id=123456 --arg-env password=FORM_PA
 
 ### Safari Stays Behind the Person
 
-The person goes on working while you use Safari, so a command must not take the screen or the keyboard from them. Three flags do: `--foreground` of `open` and `tab` (in the versions that have it), `--native` of `upload`, and `--allow-hid` of `upload`, `pdf` and `open`.
+The person goes on working while you use Safari, so a command must not take the screen or the keyboard from them. Three flags do: `--foreground` of `open`, `tab` and `tab focus` (in the versions that have it), `--native` of `upload`, and `--allow-hid` of `upload`, `pdf` and `open`. An older version of the program does it without a flag too: see the last point.
 
 - Look for a way without the flag first: `upload --js` for a file of up to 10 MB, `save-pdf` or `pdf-cache get` for a PDF, `get text`, `snapshot` or `screenshot` to look at a page.
 - When there is none, say in one sentence why the flag is needed, and run the command by itself, not together with others. A hook of this plugin (`hooks/ask-before-front.pl`) asks the person before it runs, for the Bash tool and for the tools of `safari-browser mcp`. The person's answer there is the permission; do not ask a second time.
 - When it was not allowed, or nobody could answer, do not try it in another form. Go on without it, or say what is left to do.
 - The hook does not see everything. Ask the person yourself, and wait for the answer, when a script or another program gives the flag, when the program has another name, or when the command also writes below `~/.claude`: in bypass-permissions mode Claude Code runs that one without the question.
-- In a version whose `open` has no `--foreground`, a plain `upload` takes the file dialog when Accessibility is granted, so write `--js`.
+- The hook asks about these three flags only. A version whose `safari-browser open --help` has no `--foreground`, such as 2.9.0, comes to the front without a flag as well, and nobody is asked: for `open` in nearly every form, for `tab new`, and for `upload` without `--js` when Accessibility is granted. There, write `upload --js`, and give `open --new-tab` and `tab new` the window with `--window-id`, which does not bring Safari forward. When no such way is left, say that Safari will come to the front before you run the command.
 
 ### Tab Management
 ```bash
@@ -612,9 +611,8 @@ safari-browser wait --for-url "success"
 ### File Upload
 ```bash
 safari-browser open "https://example.com/upload"
-safari-browser upload "input[type='file']" "/path/to/document.pdf"         # smart default (native if permitted, else JS)
-safari-browser upload --js "input[type='file']" "/path/to/document.pdf"   # force JS injection (no permissions needed)
-safari-browser upload --native "input[type='file']" "/path/to/document.pdf" # force native dialog
+safari-browser upload --js "input[type='file']" "/path/to/document.pdf"     # up to 10 MB (no permissions needed, Safari stays where it is)
+safari-browser upload --native "input[type='file']" "/path/to/document.pdf" # instead of it, for a larger file: native dialog in front, the user is asked first
 safari-browser wait 5000   # wait for upload to complete
 ```
 
@@ -649,7 +647,7 @@ safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000    # s
 - **No network interception** — Safari has no API for this
 - **JS-based snapshot** — `snapshot` uses DOM scanning (not CDP accessibility tree), 90% as effective
 - **Automation permission required** — first run prompts for Terminal → Safari access (System Settings → Privacy & Security → Automation)
-- **upload smart default** — uses native file dialog when Accessibility permission is granted; auto-falls back to JS DataTransfer otherwise. Force with `--js` or `--native`
+- **`upload` without `--js` or `--native`** — opens the native file dialog in version 2.9.0 when Accessibility permission is granted, with Safari in front and without a question. Write `--js`, or `--native` for a file above 10 MB
 - **Local-data commands require Full Disk Access** — `history` / `bookmarks` / `cloud-tabs` / `downloads` read `~/Library/Safari/`, and `pdf-cache` reads Safari's container; the same signing rule applies to it. TCC binds the grant to the binary's *designated requirement*, and an ad-hoc signature's requirement **is** the content hash — so the grant stops applying after every rebuild, silently. Install with `DEVELOPER_ID=<cert-sha1> make install-signed` (not `make install`) for a grant that survives; `make verify-install-signature` reports which state the installed binary is in. The commands say which case you are in rather than failing opaquely (safari-browser#119)
 - **pdf requires Accessibility permission** — System Settings → Privacy & Security → Accessibility (uses clipboard paste and presses the dialog's Save button by its title; v2.6.0 and earlier, the default button)
 - **pdf-cache reads one layout of Safari's cache**, `WebKitCache/Version 17`. On a Mac whose Safari writes `Version 18` it stops and names what it found (safari-browser#375). Do not look for a way around it: save the PDF that the tab shows with `save-pdf`

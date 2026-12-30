@@ -330,11 +330,31 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('only when the page has no file field yet', upload)
         self.assertIn("wait for the user's agreement", upload)
 
+    # spectra-scenario: safari-browser-ask-before-front / A command without a flag in an older version / the texts of the main skill
+    def test_the_main_skill_says_what_comes_to_the_front_without_a_question(self):
+        body = (PLUGIN / 'skills/safari-browser/SKILL.md').read_text()
+        section = body.split('### Safari Stays Behind the Person')[1].split('\n### ')[0]
+        self.assertIn('`--foreground` of `open`, `tab` and `tab focus`', section)
+        for text in ('The hook asks about these three flags only', '`safari-browser open --help`', 'such as 2.9.0', '`open`', '`tab new`',
+                     '`upload` without `--js` when Accessibility is granted', 'nobody is asked', '`--window-id`'):
+            self.assertIn(text, section)
+        self.assertNotIn('smart default', body)
+
+    # spectra-scenario: safari-browser-ask-before-front / A command without a flag in an older version / the examples of upload
+    def test_each_example_of_upload_says_which_way_it_takes(self):
+        seen = []
+        for path in PLUGIN.glob('skills/**/*.md'):
+            for command in commands('\n'.join(code_blocks(path.read_text()))):
+                if command.startswith('safari-browser upload '):
+                    seen.append(command)
+                    self.assertRegex(command, r' --(?:js|native) ', path)
+        self.assertGreaterEqual(len(seen), 7)
+
     def test_plugin_and_marketplace_versions_and_descriptions_match(self):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.18.0')
+        self.assertEqual(plugin['version'], '2.18.2')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
