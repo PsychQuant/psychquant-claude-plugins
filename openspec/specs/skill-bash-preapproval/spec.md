@@ -21,7 +21,7 @@ The skills and commands SHALL pre-approve these Bash commands. Before any other 
 | account-switch | `echo`, `ls`, `cat`, `grep`, `wc`, `mkdir`, as each command needs them |
 | gifthub | `~/bin/gfh version` in `gfh-status`; nothing in `gfh-import` |
 | mcp-tcc | in both skills `ls`, `grep`, `otool -s`; in `tcc-diagnose` also `pgrep`, `ps`, `sw_vers`, `/usr/bin/log show` and its script `responsible-process.swift`, which takes process numbers and only reads; in `tcc-instrument` also `plutil -p`. Not `codesign -d` and `sqlite3 -readonly -safe`: both can write a file, and the second can run a program |
-| safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon` and `mcp`; in a playbook, those of its own steps among them, and no other |
+| safari-browser | in the main skill, every subcommand except `js`, `exec`, `screenshot`, `save-image`, `save-pdf`, `pdf`, `pdf-cache get`, `self-update`, `setup`, `daemon`, `mcp`, `script run` and `script save`; in a playbook, those of its own steps among them, and no other |
 | tool-finder | `ls` in both skills; also `echo`, `tr`, `head`, `wc` and `cut` in `which` |
 
 The two guides for authors, `docs/plugin-file-schemas.md` and `CONTRIBUTING-PLAYBOOKS.md` of `safari-browser`, SHALL describe rules of this kind and name the test.
@@ -67,6 +67,7 @@ Each of them fails in a line, in a list, in quotes, after an empty line or a com
 - **GIVEN** the commands in the four skills of `safari-browser`: each `safari-browser` followed by a word, in a code block or between backticks
 - **WHEN** the test compares them with the rules of the skill
 - **THEN** each rule is for one subcommand that the table allows, each other subcommand in a command is one that the table leaves out, and a playbook has no rule that none of its commands uses
+
 ---
 ### Requirement: A skill writes the command that it pre-approves
 

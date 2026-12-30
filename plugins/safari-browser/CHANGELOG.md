@@ -9,6 +9,48 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-30
+
+### Changed
+
+- `forms-fill` gives the file to the Picker of a Google Form itself when the page may read the Picker (PsychQuant/safari-browser#397). It took every file question to the user before. It tries once, checks on the page that the form took the file, and hands over in every other case. It needs a version of the program with `upload --js --frame`; an older one hands over as before.
+- The main skill says what `save-pdf` does with a tab that a service worker controls, and when `--allow-service-worker` is for it (PsychQuant/safari-browser#394).
+- `forms-fill` pre-approves `upload`, as the main skill does. It uploads only a file that you named, when your request allows it.
+
+## [2.17.0] - 2026-12-30
+
+### Added
+
+- The main skill reads your preferred Safari profile before its first command (#280). It is what `safari-browser config` prints; without one, Claude asks which profile is yours. It does not guess, and it does not list the windows for it. Older versions of the program have no such setting.
+- The main skill says when a script is worth a name, where to save it, and what a script must not hold (#280): `safari-browser script`, in the versions that have it.
+
+### Changed
+
+- The main skill says to work in a tab of its own and to name it in each command, because a profile does not say which window.
+- It says that `pdf-cache` stops on the cache of a newer Safari, and to use `save-pdf` then.
+
+## [2.16.0] - 2026-12-28
+
+### Added
+
+- **You are asked before a command brings Safari to the front** (#246). A command of Claude with `--foreground`, `--native` or `--allow-hid` runs only after you allow it, for the Bash tool and for the tools of `safari-browser mcp`. You are asked in bypass-permissions mode too, except for a command that also writes below `~/.claude`: Claude Code runs that one without the question. Where nobody can answer, the command does not run, and Claude reads the reason. Every other command runs as before; you can be asked once too often when the flag stands elsewhere in the same command.
+
+### Changed
+
+- `safari-plaud-upload` attaches a file of up to 10 MB without a file dialog. It took the dialog first, which brings Safari to the front. It also clicks the upload button only when the page has no file field yet and you agreed, because that click can open a dialog.
+
+## [2.15.0] - 2026-12-28
+
+### Changed
+
+- **`safari-google-fill` is `forms-fill` now** (PsychQuant/safari-browser#290). It has steps of its own for Google Forms and for ordinary HTML forms: which command fills which field, how each answer is read back, and how the page that answers is read. A CAPTCHA goes to you, together with the button that sends the form, and so do a password, a list with several choices and a dropdown of Google Forms. If you allowed the old name in your settings, allow the new one.
+- `forms-fill` pre-approves the subcommands of its own steps. Beside those of the old skill these are `get`, `is`, `select` and `wait`.
+
+### Fixed
+
+- The step that fills a text question of a Google Form runs in bash: an apostrophe in its check of the answer kept bash from running any of it.
+- `safari-plaud-upload` no longer names two skills that were retired (PsychQuant/safari-browser#275). It says that no skill reads the status at present, and that `plaud-mcp-connector:plaud-download` downloads transcripts.
+
 ## [2.14.0] - 2026-12-25
 
 ### Added

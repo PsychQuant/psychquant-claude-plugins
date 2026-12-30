@@ -24,7 +24,11 @@ KEYCHAIN_ACCOUNT="che-zotero-mcp"
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The release of the binary to install. The plugin has a version number of its own (#176).
-DESIRED_VERSION="1.18.0"
+DESIRED_VERSION="2.0.0"
+
+# 2.0.0 needs a library that macOS has from version 26 on (PsychQuant/che-zotero-mcp#45); 1.19.0 runs on macOS 14 and 15.
+OS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+if [[ "$OS_MAJOR" =~ ^[0-9]+$ ]] && (( OS_MAJOR < 26 )); then DESIRED_VERSION="1.19.0"; fi
 
 # The SHA-256 of mlx.metallib in that release. Change the two together.
 METALLIB_SHA256="3d23346b362793ddfc1092af485264670c7d3034fe4f9c5b4d4cca842f465538"
@@ -172,8 +176,8 @@ if $NEED_DOWNLOAD; then
 fi
 
 # --- The GPU code for semantic search ---
-# Without mlx.metallib beside the binary, MLX ends the whole server when it first uses the GPU. Other programs in ~/bin
-# use a file of the same name, so this one is only added, never replaced. The server does not wait long for it and starts
+# Without mlx.metallib beside the binary, the tools of semantic search return an error. Other programs in ~/bin use a
+# file of the same name, so this one is only added, never replaced. The server does not wait long for it and starts
 # without it; the next start tries again.
 METALLIB="$INSTALL_DIR/mlx.metallib"
 
@@ -216,7 +220,7 @@ if [[ ! -e "$METALLIB" && ! -L "$METALLIB" && ! -e "$PLUGIN_ROOT/.orphaned_at" ]
     if RESULT=$(install_metallib 2>/dev/null); then
         echo "$BINARY_NAME: $RESULT" >&2
     else
-        echo "$BINARY_NAME: WARNING — mlx.metallib was not installed: $RESULT. Semantic search cannot run without it, and zotero_build_index ends the server" >&2
+        echo "$BINARY_NAME: WARNING — mlx.metallib was not installed: $RESULT. Semantic search cannot run without it" >&2
     fi
 fi
 # --- End of: the GPU code for semantic search ---
