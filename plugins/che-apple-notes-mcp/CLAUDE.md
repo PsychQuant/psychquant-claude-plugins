@@ -80,4 +80,4 @@ Plugin 跑在使用者層級，需要兩個 TCC 權限：
 - Attachment 寫入：不支援（讀 metadata OK）
 - Body HTML from SQLite：降級為 plaintext（protobuf attribute runs 待 v0.2.0）
 - 1 MB body 上限
-- macOS 13/14/15 測過；未來 macOS 若改 protobuf schema 需升級 decoder
+- 0.7.0 起需要 macOS 15，更舊的系統由 wrapper 裝 0.6.0；未來 macOS 若改 protobuf schema 需升級 decoder

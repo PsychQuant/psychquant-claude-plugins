@@ -17,7 +17,7 @@ allowed-tools:
 
 14 tools split into documentation queries (8) and local database operations (6). The MCP runs the tools; this skill tells you *when* to use them vs alternatives.
 
-Claude Code asks the user before `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. `db_query` and `db_describe` are for reading, but the server also runs a statement behind the first one: it can drop a table or write a file, and `read_only: true` does not stop that ([che-duckdb-mcp#3](https://github.com/PsychQuant/che-duckdb-mcp/issues/3)).
+Claude Code asks the user before `db_connect`, `db_query`, `db_describe`, `db_execute` and `refresh_docs`. Since server 2.5.0, `db_query` and `db_describe` only read: they run one statement, and only a query. Up to 2.3.0 the server also ran a statement behind the first one, which could drop a table even with `read_only: true` ([che-duckdb-mcp#3](https://github.com/PsychQuant/che-duckdb-mcp/issues/3)). `~/bin/CheDuckDBMCP --version` shows the installed one; a session that was open during the update keeps the old server until Claude Code is restarted.
 
 ## Decision tree: which tool for which question?
 
@@ -85,7 +85,8 @@ mcp__plugin_che-duckdb-mcp_duckdb__db_connect { path: "/abs/path/to/file.duckdb"
 ```
 
 - `path` omitted → in-memory database
-- **Storage version check** happens automatically before opening — incompatible files return a structured `storageVersionMismatch` error with upgrade suggestion
+- With `read_only: true` the file must already exist
+- A file from another storage version does not open: the error starts with `Storage version mismatch:` and says what to do
 - For **remote / MotherDuck cloud** databases, use `mcp-server-motherduck` instead (this MCP is local-only)
 
 ### "Run a SELECT query"
@@ -94,10 +95,13 @@ mcp__plugin_che-duckdb-mcp_duckdb__db_connect { path: "/abs/path/to/file.duckdb"
 mcp__plugin_che-duckdb-mcp_duckdb__db_query { sql: "SELECT ...", format: "markdown", limit: 1000 }
 ```
 
-- Allowed: SELECT / WITH / SHOW / DESCRIBE / EXPLAIN / PRAGMA
-- DDL / DML → `db_execute`
-- `format`: `json` (default), `markdown` (best for reading), `csv`
-- Default `limit: 1000` — override explicitly if user needs full table
+- Allowed: one SELECT / WITH / FROM / VALUES / SHOW / DESCRIBE / SUMMARIZE / PIVOT … IN (…) / EXPLAIN, and the PRAGMAs that only report
+- DDL / DML, and `ATTACH`, `SET`, `COPY … TO`, `nextval` → `db_execute`, which refuses everything on a connection opened with `read_only: true`. It returns no rows: to see a value, write it into a table there and read that with `db_query`
+- **No memory limit** ([#7](https://github.com/PsychQuant/che-duckdb-mcp/issues/7)): a query with large intermediate results, such as `json_tree` over many large texts or a cross join, can use all the memory of the computer. Try it on a few rows first
+- **Some values are missing** from the results ([#4](https://github.com/PsychQuant/che-duckdb-mcp/issues/4)): `HUGEINT` (the `sum()` of integers), lists, structs, `TIMESTAMPTZ` and others. Dates and times come as descriptions such as `Date(days: 20455)`. Cast them: `sum(x)::VARCHAR`. A `VARIANT` column ends the server
+- **`format: "json"` changes values** ([#11](https://github.com/PsychQuant/che-duckdb-mcp/issues/11)): the text `00123` becomes 123, very large numbers are rounded, `NULL` columns are left out, and `inf` or `nan` ends the server. Cast such columns and use `csv` when the values must be exact; `NULL` and an empty text look the same there
+- `format`: `json` (default), `markdown` (best for reading, but it can cut the end of a text with emoji or rare characters), `csv`
+- Default `limit: 1000` — override explicitly if user needs full table. Only `markdown` says that there are more rows ([#19](https://github.com/PsychQuant/che-duckdb-mcp/issues/19)); with `json` and `csv`, compare with `count(*)` when as many rows come back as the limit
 
 ### "Run CREATE / INSERT / UPDATE / DELETE"
 
@@ -140,13 +144,13 @@ Returns DuckDB engine version, `swiftBindingRevision` (pinned), connection path,
 - `Binder Error: Referenced column "X" not found in FROM clause! Candidate bindings: "Y"` — typo in column name
 - `Catalog Error: Table with name X does not exist! Did you mean "Y"?` — typo in table name
 - `Parser Error: syntax error at or near "X"` — SQL syntax problem
-- `storageVersionMismatch` — file newer than current duckdb-swift
+- `Storage version mismatch: …` — file newer than current duckdb-swift
 
 Previously these were all `DuckDB.DatabaseError error N` opaque strings — if you see that, the MCP binary is outdated and needs rebuild from the fix commit `a8b5a88` or later.
 
 ## Architecture notes
 
 - MCP source: https://github.com/PsychQuant/che-duckdb-mcp
-- `duckdb-swift` pinned to commit `d90cf8d` (DuckDB v1.5.0-dev)
+- `duckdb-swift` pinned to commit `4d9fb7c` (DuckDB v1.6.0-dev3343)
 - Docs cache at `~/.cache/che-duckdb-mcp/` (llms.txt + duckdb-docs.md + cache-meta.json)
 - Both documentation sources are merged into a single TF-IDF inverted index at startup
