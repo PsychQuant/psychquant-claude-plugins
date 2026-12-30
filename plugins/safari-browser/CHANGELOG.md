@@ -18,6 +18,12 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 - A long command with one of the flags in it no longer keeps the hook busy for seconds. At about 30 KB it could pass the limit of 10 seconds that the hook has, and the question could be lost.
 - The main skill says what the hook does not ask about: version 2.9.0 of the program brings Safari to the front without a flag too, for `open`, for `tab new`, and for `upload` without `--js` when Accessibility is granted. Its examples of `upload` name `--js` or `--native` now; the plain form opens the file dialog in that version.
 
+## [2.18.1] - 2026-12-30
+
+### Fixed
+
+- `safari-plaud-upload` no longer says that it starts a Plaud transcription. Its description now ends with "Upload only: it does not start transcription.", the skill says that it stops after the upload and names what the user still has to press, and its Verification expects Ready to generate and tells Claude to report "uploaded", not "transcribing" or "transcribed" unless the page shows that status. An upload that still shows progress does not count as uploaded. The example in `CONTRIBUTING-PLAYBOOKS.md` shows the new description. The steps and the commands that the skill runs are unchanged (#132).
+
 ## [2.18.0] - 2026-12-30
 
 ### Changed
