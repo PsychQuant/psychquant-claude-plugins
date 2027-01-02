@@ -27,7 +27,7 @@ Which value a variable has when the program runs is not followed. A call that ta
 
 An error of the hook SHALL NOT stop a command: it ends with exit code 0 and prints nothing. The time that the hook takes SHALL grow in proportion to the length of the command, because the question can be lost when the hook passes its time limit in `hooks.json`.
 
-The reason SHALL name the subcommand and each flag that the call has, and what the flag does to the screen and the keyboard. The reason SHALL tell the agent what to do when the call was not allowed. The answer SHALL contain fixed texts only, and nothing of the command.
+The reason SHALL name the subcommand and each flag that the call has, that the flag brings Safari to the front, and for `--native` and `--allow-hid` that the person should not type or copy until it is done. The reason SHALL tell the agent what to do when the call was not allowed. The answer SHALL contain fixed texts only, and nothing of the command.
 
 This is a question and not a boundary. The hook does not see a flag that a script gives, or a program under another name. Claude Code decides what becomes of the answer: with `-p`, where nobody can answer, it does not run the call and gives the agent the reason. In bypass-permissions mode it asks as well, except for a command that also writes to a protected path such as `~/.claude`, which it runs without the question. The skill SHALL tell the agent to ask the person itself in these cases.
 

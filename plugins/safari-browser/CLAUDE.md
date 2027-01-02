@@ -1,11 +1,12 @@
 ## Design Principle: Non-Interference
 
-All safari-browser commands default to non-interference — users can do other things simultaneously.
+From version 3.0.0 all safari-browser commands default to non-interference — users can do other things simultaneously.
 
-- No mouse/keyboard control unless `--allow-hid` / `--native`
+- Nothing comes to the front without `--foreground`, `--native` or `--allow-hid`; no keyboard or mouse control
 - No system dialogs
 - No sounds (`screencapture -x`)
-- No window focus stealing
+
+Version 2.9.0 brings Safari to the front without a flag for `open`, `tab new` and the plain `upload`.
 
 New commands must be classified by interference level before implementation.
 Full spec: project repo `openspec/specs/non-interference/spec.md`

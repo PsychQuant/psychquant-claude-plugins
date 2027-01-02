@@ -2,6 +2,7 @@
 name: safari-plaud-upload
 description: "Upload audio files to Plaud via Safari. Use when the user asks to upload a recording to Plaud or add tracks to a Plaud folder. Upload only: it does not start transcription."
 allowed-tools:
+  - Bash(safari-browser documents *)
   - Bash(safari-browser get *)
   - Bash(safari-browser snapshot *)
   - Bash(safari-browser click *)
@@ -36,6 +37,7 @@ The user MUST satisfy all of these before the playbook runs:
 2. **Target folder known**: The user has either (a) already navigated to the destination folder in that tab, or (b) told you the exact folder name to use.
 3. **File on disk**: The audio file exists at a known absolute path. Supported formats follow Plaud's current restrictions (commonly `.mp3`, `.m4a`, `.wav`; confirm via Plaud's UI if unsure).
 4. **No modal sheet blocking the tab**: Close any Plaud first-run tour, banner, or subscription prompt before uploading.
+5. **Profile known**: Safari can have windows of another person open, and `--url plaud` finds their Plaud tab as well. "Before the First Command" of the main skill says how to find out which profile is the user's. When no profile is set for safari-browser and Safari has several, give `--profile "<profile>"` with every command below.
 
 ## Steps
 
@@ -45,13 +47,13 @@ Run each step and check the expected result before moving on. Target the Plaud t
    ```bash
    safari-browser get url --url plaud
    ```
-   Expected: a URL on the Plaud origin. If multiple Plaud tabs exist, safari-browser fails with `ambiguousWindowMatch`; ask the user which window to use or pass `--window N` explicitly.
+   Expected: a URL on the Plaud origin. If multiple Plaud tabs exist, safari-browser fails with `ambiguousWindowMatch`; ask the user which one, read its `window_id` and `tab_in_window` from `safari-browser documents --json` (with `--profile "<profile>"` when Safari has several), and give `--window-id W --tab-in-window N` in every step in place of `--url plaud`. The two cannot be combined.
 
 2. **Snapshot the page to find the upload control**
    ```bash
    safari-browser snapshot -i --url plaud
    ```
-   Expected: a list of `@eN` refs including a clearly labelled upload button (text such as "Upload", "+", or a plus-icon affordance near the folder content area). Note the ref of the upload trigger.
+   Expected: a list of `@eN` refs including a clearly labelled upload button (text such as "Upload", "+", or a plus-icon affordance near the folder content area). Note the ref of the upload trigger. Before you click or upload anything, check that the account or the folder on the page is the user's; when you cannot tell, ask.
 
 3. **Click the upload trigger**, only when the page has no file field yet
    ```bash
@@ -70,7 +72,7 @@ Run each step and check the expected result before moving on. Target the Plaud t
    safari-browser upload --js "input[type=file]" "$FILE" --url plaud
    ```
 
-   Only for a larger file, or when the page does not take that one, use the native file dialog. It needs the Accessibility permission, brings Safari to the front and uses the keyboard, so say why it is needed; a hook of the plugin asks the user before it runs:
+   Only for a larger file, or when the page does not take that one, use the native file dialog. It needs the Accessibility permission and brings Safari to the front, and nobody may type or copy until it is done, so say why it is needed; a hook of the plugin asks the user before it runs:
    ```bash
    safari-browser upload --native "input[type=file]" "$FILE" --url plaud
    ```
@@ -78,13 +80,14 @@ Run each step and check the expected result before moving on. Target the Plaud t
 
 5. **Wait for upload to complete**
    ```bash
-   safari-browser wait --for-text "Uploaded" --url plaud
+   safari-browser wait --js "document.body.innerText.includes('<the status>')" --timeout 120000 --url plaud
    ```
-   Expected: a progress indicator reaches 100% or a "Uploaded"/"Processed" status appears. Timeout defaults to 30s; adjust with `--timeout 120` for large files.
+   `<the status>` is the one that Verification expects after an upload, in the language of the page. `--timeout` is in milliseconds, 30000 without it; give more for a large file. Expected: exit 0. Another file in the list can have that status already, so a fresh snapshot has to show it at this one.
 
 ## Error handling
 
-- **`ambiguousWindowMatch`**: The user has multiple Plaud tabs. Ask which one, or pass `--window N`.
+- **`ambiguousWindowMatch`**: The user has multiple Plaud tabs. Ask which one, and name it as in step 1.
+- **The page stays empty, with the warning `the page is hidden`**: its tab is not the one that the window shows. The main skill says what to do.
 - **File picker opens but upload is silent**: The element targeted by `input[type=file]` was wrong. Re-run `safari-browser snapshot -i --url plaud`, find the `<input>` with `data-testid` or `accept="audio/*"`, and retry.
 - **Upload progress stalls at <100%**: Plaud's backend is slow or the file exceeds the current plan's limit. Surface the exact error message from `snapshot` — do NOT retry silently.
 - **Quota exceeded banner**: STOP and tell the user; retrying will not fix it.
@@ -109,4 +112,4 @@ Report the result as "uploaded", and quote the status the page shows. Do not rep
 - **Folder vs library root**: Plaud treats the library root differently from folders (some uploads to root re-appear only after a manual refresh). Prefer uploading into a named folder.
 - **Reactive title resets**: Plaud may reset `document.title` on navigation; a `🟢` ownership marker you set earlier will disappear. This is harmless; do not interpret it as the tab being "lost".
 - **Large file memory**: The JS upload path (`--js`) loads the file into a JavaScript `DataTransfer` object and is constrained by the plugin's internal ~10MB cap. Use `--native` for anything larger; if AX is not granted, split the file or grant AX.
-- **Two-tab race**: If the user has a second Plaud tab open in another window, a snapshot on the "wrong" one looks valid but clicks go nowhere because the target folder is on the other tab. Always pass `--url plaud` together with `--window N` when in doubt.
+- **Two-tab race**: If the user has a second Plaud tab open in another window, a snapshot on the "wrong" one looks valid but clicks go nowhere because the target folder is on the other tab. When in doubt, name the tab with `--window-id W --tab-in-window N` in place of `--url plaud`.

@@ -743,6 +743,23 @@ class LatestRelease(CheckCliTestCase):
         self.sign('Signature=adhoc')
         self.assertEqual(len([line for line in self.hint(self.run_hook()) if MANUAL in line]), 1)
 
+    # spectra-scenario: safari-browser-release-check / There is a newer release / another first number
+    def test_a_release_with_another_first_number_can_need_changed_scripts(self):
+        self.install('v2.9.0')
+        for latest, lines in (('v2.10.0', 2), ('v3.0.0', 3), ('v10.0.0', 3)):
+            with self.subTest(latest=latest):
+                shutil.rmtree(self.cache.parent, ignore_errors=True)
+                self.release(latest)
+                out = self.run_hook().splitlines()
+                self.assertEqual(len(out), lines)
+                self.assertEqual(out[1], f'⬆️  safari-browser {latest} available (installed v2.9.0) — {SELF_UPDATE}')
+                if lines == 3:
+                    self.assertIn('scripts that use it can need changes', out[2])
+                    self.assertIn('https://github.com/PsychQuant/safari-browser/blob/main/CHANGELOG.md', out[2])
+        self.install('v3.0.0')
+        self.cache.write_text('3.1.0\n')
+        self.assertEqual(len(self.run_hook().splitlines()), 2)
+
     # spectra-scenario: safari-browser-release-check / There is a newer release / the repository has another name now
     def test_the_repository_has_another_name_now(self):
         self.install('v2.9.0')

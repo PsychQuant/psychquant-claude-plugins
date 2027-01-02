@@ -229,8 +229,10 @@ class AskBeforeFront(unittest.TestCase):
 
     def test_the_reason_tells_a_person_and_an_agent_what_to_do(self):
         reason = ask({'command': 'safari-browser upload --native /private/name.pdf y'})
-        for text in ('safari-browser upload', 'front', 'keyboard', 'without the flag'):
+        for text in ('safari-browser upload', 'front', 'do not type or copy', 'without the flag'):
             self.assertIn(text, reason)
+        # From version 3.0.0 on neither command presses a key, and the clipboard holds the file of an upload.
+        self.assertNotIn('uses the keyboard', reason + ask({'command': 'safari-browser pdf --allow-hid x'}))
         self.assertNotIn('/private', reason)
         self.assertIn('safari-browser pdf', ask({'command': 'safari-browser pdf --allow-hid x'}))
 
