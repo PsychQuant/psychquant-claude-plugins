@@ -58,6 +58,7 @@ allowed-tools:
   - Bash(safari-browser config *)
   - Bash(safari-browser script list *)
   - Bash(safari-browser script show *)
+  - Bash(safari-browser settings show *)
 ---
 
 # Safari Browser Automation
@@ -108,7 +109,11 @@ agent-browser --session <name> screenshot page.png
 
 For every command, read stderr's **first line and full diagnostics**, and check its exit code. Nonzero means stop the sequence. A `⚠ BLOCKING DIALOG` warning also stops the next action even if a read-only command succeeded. Inspect `dialog list` and choose a named button only within the user's existing authorization; never automatically replay an action that might already have run.
 
-From 3.0.0 only one button can be pressed in a panel that chooses a file, saves or prints, the one that cancels, with `dialog dismiss --cancel`. That can use up a download that the site offers only once, so ask first. When a page has opened the panel that prints, `dialog save-pdf <path>` (from 3.0.0) saves the page as a PDF instead.
+From 3.0.0 give `dialog list`, `dialog dismiss` and `dialog save-pdf` the `--window-id` of your tab. Without it, and without a profile, they look at every window and act on the one dialog they find, which can be another person's. In 2.9.0 `dialog` has no such flag: when the dialog is not clearly from your page, leave it to the user.
+
+From 3.0.0 only one button can be pressed in a panel that chooses a file, saves or prints, the one that cancels, with `dialog dismiss --cancel`. That can use up a download that the site offers only once, so ask first. Version 2.9.0 presses every button that you name: never press one that prints, saves, uploads or opens a file there; the user does that.
+
+When a page has opened the panel that prints, `dialog save-pdf <path>` (from 3.0.0) saves the page as a PDF instead. Do not stop it, and give it a long timeout: a stopped one can leave the print menu open, and a page was sent to the printer that way once.
 
 Keep stdout and stderr separate. Do not discard stderr or use `2>&1 | tail -1` / a live `head -1` pipe. Enable `set -o pipefail` for shell pipelines and check each step. For executable capture and loop guidance, read [command-results.md](references/command-results.md). Successful execution still requires the page-state checks below.
 
@@ -137,10 +142,11 @@ safari-browser get url --window-id 9005 --tab-in-window 3     # before each step
 
 - Always give `--new-tab` when you open the first page. With `--profile` alone, version 2.9.0 puts the page in the place of the one that the user has open.
 - **From 3.0.0 the page opens behind**: nothing comes to the front, and the user goes on seeing their own tab. So use the two flags that `open` printed in every later command. Without them a command that changes something is refused (`This command names no tab`) or, half an hour later, changes the page of the user, and one that reads gives the page of the user, with exit 0 and only a note on stderr. `--profile` alone names no tab.
-- **A page that nobody sees can stop loading.** The warning `the page is hidden` on stderr says so; it is no failure. `documents --json` has it as `visibility` (from 3.0.0). When the page stays empty, `tab focus` with the same two flags makes it the current tab of its window; `screenshot` needs that as well, because it takes only the tab that the window shows. It changes what the user sees in that window, so ask first. So does `--foreground`, which also brings Safari to the front.
+- **A page that nobody sees can stop loading.** The warning `the page is hidden` on stderr says so; it is no failure. `documents --json` has it as `visibility` (from 3.0.0). When the page stays empty, `tab focus` with the same two flags makes it the current tab of its window; `screenshot` needs that as well, because it takes only the tab that the window shows. It changes what the user sees in that window, so ask first. When `is_current` is true already, the window is covered or the display sleeps, and `tab focus` alone changes nothing: ask the user to show the window, or to agree to `--foreground`, which raises it and brings Safari to the front.
 - Without a profile name and with several windows, `open --new-tab` needs `--window-id` as well. 3.0.0 refuses without it, and lists the windows; ask the user which one. Version 2.9.0 takes the one in front without a word, so ask before you open.
-- **Version 2.9.0 disturbs the user more.** `open --new-tab` brings Safari to the front and shows the new tab, so say so before you do it. It prints nothing. Look your page up right after that with `safari-browser documents --profile "<profile>" --json`, and take the row with your address and `is_current` true. When no row fits, or several do, ask the user. Do not take a tab that only has the same address: it can be the user's.
+- **Version 2.9.0 disturbs the user more.** Its new tab becomes the one that the window shows, so say so before you open it. Read the `window_id` of a window of the profile from `safari-browser documents --profile "<profile>" --json`, and give `open --new-tab` this `--window-id W`: Safari stays behind then, and without it Safari comes to the front. `open` prints nothing. Run the same `documents` command right after it, and take the row with that `window_id`, your address and `is_current` true: its `window_id` and `tab_in_window` are your two flags. When no row fits, ask the user. Do not take a tab that only has the same address: it can be the user's.
 - The number of the tab is its place. When the user closes a tab to the left of it, the number is the neighbour's. When `get url` shows another page, look yours up again and change nothing until you have it.
+- When you are done and the user does not need the page, close it with `safari-browser close` and the same two flags, after `get url` showed that it is still yours. Tabs that open behind pile up without anybody seeing them.
 
 The command reference below leaves the target out to stay short. Add yours to each command, written out: an array or a variable of the shell is gone in the next call of the Bash tool, and the command would run without a target.
 
@@ -184,8 +190,8 @@ After every state-changing action — `click`, `fill`, `select`, `press`, `open`
 read back a cheap signal before continuing:
 
 ```bash
-safari-browser click "@e3"
-safari-browser js "return location.pathname + ' | ' + (document.querySelector('#status')||{}).textContent"
+safari-browser click "@e3" --window-id 9005 --tab-in-window 3
+safari-browser js "return location.pathname + ' | ' + (document.querySelector('#status')||{}).textContent" --window-id 9005 --tab-in-window 3
 # decide what to do next from THIS, not from click's exit code
 ```
 
@@ -313,8 +319,8 @@ All selector-accepting commands support `@eN` refs from the last snapshot.
 
 ### Screenshot, PDF & Upload
 ```bash
-safari-browser screenshot [path]            # default: screenshot.png [non-interfering]
-safari-browser screenshot --full path       # full page [non-interfering]
+safari-browser screenshot [path]            # the tab that the window shows; default: screenshot.png [non-interfering]
+safari-browser screenshot --full path       # full page: scrolls it and changes the size of the window for a moment, which the user sees; from 3.0.0 name the tab, as for a command that changes the page
 safari-browser pdf --allow-hid [path]       # Export as PDF, re-rendered, not the original file [Safari in front for a moment — the user is asked first]; to keep the PDF a tab shows, use pdf-cache get (below)
 safari-browser upload --js <sel> <file>    # up to 10 MB, through JavaScript (DataTransfer) [non-interfering]
 safari-browser upload --native <sel> <file> # a larger file, through the native file dialog [Safari in front — the user is asked first; requires Accessibility permission]
@@ -401,7 +407,7 @@ jq -r '.result.screenshot.path' state.json        # the picture
 ```
 
 - **Same window id.** Orca's window id was the same number as safari-browser's `window_id` (measured 2026-12-25), so one id locks both tools to one window. Always pass it: without it Orca can show a window of another profile.
-- **Orca sees only the current tab.** Bring the tab forward inside its window first with `safari-browser tab <n> --window-id "$W"`.
+- **Orca sees only the current tab.** To look at a tab that is behind, ask the user first, because it changes what the window shows, and then run `safari-browser tab focus` with the two flags of your tab.
 - **After a click that seems to do nothing, look.** A site can answer with its own confirmation box, which changes neither the URL nor the tab list. Take a new `snapshot`, and press its button with `safari-browser click` if the user's request covers it.
 - **What Orca could not do in the background** (measured 2026-12-25): show the toolbar of Safari's PDF viewer, which appears only when the pointer moves over it, and open a context menu. Both need the foreground. Do not add `--restore-window` on your own; ask the user, or ask them to press the button.
 - Looking is not permission to act. Logins, payments, human checks and Safari's own permission questions stay with the user.
@@ -427,7 +433,7 @@ safari-browser script run change-date --arg id=123456 --arg-env password=FORM_PA
 - A password or a token comes with `--arg-env name=VARIABLE`, without a `$`. The user sets the variable where you do not see the value, or the command reads it from the keychain, as in `FORM_PASSWORD=$(security find-generic-password -s <service> -w) safari-browser script run …`. Never type the value into a command, and never save one in a script.
 - A step that changes data gets a `before` (the page is the right one) and an `after` (the change is there). The run stops when one does not hold.
 - A step answers a `confirm` of the page only when it names the address, the whole text and the button in `dialog`. Agree on that text with the user first: pressing the button is their decision.
-- From 3.0.0 `exec` and `script run` end with 1 when a step failed, also one with `"onError": "continue"`. Version 2.9.0 ends with 0: read each step in its output.
+- From 3.0.0 `exec` ends with 1 when a step failed, also one with `"onError": "continue"`. `script run` ends with 1 only when a step ended the run: after a failed step with `continue` it can end with 0, so read each step in its output. `exec` of version 2.9.0 ends with 0 also when a step failed.
 - From 3.0.0 `$name` in the code of `js` and `wait --js` is a string with its quotes: write `'Title: ' + $title`, `Number($n) + 1`, `$ok === 'true'`. Inside quotes it is refused. Version 2.9.0 puts the bare text there.
 - `script run` does what its steps do. Read a script that you did not write with `script show` before you run it, and say what it changes.
 
@@ -452,7 +458,7 @@ safari-browser tab new                      # new tab; from 3.0.0 behind the cur
 ### Wait
 ```bash
 safari-browser wait <ms>                    # wait milliseconds
-safari-browser wait --for-url <pattern>     # wait for URL to contain pattern
+safari-browser wait --for-url <pattern>     # wait for URL to contain pattern; the page can still be loading then
 safari-browser wait --js <expr>             # wait for JS truthy
 safari-browser wait --timeout <ms>          # custom timeout (default 30s)
 safari-browser wait --jitter cauchy         # random pause between requests, see Pacing (v2.7.0+)
@@ -488,10 +494,10 @@ safari-browser get title --window-id 9005               # target by Safari's sta
 safari-browser snapshot --url plaud                     # snapshot specific document
 safari-browser wait --for-url "/dashboard" --url plaud  # wait on specific document
 
-# close, screenshot, pdf and upload take the same flags
-safari-browser screenshot --window-id 9005 out.png
-safari-browser pdf --window-id 9005 --allow-hid out.pdf
-safari-browser upload --native "input[type=file]" file.mp3 --window-id 9005
+# close, screenshot, pdf and upload take the same flags. Without --tab-in-window they use the tab that the window shows
+safari-browser screenshot --window-id 9005 --tab-in-window 3 out.png      # stops when the window shows another tab
+safari-browser pdf --window-id 9005 --tab-in-window 3 --allow-hid out.pdf
+safari-browser upload --native "input[type=file]" file.mp3 --window-id 9005 --tab-in-window 3
 ```
 
 **To keep targeting the same window, use `--window-id W` (v2.9.0+, #352).** `--window N` is a z-order
@@ -524,19 +530,19 @@ safari-browser open "https://example.org" --new-tab --window-id "$W"
 `open --url-exact`, `--url-endswith` and `--url-regex` navigate the matching tab, like `--url` (v2.9.0+, #233):
 no match, or several without `--first-match`, is an error rather than a new tab.
 
-**Reusing a lock flag across commands — use a bash array, not a string.**
-To lock several commands to the same document, store the flag in an **array** so
-it word-splits in both shells. A plain string + unquoted `$LOCK` breaks under zsh
-(Claude Code's Bash runs zsh), which does NOT word-split unquoted variables —
-`--url plaud` is then passed as one token and the CLI errors `Unknown option
-'--url plaud'`:
+**Reusing the target across commands — use a bash array, not a string.**
+Only inside one call of the Bash tool, or in a script file: in the next call the array
+is gone, and the command runs without a target. There, store the flags in an **array** so
+they word-split in both shells. A plain string + unquoted `$LOCK` breaks under zsh
+(Claude Code's Bash runs zsh), which does NOT word-split unquoted variables: all the
+flags are then passed as one token, and the CLI errors `Unknown option`:
 
 ```bash
-LOCK=(--url plaud)                       # ✅ array — splits in bash AND zsh
+LOCK=(--window-id 9005 --tab-in-window 3)   # ✅ array — splits in bash AND zsh
 safari-browser snapshot "${LOCK[@]}"
 safari-browser get url  "${LOCK[@]}"
 
-# ❌ LOCK="--url plaud"; safari-browser snapshot $LOCK   # breaks under zsh
+# ❌ LOCK="--window-id 9005 --tab-in-window 3"; safari-browser snapshot $LOCK   # breaks under zsh
 ```
 
 **Default `screenshot` behavior** (#23 R7): when AX permission is granted, default `screenshot` (no flag) uses AX SPI for reliable identity (no title/bounds heuristic). Without AX permission, falls back to legacy CG name match.
@@ -551,7 +557,7 @@ safari-browser set media dark               # force dark mode
 safari-browser set media light              # force light mode
 ```
 
-From 3.0.0 `settings show` says where downloads go and, with `--host <host>`, what Safari has stored for that site. It changes nothing.
+From 3.0.0 `safari-browser settings show` says where downloads go and, with `--host <host>`, what Safari has stored for that site. It changes nothing.
 
 ### Debug
 ```bash
@@ -645,7 +651,7 @@ safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000    # s
 - Each call waits for a random time from a Cauchy distribution that is cut at `--min` and `--max`: most pauses are near `--median`, a few are much longer. The spread follows from the three values; `--scale` sets it.
 - `--max` is the only cap. `--timeout` does not apply, and a `--max` above one hour needs `--allow-long-wait`.
 - Do not use `--seed` here: it is for tests, and each call would wait for the same time.
-- From 3.0.0 `--pacing cauchy` right after `safari-browser` makes one command wait such a time after it, without a `wait` of its own. 2.9.0 knows only the variable `SAFARI_BROWSER_PACING`.
+- From 3.0.0 `--pacing cauchy` right after `safari-browser` makes one command wait such a time after it, without a `wait` of its own. Claude Code asks the user before each such command, because the rules of this skill do not match it; `wait --jitter cauchy` between the steps does the same without a question. 2.9.0 knows only the variable `SAFARI_BROWSER_PACING`.
 - This is a limit on your own rate, not a way around the rules of a site. Use a slower setting when the site publishes a limit, and stop and tell the user when it answers with a block, a CAPTCHA or "too many requests".
 - An older version refuses `--jitter`. Until it is updated, use a fixed `safari-browser wait 5000`.
 
@@ -664,10 +670,10 @@ safari-browser wait --jitter cauchy --min 5000 --max 60000 --median 10000    # s
 - **JS output ~1MB limit** — use `--large` flag for bigger results (auto-retries with chunked read)
 - **No network interception** — Safari has no API for this
 - **JS-based snapshot** — `snapshot` uses DOM scanning (not CDP accessibility tree), 90% as effective
-- **Automation permission required** — from 3.0.0 the user runs `safari-browser setup` once in a terminal, which asks for the permissions of `safari-browser` itself, and adds Full Disk Access by hand. In 2.9.0 the first run prompts for Terminal → Safari access (System Settings → Privacy & Security → Automation)
+- **Automation permission required** — from 3.0.0 the user runs `safari-browser setup` once in a terminal, which asks for the permissions of `safari-browser` itself. Full Disk Access is added by hand, and from macOS 27.3 on Accessibility too; `setup` prints the steps. In 2.9.0 the first run prompts for Terminal → Safari access (System Settings → Privacy & Security → Automation)
 - **`upload` without `--js` or `--native`** — opens the native file dialog in version 2.9.0 when Accessibility permission is granted, with Safari in front and without a question. Write `--js`, or `--native` for a file above 10 MB
 - **Local-data commands require Full Disk Access** — `history` / `bookmarks` / `cloud-tabs` / `downloads` read `~/Library/Safari/`, and `pdf-cache` reads Safari's container; the same signing rule applies to it. TCC binds the grant to the binary's *designated requirement*, and an ad-hoc signature's requirement **is** the content hash — so the grant stops applying after every rebuild, silently. Install with `DEVELOPER_ID=<cert-sha1> make install-signed` (not `make install`) for a grant that survives; `make verify-install-signature` reports which state the installed binary is in. The commands say which case you are in rather than failing opaquely (safari-browser#119)
-- **pdf requires Accessibility permission** — System Settings → Privacy & Security → Accessibility
+- **pdf requires Accessibility permission** — System Settings → Privacy & Security → Accessibility. Where macOS lets you choose the apps (from 27.3 on), it has to be for the whole Mac, not for Safari alone; `upload --native` and `dialog save-pdf` need the same
 - **pdf-cache in 2.9.0 reads one layout of Safari's cache**, `WebKitCache/Version 17`. On macOS 27.3 and later Safari writes `Version 18`, and it stops (safari-browser#375): save the PDF that the tab shows with `save-pdf` there. 3.0.0 reads both
 - **pdf-cache reads only the default profile's cache** (for a tab of a named profile use `save-pdf --profile`), and refuses a tab flag when `--profile` or a preferred profile counts. Without either, a tab of a named Safari profile, or of a private window, is looked up there anyway, so the result can be no match, or the default profile's copy of the same URL, reported as success (safari-browser#243). From 3.0.0 a warning says when the tab looks like one of a named profile. Treat a result for such a tab as unverified. It also finds only PDFs Safari loaded into its cache, since it downloads nothing
 

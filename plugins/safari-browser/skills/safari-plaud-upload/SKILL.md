@@ -37,6 +37,7 @@ The user MUST satisfy all of these before the playbook runs:
 2. **Target folder known**: The user has either (a) already navigated to the destination folder in that tab, or (b) told you the exact folder name to use.
 3. **File on disk**: The audio file exists at a known absolute path. Supported formats follow Plaud's current restrictions (commonly `.mp3`, `.m4a`, `.wav`; confirm via Plaud's UI if unsure).
 4. **No modal sheet blocking the tab**: Close any Plaud first-run tour, banner, or subscription prompt before uploading.
+5. **Profile known**: Safari can have windows of another person open, and `--url plaud` finds their Plaud tab as well. "Before the First Command" of the main skill says how to find out which profile is the user's. When no profile is set for safari-browser and Safari has several, give `--profile "<profile>"` with every command below.
 
 ## Steps
 
@@ -52,7 +53,7 @@ Run each step and check the expected result before moving on. Target the Plaud t
    ```bash
    safari-browser snapshot -i --url plaud
    ```
-   Expected: a list of `@eN` refs including a clearly labelled upload button (text such as "Upload", "+", or a plus-icon affordance near the folder content area). Note the ref of the upload trigger.
+   Expected: a list of `@eN` refs including a clearly labelled upload button (text such as "Upload", "+", or a plus-icon affordance near the folder content area). Note the ref of the upload trigger. Before you click or upload anything, check that the account or the folder on the page is the user's; when you cannot tell, ask.
 
 3. **Click the upload trigger**, only when the page has no file field yet
    ```bash

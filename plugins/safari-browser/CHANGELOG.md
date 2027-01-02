@@ -16,7 +16,9 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 - **The skills are written for version 3.0.0 of `safari-browser`**, and mark what differs in 2.9.0. An agent that follows them opens a page behind what you are doing, uses the two flags that `open` prints in every later command, and asks before it changes what one of your windows shows. The examples name their tab; without one a command that changes a page is refused in 3.0.0.
 - The main skill states the other changes of 3.0.0 that an agent meets: `click`, `fill` and similar commands fail when the page gives no answer, `exec` ends with 1 when a step failed, and `$name` in the code of `js` is a string.
 - The question before `--native` and `--allow-hid` says that Safari comes to the front and that you should not type or copy until it is done. It said that the command uses the keyboard, which 3.0.0 does not do.
-- You are asked before `dialog save-pdf` of 3.0.0, which writes a file. The main skill pre-approves `dialog list` and `dialog dismiss` only. `safari-plaud-upload` pre-approves `documents`, which lists the open tabs.
+- You are asked before `dialog save-pdf` of 3.0.0, which writes a file. The main skill pre-approves `dialog list` and `dialog dismiss` only, and `settings show`, which only reads. `safari-plaud-upload` and `safari-github-star` pre-approve `documents`, which lists the open tabs.
+- With 2.9.0 the agent opens its tab with `--window-id`, which keeps Safari behind. The tab still becomes the one that the window shows, and the agent says so first.
+- The agent looks for a dialog in the window of its own tab, and leaves one that is not clearly from its page to you. It closes its tab when nobody needs it any more.
 
 ### Added
 
@@ -26,6 +28,7 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 ### Fixed
 
 - `safari-plaud-upload` waited with `wait --for-text`, which no version has, so the step always failed; its `--timeout 120` was 120 milliseconds. It also told Claude to give `--url` and `--window` together, which is an error.
+- `safari-github-star` looked for the sign-in link before the page had loaded, and could take you for logged in. `safari-plaud-upload` did not say that `--url plaud` also finds the Plaud tab of another person's profile.
 - The fallback of `safari-github-star` for the Star button had no quotes around its selector, and failed.
 - The main skill said that `close`, `screenshot`, `pdf` and `upload --native` take only `--window`. They take every flag that names a tab, in 2.9.0 as well.
 
