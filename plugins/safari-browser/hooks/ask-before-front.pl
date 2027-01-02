@@ -18,8 +18,8 @@ use warnings;
 my %flags = (upload => ['native', 'allow-hid'], pdf => ['allow-hid'], open => ['foreground', 'allow-hid'], tab => ['foreground']);
 my %does = (
     'foreground' => 'raises the window of the page and brings Safari to the front, so that it gets what you type',
-    'native'     => 'opens a file dialog, with Safari in front, and uses the keyboard',
-    'allow-hid'  => 'brings Safari to the front and uses the keyboard',
+    'native'     => 'opens a file dialog, with Safari in front; do not type or copy anything until it is done',
+    'allow-hid'  => 'brings Safari to the front; do not type or copy anything until it is done',
 );
 # Programs and words that run the command after them.
 my $launcher = qr/^(?:.*\/)?(?:sudo|doas|env|nice|nohup|time|stdbuf|g?timeout|xargs|command|builtin|exec|noglob|caffeinate|arch|setsid)$/;

@@ -198,7 +198,8 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('A password, or another secret, goes to the user: do not fill it in and do not read it back', ordinary)
         self.assertRegex(ordinary, r'`select\[multiple\]`\) goes to the user when more than one is meant')
         # The count of password fields is read before the snapshot, on the form and on the page that answers.
-        self.assertIn('leave out `snapshot --page` for this page: it prints what a password field holds', ordinary)
+        self.assertIn('leave out `snapshot --page` for this page: up to 2.9.0 it prints what a password field holds', ordinary)
+        self.assertIn('From 3.0.0 it prints `value=(hidden)`', ordinary)
         self.assertIn('When the count is above 0, leave out the snapshot, as in step 1', result)
         blocks = [commands(block) for block in code_blocks(ordinary)]
         self.assertEqual(blocks[0], ["safari-browser get count 'input[type=\"password\"]' --url \"$FORM\""])
@@ -354,7 +355,7 @@ class PackagingTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / 'plugin.json').read_text())
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         entry = next(p for p in market['plugins'] if p['name'] == 'safari-browser')
-        self.assertEqual(plugin['version'], '2.18.2')
+        self.assertEqual(plugin['version'], '2.19.0')
         self.assertEqual(entry['version'], plugin['version'])
         self.assertEqual(entry['description'], plugin['description'])
         self.assertIn('Google Forms and ordinary HTML forms', plugin['description'])
@@ -363,7 +364,7 @@ class PackagingTests(unittest.TestCase):
     # spectra-scenario: skill-bash-preapproval / A skill of safari-browser uses a subcommand / steps of the skills
     def test_each_subcommand_has_a_rule_or_is_asked_for(self):
         asks = {'js', 'exec', 'screenshot', 'save-image', 'save-pdf', 'pdf', 'pdf-cache get', 'self-update', 'setup',
-                'daemon', 'mcp', 'script run', 'script save'}
+                'daemon', 'mcp', 'dialog save-pdf', 'script run', 'script save'}
         skills = {path.parent.name: path.read_text().split('---', 2)[1:] for path in PLUGIN.glob('skills/*/SKILL.md')}
         granted, used = {}, {}
         for skill, (front, body) in skills.items():
@@ -371,7 +372,7 @@ class PackagingTests(unittest.TestCase):
             for rule in rules:
                 self.assertRegex(rule, rf'^Bash\(safari-browser (?:{SUBCOMMAND}) \*\)$', skill)
             granted[skill] = {rule[len('Bash(safari-browser '):-len(' *)')] for rule in rules}
-            self.assertEqual(granted[skill] & (asks | {'pdf-cache', 'script'}), set(), skill)
+            self.assertEqual(granted[skill] & (asks | {'dialog', 'pdf-cache', 'script'}), set(), skill)
             used[skill] = set(subcommands(body)) - asks
         for skill in skills:
             with self.subTest(skill=skill):
@@ -675,8 +676,8 @@ class SavingFilesGuidanceTests(unittest.TestCase):
     def test_cli_hints_do_not_override_the_no_picking_rule(self):
         self.assertMentions(self.section(self.SECTION), 'hint', 'does not change this')
 
-    def test_duplicate_webkitpdfs_names_are_a_dead_end(self):
-        self.assertMentions(self.section(self.SECTION), 'same name', 'safari-browser#337')
+    def test_duplicate_webkitpdfs_names_need_the_folder(self):
+        self.assertMentions(self.section(self.SECTION), 'same name', 'safari-browser#337', '--file <folder>/<name>')
 
     def test_the_listing_is_a_viewing_record_and_untrusted_text(self):
         self.assertMentions(self.section(self.SECTION), 'viewing record', 'as data')
@@ -762,8 +763,28 @@ class SavingFilesGuidanceTests(unittest.TestCase):
         self.assertMentions(text, '--window-id', 'window_id', 'documents --json', '--tab-in-window',
                             'No Safari document matches', 'v2.9.0', '#353')
         self.assertMentions(text, 'without bringing Safari forward', 'activates Safari')
+        self.assertNotIn('only accept --window', text)
         # `--window N` keeps its positional meaning; the skill must say why the id exists.
         self.assertMentions(text, 'z-order')
+
+    def test_the_skill_names_the_version_it_is_for(self):
+        # An agent cannot tell what "newer versions" are.
+        top = self.body.split('\n## ')[0]
+        self.assertIn('Written for version 3.0.0 of the program; what differs in 2.9.0 is marked', top)
+        for path in PLUGIN.glob('skills/**/*.md'):
+            self.assertNotRegex(path.read_text(), r'(?i)\bnewer versions?\b|versions after|2\.10', path)
+
+    def test_the_changes_of_3_0_0_that_an_agent_meets_are_stated(self):
+        before = self.section('Before the First Command')
+        self.assertMentions(before, 'the page opens behind', 'This command names no tab', 'the page is hidden', '`visibility`', '`tab focus`')
+        self.assertMentions(self.section('Observe After Acting'), 'not known whether this was done')
+        scripts = self.section('Scripts with a Name')
+        self.assertMentions(scripts, 'end with 1', "'Title: ' + $title", 'Number($n)', "$ok === 'true'")
+        # A command without a target stops after a page was opened behind, so no example leaves it out.
+        for title in ('Core Workflow', 'Login-Required Site', 'Form Submission', 'File Upload'):
+            for command in commands('\n'.join(code_blocks(self.section(title)))):
+                if not command.startswith('safari-browser wait 5000'):
+                    self.assertRegex(command, r'--new-tab|--window-id 9005 --tab-in-window 3', title)
 
     def test_pauses_come_from_the_cli(self):
         # spectra-scenario: safari-browser-pacing / An agent goes through many pages / the section about pauses

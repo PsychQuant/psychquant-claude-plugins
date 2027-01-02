@@ -9,6 +9,26 @@ This file starts with 2.14.0. For earlier versions, see the commits that changed
 
 ## [Unreleased]
 
+## [2.19.0] - 2027-01-02
+
+### Changed
+
+- **The skills are written for version 3.0.0 of `safari-browser`**, and mark what differs in 2.9.0. An agent that follows them opens a page behind what you are doing, uses the two flags that `open` prints in every later command, and asks before it changes what one of your windows shows. The examples name their tab; without one a command that changes a page is refused in 3.0.0.
+- The main skill states the other changes of 3.0.0 that an agent meets: `click`, `fill` and similar commands fail when the page gives no answer, `exec` ends with 1 when a step failed, and `$name` in the code of `js` is a string.
+- The question before `--native` and `--allow-hid` says that Safari comes to the front and that you should not type or copy until it is done. It said that the command uses the keyboard, which 3.0.0 does not do.
+- You are asked before `dialog save-pdf` of 3.0.0, which writes a file. The main skill pre-approves `dialog list` and `dialog dismiss` only. `safari-plaud-upload` pre-approves `documents`, which lists the open tabs.
+
+### Added
+
+- When the latest release has another first number than the installed program, the session start adds a line: scripts can need changes, with the address of the changelog.
+- The main skill names `dialog dismiss --cancel`, `dialog save-pdf`, `settings show`, `--pacing cauchy` and `setup` of 3.0.0, and says what to do with a page that stays empty because nobody sees it.
+
+### Fixed
+
+- `safari-plaud-upload` waited with `wait --for-text`, which no version has, so the step always failed; its `--timeout 120` was 120 milliseconds. It also told Claude to give `--url` and `--window` together, which is an error.
+- The fallback of `safari-github-star` for the Star button had no quotes around its selector, and failed.
+- The main skill said that `close`, `screenshot`, `pdf` and `upload --native` take only `--window`. They take every flag that names a tab, in 2.9.0 as well.
+
 ## [2.18.2] - 2026-12-30
 
 ### Fixed

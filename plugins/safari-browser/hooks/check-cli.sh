@@ -42,6 +42,7 @@ probe_cleanup() {
 # The latest release that GitHub named last, and as the file's time the last time the hook asked, answer or not.
 RELEASE_CACHE="$HOME/.cache/safari-browser/latest-release"
 MANUAL_INSTALL="https://github.com/PsychQuant/safari-browser#install-a-release-binary-280"
+CHANGELOG="https://github.com/PsychQuant/safari-browser/blob/main/CHANGELOG.md"
 
 print_install_hint() {
     echo "   Then, in ${1:-$SOURCE_DIR}:"
@@ -177,8 +178,9 @@ is_newer() {
     [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
 }
 
-# One line when there is a newer release than the installed program. Only a version that starts with a release number can
-# be compared: v2.9.0, or v2.9.0-35-g5951ff4 for a build made after that release.
+# One line when there is a newer release than the installed program, and a second one when its first number is another.
+# Only a version that starts with a release number can be compared: v2.9.0, or v2.9.0-35-g5951ff4 for a build
+# made after that release.
 report_newer_release() {
     local installed latest how="install it by hand: $MANUAL_INSTALL"
     [[ "$VERSION" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$ ]] || return
@@ -191,6 +193,8 @@ report_newer_release() {
         how="run: $BINARY_NAME self-update"
     fi
     echo "⬆️  $BINARY_NAME v$latest available (installed $VERSION) — $how"
+    [[ "${latest%%.*}" == "${installed%%.*}" ]] ||
+        echo "   The first number of the version differs, so scripts that use it can need changes: $CHANGELOG"
 }
 
 # git clones only into an empty directory, or into a place that it can make: the nearest thing that exists above it is

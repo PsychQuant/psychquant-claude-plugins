@@ -12,6 +12,8 @@ When the installed program names a release number and GitHub's latest release of
 
 The line SHALL say to run `safari-browser self-update` only when that can work: the installed version is 2.8.0 or later, the first release that has the command, and the program has the Developer ID signature of the releases, because the command replaces a program only with one that has the same signer. In every other case the line SHALL give the address of the steps to install a release by hand.
 
+When the first number of the two versions differs, the hook SHALL print a second line, which says that scripts can need changes and gives the address of the changelog of the program.
+
 A release of the repository under another name or owner on github.com SHALL count as well, because GitHub answers the question that way after a rename or a transfer.
 
 The hook SHALL keep comparing the program with its source checkout as `safari-browser-source-check` states, whatever it says about releases.
@@ -34,6 +36,12 @@ The hook SHALL keep comparing the program with its source checkout as `safari-br
 | `v2.8.0` | that of the releases | `safari-browser self-update` |
 | `v2.9.0-3-g0123abc-dirty` | that of the releases | `safari-browser self-update` |
 | `v2.9.0` | Developer ID of someone else, Apple Development, or ad hoc | the address of the manual steps |
+
+##### Example: another first number
+
+- **GIVEN** the installed version `v2.9.0`, and the latest release v2.10.0, v3.0.0 or v10.0.0
+- **WHEN** the hook runs
+- **THEN** it prints the second line for v3.0.0 and v10.0.0, and not for v2.10.0
 
 ##### Example: the repository has another name now
 

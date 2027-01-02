@@ -33,7 +33,7 @@ REVIEWED = {
                      'plutil -p *', 'ps *', 'sw_vers *', 'tr *', 'wc *'), READS),
     'mkdir *': 'makes empty directories; Claude Code asks for one outside the project',
     **{f'safari-browser {name} *': IN_SAFARI for name in (
-        'back', 'bookmarks', 'check', 'click', 'close', 'cloud-tabs', 'console', 'cookies', 'dblclick', 'dialog',
+        'back', 'bookmarks', 'check', 'click', 'close', 'cloud-tabs', 'console', 'cookies', 'dblclick', 'dialog dismiss',
         'dialog list', 'documents', 'downloads', 'drag', 'errors', 'fill', 'find', 'focus', 'forward', 'get',
         'highlight', 'history', 'hover', 'is', 'mouse', 'open', 'pdf-cache list', 'press', 'reload', 'scroll',
         'scrollintoview', 'select', 'set', 'snapshot', 'storage', 'tab', 'tabs', 'type', 'uncheck', 'upload', 'wait')},
